@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.db.arrangements import ArrangementStore
 from app.db.conversations import ConversationStore
 from app.db.products import ProductStore
-from app.db.tables import ArrangementsRecord, Base, ConversationRow, ProductRecord
+from app.db.tables import Arrangement, Base, Conversation, Product
 
 
 class TravelStore:
@@ -36,8 +36,8 @@ class TravelStore:
     async def delete_conversation(self, conversation_id: str) -> None:
         async with AsyncSession(self.engine) as session, session.begin():
             for table, column in (
-                (ConversationRow, ConversationRow.id),
-                (ArrangementsRecord, ArrangementsRecord.conversation_id),
-                (ProductRecord, ProductRecord.conversation_id),
+                (Conversation, Conversation.id),
+                (Arrangement, Arrangement.conversation_id),
+                (Product, Product.conversation_id),
             ):
                 await session.execute(delete(table).where(column == conversation_id))

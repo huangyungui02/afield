@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.auth import Authentication, password_hash, token_hash, unauthorized
-from app.db.tables import AuthSessionRecord, UserRecord
+from app.db.tables import AuthSession, User
 from app.db.travel import TravelStore
 from app.dependencies import get_access_payload, get_auth, get_current_user, get_store
 from app.models.auth import (
@@ -55,21 +55,21 @@ async def refresh(
 
 
 @router.get("/me", response_model=UserInfo)
-async def me(user: UserRecord = Depends(get_current_user)):
+async def me(user: User = Depends(get_current_user)):
     return user
 
 
 @router.post("/logout", status_code=204)
 async def logout(
     payload: TokenPayload = Depends(get_access_payload),
-    user: UserRecord = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     store: TravelStore = Depends(get_store),
 ):
     async with AsyncSession(store.engine) as session, session.begin():
         await session.execute(
-            delete(AuthSessionRecord).where(
-                AuthSessionRecord.id == payload.sid,
-                AuthSessionRecord.user_id == user.id,
+            delete(AuthSession).where(
+                AuthSession.id == payload.sid,
+                AuthSession.user_id == user.id,
             )
         )
 
@@ -92,6 +92,4 @@ async def change_password(
         user.password_hash = await run_in_threadpool(
             password_hash.hash, body.new_password.get_secret_value()
         )
-        await session.execute(
-            delete(AuthSessionRecord).where(AuthSessionRecord.user_id == user.id)
-        )
+        await session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))

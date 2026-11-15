@@ -18,17 +18,4 @@ iOS refresh token 保存在 Keychain；access token 只保存在内存。网页 
 
 在 `.env` 中配置必填的 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD`，后端启动时自动创建初始用户。用户名沿用登录校验并统一转小写，密码为 8 至 128 个字符；数据库只保存 Argon2 哈希。已有同名用户时跳过，不覆盖密码或启用状态；页面改密后重启不会重置密码。更换初始用户名会创建另一个用户，不转移原有数据。暂不提供公开注册、密码找回、角色管理或设备列表。公网部署应在入口设置登录接口限流。
 
-首次启动只创建新表，不自动迁移旧表或给历史会话分配用户。如果已有旧数据库，先备份，在部署新版、创建账号后执行以下 SQL 补充归属列，并明确选择历史数据的拥有者：
-
-```sql
-ALTER TABLE conversation_records
-    ADD COLUMN IF NOT EXISTS user_id VARCHAR REFERENCES users(id);
-CREATE INDEX IF NOT EXISTS ix_conversation_records_user_id
-    ON conversation_records(user_id);
--- 将下面的用户名替换为实际创建的账号。
-UPDATE conversation_records
-SET user_id = (SELECT id FROM users WHERE username = 'bruce')
-WHERE user_id IS NULL;
-```
-
-新库不需要上述 SQL。没有归属的历史会话不会通过业务 API 暴露给任意用户。
+启动时按当前表结构创建缺失的表，不执行数据库迁移或自动转移旧数据。没有归属的会话不会通过业务 API 暴露给任意用户。

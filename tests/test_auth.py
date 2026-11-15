@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.testclient import TestClient
 
 from app.auth import Authentication
-from app.db.tables import AuthSessionRecord, UserRecord
+from app.db.tables import AuthSession, User
 from app.settings import Settings
 
 
@@ -202,7 +202,7 @@ def test_expiry_and_disabled_user(client):
             AsyncSession(client.app.state.store.engine) as session,
             session.begin(),
         ):
-            row = await session.get(AuthSessionRecord, payload.sid)
+            row = await session.get(AuthSession, payload.sid)
             row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
 
     client.portal.call(expire)
@@ -220,9 +220,7 @@ def test_expiry_and_disabled_user(client):
             AsyncSession(client.app.state.store.engine) as session,
             session.begin(),
         ):
-            user = await session.scalar(
-                select(UserRecord).where(UserRecord.username == "offline")
-            )
+            user = await session.scalar(select(User).where(User.username == "offline"))
             user.is_active = False
 
     client.portal.call(disable)

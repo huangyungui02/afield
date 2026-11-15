@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import Authentication
 from app.chat.workflows import Replies
 from app.db.conversations import ConversationStore
-from app.db.tables import ConversationRow, UserRecord
+from app.db.tables import Conversation, User
 from app.db.travel import TravelStore
 from app.models.auth import TokenPayload
 from app.settings import Settings
@@ -33,7 +33,7 @@ async def get_access_payload(
 async def get_current_user(
     request: Request,
     payload: TokenPayload = Depends(get_access_payload),
-) -> UserRecord:
+) -> User:
     async with AsyncSession((await get_store(request)).engine) as session:
         user, _ = await get_auth(request).identity(session, payload)
         return user
@@ -56,8 +56,8 @@ async def get_conversations(
 async def require_conversation(
     conversation_id: str,
     conversations: ConversationStore = Depends(get_conversations),
-    user: UserRecord = Depends(get_current_user),
-) -> ConversationRow:
+    user: User = Depends(get_current_user),
+) -> Conversation:
     try:
         row = await conversations.get(conversation_id)
         if row.user_id != user.id:

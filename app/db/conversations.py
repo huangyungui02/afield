@@ -23,7 +23,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.db.tables import ConversationEntryRow, ConversationRow
+from app.db import tables
 
 RECORD = TypeAdapter(ConversationRecord)
 MESSAGE = TypeAdapter(ModelMessage)
@@ -37,18 +37,18 @@ class ConversationStore(BaseConversationStore):
 
     async def read_record(self, conversation_id: str) -> ConversationRecord | None:
         async with AsyncSession(self.engine) as session:
-            row = await session.get(ConversationRow, conversation_id)
+            row = await session.get(tables.Conversation, conversation_id)
             return RECORD.validate_python(row.record_data) if row else None
 
     async def read_records(
         self, *, scope: str | None = None, limit: int | None = None
     ) -> Sequence[ConversationRecord]:
         async with AsyncSession(self.engine) as session:
-            query = select(ConversationRow).order_by(
-                ConversationRow.updated_at.desc(), ConversationRow.id
+            query = select(tables.Conversation).order_by(
+                tables.Conversation.updated_at.desc(), tables.Conversation.id
             )
             if scope is not None:
-                query = query.where(ConversationRow.scope == scope)
+                query = query.where(tables.Conversation.scope == scope)
             if limit is not None:
                 query = query.limit(limit)
             return [
@@ -58,7 +58,7 @@ class ConversationStore(BaseConversationStore):
 
     async def read_entry(self, entry_id: str) -> ConversationEntry:
         async with AsyncSession(self.engine) as session:
-            row = await session.get(ConversationEntryRow, entry_id)
+            row = await session.get(tables.ConversationEntry, entry_id)
             if row is None:
                 raise LookupError(entry_id)
             return ConversationEntry(
@@ -83,17 +83,19 @@ class ConversationStore(BaseConversationStore):
             }
             try:
                 if expected_revision is None:
-                    session.add(ConversationRow(id=record.conversation_id, **values))
+                    session.add(
+                        tables.Conversation(id=record.conversation_id, **values)
+                    )
                     await session.flush()
                 else:
                     result = await session.execute(
-                        update(ConversationRow)
+                        update(tables.Conversation)
                         .where(
-                            ConversationRow.id == record.conversation_id,
-                            ConversationRow.revision == expected_revision,
+                            tables.Conversation.id == record.conversation_id,
+                            tables.Conversation.revision == expected_revision,
                         )
                         .values(**values)
-                        .returning(ConversationRow.id)
+                        .returning(tables.Conversation.id)
                     )
                     if result.scalar_one_or_none() is None:
                         raise ConversationConflict(record.conversation_id)
@@ -101,13 +103,13 @@ class ConversationStore(BaseConversationStore):
                 if (
                     record.head_id is not None
                     and record.head_id not in {entry.id for entry in new_entries}
-                    and (await session.get(ConversationEntryRow, record.head_id))
+                    and (await session.get(tables.ConversationEntry, record.head_id))
                     is None
                 ):
                     raise ConversationConflict(record.conversation_id)
                 session.add_all(
                     [
-                        ConversationEntryRow(
+                        tables.ConversationEntry(
                             id=entry.id,
                             parent_id=entry.parent_id,
                             message_data=MESSAGE.dump_python(
@@ -126,42 +128,44 @@ class ConversationStore(BaseConversationStore):
     ) -> None:
         async with AsyncSession(self.engine) as session:
             result = await session.execute(
-                delete(ConversationRow)
+                delete(tables.Conversation)
                 .where(
-                    ConversationRow.id == conversation_id,
-                    ConversationRow.revision == expected_revision,
+                    tables.Conversation.id == conversation_id,
+                    tables.Conversation.revision == expected_revision,
                 )
-                .returning(ConversationRow.id)
+                .returning(tables.Conversation.id)
             )
             if result.scalar_one_or_none() is None:
                 raise ConversationConflict(conversation_id)
             await session.commit()
 
-    async def create(self, *, user_id: str | None = None) -> ConversationRow:
+    async def create(self, *, user_id: str | None = None) -> tables.Conversation:
         conversation = Conversation()
         await self.save(conversation)
         async with AsyncSession(self.engine) as session, session.begin():
             await session.execute(
-                update(ConversationRow)
-                .where(ConversationRow.id == conversation.conversation_id)
+                update(tables.Conversation)
+                .where(tables.Conversation.id == conversation.conversation_id)
                 .values(user_id=user_id)
             )
         return await self.get(conversation.conversation_id)
 
-    async def get(self, conversation_id: str) -> ConversationRow:
+    async def get(self, conversation_id: str) -> tables.Conversation:
         async with AsyncSession(self.engine) as session:
-            row = await session.get(ConversationRow, conversation_id)
+            row = await session.get(tables.Conversation, conversation_id)
             if row is None:
                 raise LookupError(conversation_id)
             return row
 
-    async def list(self, *, user_id: str | None = None) -> list[ConversationRow]:
+    async def list(self, *, user_id: str | None = None) -> list[tables.Conversation]:
         async with AsyncSession(self.engine) as session:
             return list(
                 await session.scalars(
-                    select(ConversationRow)
-                    .where(ConversationRow.user_id == user_id)
-                    .order_by(ConversationRow.updated_at.desc(), ConversationRow.id)
+                    select(tables.Conversation)
+                    .where(tables.Conversation.user_id == user_id)
+                    .order_by(
+                        tables.Conversation.updated_at.desc(), tables.Conversation.id
+                    )
                 )
             )
 
@@ -172,8 +176,8 @@ class ConversationStore(BaseConversationStore):
         await self.save(conversation)
         async with AsyncSession(self.engine) as session:
             await session.execute(
-                update(ConversationRow)
-                .where(ConversationRow.id == conversation.conversation_id)
+                update(tables.Conversation)
+                .where(tables.Conversation.id == conversation.conversation_id)
                 .values(outcome=outcome)
             )
             await session.commit()
@@ -181,8 +185,8 @@ class ConversationStore(BaseConversationStore):
     async def rename(self, conversation_id: str, title: str) -> None:
         async with AsyncSession(self.engine) as session:
             await session.execute(
-                update(ConversationRow)
-                .where(ConversationRow.id == conversation_id)
+                update(tables.Conversation)
+                .where(tables.Conversation.id == conversation_id)
                 .values(title=title)
             )
             await session.commit()

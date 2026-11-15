@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.db.tables import ProductRecord
+from app.db import tables
 from app.models.products import Product, SavedProduct
 
 
@@ -20,7 +20,7 @@ class ProductStore:
         async with AsyncSession(self.engine) as session:
             for product in products:
                 url = str(product.purchase_url)
-                statement = insert(ProductRecord).values(
+                statement = insert(tables.Product).values(
                     conversation_id=conversation_id,
                     purchase_url=url,
                     data=product.model_dump(mode="json"),
@@ -29,8 +29,8 @@ class ProductStore:
                 await session.execute(
                     statement.on_conflict_do_update(
                         index_elements=[
-                            ProductRecord.conversation_id,
-                            ProductRecord.purchase_url,
+                            tables.Product.conversation_id,
+                            tables.Product.purchase_url,
                         ],
                         set_={
                             "data": statement.excluded.data,
@@ -44,9 +44,9 @@ class ProductStore:
         async with AsyncSession(self.engine) as session:
             records = (
                 await session.scalars(
-                    select(ProductRecord)
-                    .where(ProductRecord.conversation_id == conversation_id)
-                    .order_by(ProductRecord.updated_at.desc(), ProductRecord.id)
+                    select(tables.Product)
+                    .where(tables.Product.conversation_id == conversation_id)
+                    .order_by(tables.Product.updated_at.desc(), tables.Product.id)
                 )
             ).all()
             return [
@@ -61,12 +61,12 @@ class ProductStore:
     async def remove(self, conversation_id: str, product_id: str) -> bool:
         async with AsyncSession(self.engine) as session:
             removed = await session.scalar(
-                delete(ProductRecord)
+                delete(tables.Product)
                 .where(
-                    ProductRecord.id == product_id,
-                    ProductRecord.conversation_id == conversation_id,
+                    tables.Product.id == product_id,
+                    tables.Product.conversation_id == conversation_id,
                 )
-                .returning(ProductRecord.id)
+                .returning(tables.Product.id)
             )
             await session.commit()
             return removed is not None
@@ -74,8 +74,8 @@ class ProductStore:
     async def delete_all(self, conversation_id: str) -> None:
         async with AsyncSession(self.engine) as session:
             await session.execute(
-                delete(ProductRecord).where(
-                    ProductRecord.conversation_id == conversation_id
+                delete(tables.Product).where(
+                    tables.Product.conversation_id == conversation_id
                 )
             )
             await session.commit()

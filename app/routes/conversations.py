@@ -8,7 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from app.chat.workflows import Replies
 from app.db.conversations import ConversationStore
-from app.db.tables import ConversationRow, UserRecord
+from app.db.tables import Conversation, User
 from app.db.travel import TravelStore
 from app.dependencies import (
     get_conversations,
@@ -43,7 +43,7 @@ class ConversationTitle(BaseModel):
 
 @router.get("", response_model=list[ConversationSummary])
 async def list_conversations(
-    user: UserRecord = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     conversations: ConversationStore = Depends(get_conversations),
     replies: Replies = Depends(get_replies),
 ):
@@ -55,7 +55,7 @@ async def list_conversations(
 
 @router.post("", status_code=201, response_model=ConversationSummary)
 async def new_conversation(
-    user: UserRecord = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     conversations: ConversationStore = Depends(get_conversations),
 ):
     return await conversations.create(user_id=user.id)
@@ -75,7 +75,7 @@ async def rename_conversation(
 @router.get("/{conversation_id}")
 async def get_conversation(
     conversation_id: str,
-    record: ConversationRow = Depends(require_conversation),
+    record: Conversation = Depends(require_conversation),
     replies: Replies = Depends(get_replies),
     conversations: ConversationStore = Depends(get_conversations),
     store: TravelStore = Depends(get_store),

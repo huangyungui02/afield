@@ -22,6 +22,7 @@
 ## 文件组织
 
 - `app/main.py` 负责应用装配与资源生命周期；`routes/` 放 HTTP 路由，并在各自的 `APIRouter` 上声明鉴权等共同依赖；`dependencies.py` 实现鉴权、应用资源读取等 FastAPI 依赖，不在应用工厂中内嵌这些依赖。
+- 数据库映射类使用单数名称（如 `User`、`Conversation`），表名使用对应的复数 snake_case（如 `users`、`conversations`），不添加 `Record` 或 `Row` 后缀。
 - `agent.py` 定义 Agent 与工具，`chat/` 集中管理聊天执行与恢复，`db/` 负责存储，`models/` 定义业务模型，`settings.py` 统一配置。功能相关代码就近组织，不为简单逻辑增加通用层或过度拆文件。
 - 前端页面放 `frontend/src/routes/`，功能代码放 `src/lib/` 对应目录，共用 UI 放 `src/lib/components/`；框架生成文件与构建产物不手动维护。
 

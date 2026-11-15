@@ -9,7 +9,7 @@ from pydantic_ai.messages import ModelRequest, UserPromptPart
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.tables import ConversationEntryRow
+from app.db.tables import ConversationEntry
 
 
 def message(text):
@@ -102,7 +102,7 @@ async def test_stale_write_and_missing_fork_head_roll_back(tmp_path, store_facto
     assert (await conversations.load("first")).messages == current.messages
     async with AsyncSession(store.engine) as session:
         assert (
-            await session.scalar(select(func.count()).select_from(ConversationEntryRow))
+            await session.scalar(select(func.count()).select_from(ConversationEntry))
         ) == 2
 
 

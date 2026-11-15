@@ -12,7 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
-class ArrangementsRecord(Base):
+class Arrangement(Base):
     """数据库记录；交通住宿安排仍由 TravelArrangements 校验并序列化为 JSON。"""
 
     __tablename__ = "arrangements"
@@ -24,7 +24,7 @@ class ArrangementsRecord(Base):
     confirmed_id: Mapped[str | None]
 
 
-class ProductRecord(Base):
+class Product(Base):
     __tablename__ = "products"
 
     id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
@@ -39,8 +39,8 @@ class ProductRecord(Base):
     )
 
 
-class ConversationRow(Base):
-    __tablename__ = "conversation_records"
+class Conversation(Base):
+    __tablename__ = "conversations"
 
     id: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True)
@@ -57,7 +57,7 @@ class ConversationRow(Base):
     )
 
 
-class ConversationEntryRow(Base):
+class ConversationEntry(Base):
     __tablename__ = "conversation_entries"
 
     id: Mapped[str] = mapped_column(primary_key=True)
@@ -65,7 +65,7 @@ class ConversationEntryRow(Base):
     message_data: Mapped[dict] = mapped_column(JSONB)
 
 
-class UserRecord(Base):
+class User(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
@@ -75,7 +75,7 @@ class UserRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class AuthSessionRecord(Base):
+class AuthSession(Base):
     __tablename__ = "auth_sessions"
 
     id: Mapped[str] = mapped_column(primary_key=True)

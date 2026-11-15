@@ -4,7 +4,7 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.db.tables import ArrangementsRecord
+from app.db.tables import Arrangement
 from app.models.arrangements import TravelArrangements
 
 
@@ -16,14 +16,14 @@ class ArrangementStore:
         self, conversation_id: str, arrangements: TravelArrangements, proposal_id: str
     ) -> None:
         async with AsyncSession(self.engine) as session:
-            statement = insert(ArrangementsRecord).values(
+            statement = insert(Arrangement).values(
                 conversation_id=conversation_id,
                 pending_data=arrangements.model_dump(mode="json"),
                 pending_id=proposal_id,
             )
             await session.execute(
                 statement.on_conflict_do_update(
-                    index_elements=[ArrangementsRecord.conversation_id],
+                    index_elements=[Arrangement.conversation_id],
                     set_={
                         "pending_data": statement.excluded.pending_data,
                         "pending_id": statement.excluded.pending_id,
@@ -37,7 +37,7 @@ class ArrangementStore:
     ) -> TravelArrangements:
         async with AsyncSession(self.engine) as session:
             record = await session.get(
-                ArrangementsRecord, conversation_id, with_for_update=True
+                Arrangement, conversation_id, with_for_update=True
             )
             if (
                 record is not None
@@ -63,7 +63,7 @@ class ArrangementStore:
 
     async def get_state(self, conversation_id: str) -> dict:
         async with AsyncSession(self.engine) as session:
-            record = await session.get(ArrangementsRecord, conversation_id)
+            record = await session.get(Arrangement, conversation_id)
             return {
                 "arrangements": TravelArrangements.model_validate(record.data)
                 if record and record.data
@@ -83,8 +83,8 @@ class ArrangementStore:
     async def delete(self, conversation_id: str) -> None:
         async with AsyncSession(self.engine) as session:
             await session.execute(
-                delete(ArrangementsRecord).where(
-                    ArrangementsRecord.conversation_id == conversation_id
+                delete(Arrangement).where(
+                    Arrangement.conversation_id == conversation_id
                 )
             )
             await session.commit()

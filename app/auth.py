@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.db.tables import AuthSessionRecord, UserRecord
+from app.db.tables import AuthSession, User
 from app.models.auth import TokenPair, TokenPayload
 from app.settings import Settings
 
@@ -36,18 +36,16 @@ def token_hash(token: str) -> str:
 async def create_initial_user(
     session: AsyncSession, username: str, password: str
 ) -> None:
-    if await session.scalar(
-        select(UserRecord.id).where(UserRecord.username == username)
-    ):
+    if await session.scalar(select(User.id).where(User.username == username)):
         return
     await session.execute(
-        insert(UserRecord)
+        insert(User)
         .values(
             username=username,
             password_hash=await run_in_threadpool(password_hash.hash, password),
             created_at=datetime.now(UTC),
         )
-        .on_conflict_do_nothing(index_elements=[UserRecord.username])
+        .on_conflict_do_nothing(index_elements=[User.username])
     )
 
 
@@ -95,9 +93,7 @@ class Authentication:
     async def login(
         self, session: AsyncSession, username: str, password: str
     ) -> TokenPair:
-        user = await session.scalar(
-            select(UserRecord).where(UserRecord.username == username)
-        )
+        user = await session.scalar(select(User).where(User.username == username))
         valid = await run_in_threadpool(
             password_hash.verify, password, user.password_hash if user else _dummy_hash
         )
@@ -114,7 +110,7 @@ class Authentication:
         expires_at = now + timedelta(days=30)
         pair = self.pair(user.id, sid, expires_at)
         session.add(
-            AuthSessionRecord(
+            AuthSession(
                 id=sid,
                 user_id=user.id,
                 refresh_token_hash=token_hash(pair.refresh_token),
@@ -126,15 +122,15 @@ class Authentication:
 
     async def identity(
         self, session: AsyncSession, payload: TokenPayload, *, lock: bool = False
-    ) -> tuple[UserRecord, AuthSessionRecord]:
-        user_query = select(UserRecord).where(UserRecord.id == payload.sub)
+    ) -> tuple[User, AuthSession]:
+        user_query = select(User).where(User.id == payload.sub)
         if lock:
             user_query = user_query.with_for_update()
         user = await session.scalar(user_query)
-        query = select(AuthSessionRecord).where(
-            AuthSessionRecord.id == payload.sid,
-            AuthSessionRecord.user_id == payload.sub,
-            AuthSessionRecord.expires_at > datetime.now(UTC),
+        query = select(AuthSession).where(
+            AuthSession.id == payload.sid,
+            AuthSession.user_id == payload.sub,
+            AuthSession.expires_at > datetime.now(UTC),
         )
         if lock:
             query = query.with_for_update()

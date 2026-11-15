@@ -6,18 +6,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import password_hash
-from app.db.tables import UserRecord
+from app.db.tables import User
 
 TEST_PASSWORD = "offline-test-password"
 
 
 async def ensure_user(store, username="offline"):
     async with AsyncSession(store.engine) as session, session.begin():
-        user = await session.scalar(
-            select(UserRecord).where(UserRecord.username == username)
-        )
+        user = await session.scalar(select(User).where(User.username == username))
         if user is None:
-            user = UserRecord(
+            user = User(
                 username=username,
                 password_hash=password_hash.hash(TEST_PASSWORD),
                 created_at=datetime.now(UTC),
