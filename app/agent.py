@@ -21,6 +21,7 @@ from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.models.arrangements import TravelArrangements
+from app.models.itineraries import DayItinerary, SavedDayItinerary
 from app.models.products import Product
 from app.settings import ROOT, Settings
 
@@ -59,6 +60,25 @@ async def present_arrangements(
         ctx.conversation_id, arrangements, ctx.tool_call_id
     )
     return arrangements
+
+
+@DBOS.step()
+async def save_day_itinerary(
+    ctx: RunContext[TravelStore], itinerary: DayItinerary
+) -> SavedDayItinerary:
+    """交通住宿已确认后，保存并展示一天的完整行程，然后可继续规划下一天。
+
+    按实际日期逐天提交，包含游览、用餐、休息、市内移动及必要缓冲。
+    填写建议开始时间，结束时间不确定时留空；描述可附已核实的信息来源和日期，无法核实的内容明确说明。
+    修改某天时重新提交该天完整内容，覆盖当天而保留其他日期；卡片展示后正文不重复时间线。
+    """
+    assert ctx.conversation_id is not None and ctx.tool_call_id is not None
+    try:
+        return await ctx.deps.itineraries.save(
+            ctx.conversation_id, itinerary, ctx.tool_call_id
+        )
+    except ValueError as error:
+        raise ModelRetry(str(error)) from error
 
 
 def create_agent(
@@ -124,6 +144,7 @@ def create_agent(
     )
 
     agent.tool(sequential=True)(present_products)
+    agent.tool(sequential=True)(save_day_itinerary)
 
     @agent.tool_plain
     @DBOS.step()

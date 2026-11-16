@@ -1,5 +1,6 @@
 """业务存储表；完整方案和商品由 Pydantic 模型校验并序列化为 JSON。"""
 
+from datetime import date as CalendarDate
 from datetime import datetime
 from uuid import uuid4
 
@@ -83,3 +84,11 @@ class AuthSession(Base):
     refresh_token_hash: Mapped[str]
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Itinerary(Base):
+    __tablename__ = "itineraries"
+
+    conversation_id: Mapped[str] = mapped_column(primary_key=True)
+    date: Mapped[CalendarDate] = mapped_column(primary_key=True)
+    data: Mapped[dict] = mapped_column(JSONB)

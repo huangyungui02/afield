@@ -46,7 +46,17 @@ export interface Recovery {
 	cursor: string | null;
 	messages: UIMessage[];
 }
+export interface DayItinerary {
+	date: string;
+	title: string;
+	items: { start_time: string; end_time?: string | null; title: string; description: string }[];
+	notes: string | null;
+}
+export interface SavedDayItinerary extends DayItinerary {
+	id: string;
+}
 export interface Detail {
+	itineraries?: SavedDayItinerary[];
 	products?: SavedProduct[];
 	recovery: Recovery | null;
 	summary: Conversation;

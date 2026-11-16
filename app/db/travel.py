@@ -6,13 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.arrangements import ArrangementStore
 from app.db.conversations import ConversationStore
+from app.db.itineraries import ItineraryStore
 from app.db.products import ProductStore
-from app.db.tables import Arrangement, Base, Conversation, Product
+from app.db.tables import Arrangement, Base, Conversation, Itinerary, Product
 
 
 class TravelStore:
     def __init__(self, database: str):
-        # 三个 Store 共用异步 Engine，每个操作独立创建 Session。
+        # 各 Store 共用异步 Engine，每个操作独立创建 Session。
         url = make_url(database)
         if url.get_backend_name() != "postgresql":
             raise ValueError("DATABASE_URL 必须使用 PostgreSQL")
@@ -24,6 +25,7 @@ class TravelStore:
         self.conversations = ConversationStore(self.engine)
         self.arrangements = ArrangementStore(self.engine)
         self.products = ProductStore(self.engine)
+        self.itineraries = ItineraryStore(self.engine)
 
     async def __aenter__(self):
         async with self.engine.begin() as connection:
@@ -39,5 +41,6 @@ class TravelStore:
                 (Conversation, Conversation.id),
                 (Arrangement, Arrangement.conversation_id),
                 (Product, Product.conversation_id),
+                (Itinerary, Itinerary.conversation_id),
             ):
                 await session.execute(delete(table).where(column == conversation_id))

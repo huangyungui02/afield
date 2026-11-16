@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { isToolUIPart, type UIMessage } from 'ai';
-	import type { Detail, TravelArrangements } from '#lib/api.js';
+	import type { Detail, TravelArrangements, SavedDayItinerary } from '#lib/api.js';
 	import ToolActivity from './ToolActivity.svelte';
 	import Markdown from './Markdown.svelte';
+	import DayItineraryCard from './DayItineraryCard.svelte';
 	import ArrangementsCard from './ArrangementsCard.svelte';
 	import ProductCard, { type Product } from './ProductCard.svelte';
 	let {
@@ -17,6 +18,7 @@
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'proposal'; arrangements: TravelArrangements; id: string }
 		| { key: string; type: 'products'; products: Product[] }
+		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
 		| { key: string; type: 'tools'; tools: Tool[] };
 	let groups = $derived.by(() => {
 		const result: Group[] = [];
@@ -31,6 +33,12 @@
 						type: 'proposal',
 						id: part.toolCallId,
 						arrangements: 'arrangements' in input ? input.arrangements : input
+					});
+				} else if (name === 'save_day_itinerary' && part.state === 'output-available') {
+					result.push({
+						key: part.toolCallId,
+						type: 'itinerary',
+						itinerary: part.output as SavedDayItinerary
 					});
 				} else if (name === 'present_products' && part.state === 'output-available') {
 					result.push({
@@ -79,6 +87,16 @@
 							onconfirm={() => onconfirm(group.id)}
 						/>
 					</section>
+				{:else if group.type === 'itinerary'}
+					<DayItineraryCard
+						itinerary={group.itinerary}
+						replaced={!busy &&
+							Boolean(
+								detail.itineraries?.some(
+									(day) => day.date === group.itinerary.date && day.id !== group.itinerary.id
+								)
+							)}
+					/>
 				{:else if group.type === 'products'}
 					<section aria-label="推荐商品">
 						{#each group.products as product, i (i)}

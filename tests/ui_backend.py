@@ -20,7 +20,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
 from test_arrangements import ITINERARY, MULTI_ITINERARY
 
-from app.agent import present_arrangements, present_products
+from app.agent import present_arrangements, present_products, save_day_itinerary
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.main import create_app as create_backend
@@ -38,6 +38,22 @@ async def stream(messages, info):
         if isinstance(p, UserPromptPart)
     )
     if isinstance(messages[-1].parts[-1], UserPromptPart):
+        if prompt in ("每日行程测试", "修改当天行程"):
+            from test_itineraries import DAY
+
+            days = [DAY, {**DAY, "date": "2026-12-05", "title": "第二天"}]
+            if prompt == "修改当天行程":
+                days = [{**DAY, "title": "调整后的第一天"}]
+            yield "根据已确认的交通住宿，安排如下："
+            for i, day in enumerate(days):
+                yield {
+                    i: DeltaToolCall(
+                        name="save_day_itinerary",
+                        json_args=json.dumps({"itinerary": day}),
+                        tool_call_id=f"{prompt}-{i}",
+                    )
+                }
+            return
         if prompt == "商品卡片测试":
             yield "综合预算，我推荐下面这家酒店："
             yield {
@@ -149,6 +165,9 @@ async def stream(messages, info):
                 )
             }
             return
+    if prompt in ("每日行程测试", "修改当天行程"):
+        yield "可以继续告诉我想调整的内容。"
+        return
     if prompt == "商品卡片测试":
         yield "你更倾向这家酒店，还是希望再比较一下？"
         return
@@ -192,6 +211,7 @@ agent = Agent(
 
 
 agent.tool(present_products)
+agent.tool(sequential=True)(save_day_itinerary)
 
 
 @agent.tool

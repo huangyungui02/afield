@@ -88,6 +88,7 @@ async def get_conversation(
     record.outcome = await replies.outcome(conversation_id, record.outcome)
     return {
         "products": await store.products.list(conversation_id),
+        "itineraries": await store.itineraries.list(conversation_id),
         "recovery": checkpoint,
         "summary": ConversationSummary.model_validate(record),
         "messages": replies.ui_messages(conversation.messages),
