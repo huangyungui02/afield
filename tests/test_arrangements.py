@@ -8,7 +8,7 @@ from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 from test_app import configured as configured  # noqa: PLC0414 — 导出 pytest fixture。
 
-from app import agent as agent_module
+from app.agents import main as agent_module
 from app.models.arrangements import TravelArrangements
 from app.models.products import Product
 

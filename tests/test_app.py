@@ -21,7 +21,8 @@ from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 from starlette.testclient import TestClient
 
-from app import agent as agent_module
+from app.agents import main as agent_module
+from app.agents import maps, tools
 from app.settings import Settings
 
 
@@ -69,10 +70,32 @@ def configured(monkeypatch):
 
             return tools
 
-    monkeypatch.setattr(agent_module, "MCP", lambda *args, **kwargs: LocalMaps())
+    monkeypatch.setattr(maps, "MCP", lambda *args, **kwargs: LocalMaps())
     from pydantic_ai.durable_exec.dbos import DBOSDurability
 
     create_agent = agent_module.create_agent
+    create_map_agent = agent_module.create_map_agent
+    map_runs = []
+
+    def offline_map_agent(*args, **kwargs):
+        agent = create_map_agent(*args, **kwargs)
+        agent._root_capability = agent.root_capability.visit_and_replace(
+            lambda cap: None if isinstance(cap, DBOSDurability) else cap
+        )
+
+        def model(messages, info):
+            map_runs.append(messages.copy())
+            assert {tool.name for tool in info.function_tools} == {"amap_route"}
+            if not any(
+                isinstance(p, ToolReturnPart) for m in messages for p in m.parts
+            ):
+                return ModelResponse(parts=[ToolCallPart("amap_route", {})])
+            return ModelResponse(parts=[TextPart("车站到酒店：公交预计 30 分钟")])
+
+        agent.model = FunctionModel(model)
+        return agent
+
+    monkeypatch.setattr(agent_module, "create_map_agent", offline_map_agent)
 
     def offline_agent(*args, **kwargs):
         agent = create_agent(*args, **kwargs)
@@ -82,6 +105,7 @@ def configured(monkeypatch):
         return agent
 
     monkeypatch.setattr(agent_module, "create_agent", offline_agent)
+    return map_runs
 
 
 def test_missing_map_key(monkeypatch):
@@ -114,11 +138,12 @@ def test_skill_reference_cli_and_maps(configured, monkeypatch, tmp_path):
                     ]
                 },
             ),
-            ("amap_route", {}),
+            ("consult_map", {"requirement": "核实杭州东站到酒店的公交路线"}),
         ]
     )
 
     def model(messages, info):
+        assert "amap_route" not in {tool.name for tool in info.function_tools}
         call = next(calls, None)
         if call:
             return ModelResponse(parts=[ToolCallPart(*call)])
@@ -139,6 +164,11 @@ def test_skill_reference_cli_and_maps(configured, monkeypatch, tmp_path):
     assert "--origin" in str(results[1].content)
     assert '"status":0' in str(results[2].content)
     assert "30 分钟" in str(results[3].content)
+    assert len(configured) == 2
+    assert "核实杭州东站到酒店的公交路线" in repr(configured[0])
+    assert "检查旅行工具链" not in repr(configured[0])
+    assert "amap_route" not in repr(result.all_messages())
+    assert result.usage.requests == 7
 
 
 @pytest.mark.parametrize(
@@ -179,7 +209,7 @@ def test_flyai_execution_errors(configured, monkeypatch, outcome):
             raise FileNotFoundError("flyai")
         return subprocess.CompletedProcess(command, 2, "原始输出", "查询失败")
 
-    monkeypatch.setattr(agent_module.subprocess, "run", execute)
+    monkeypatch.setattr(tools.subprocess, "run", execute)
     requests = 0
 
     def model(messages, info):
@@ -426,7 +456,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "load_capability",
         "read_file",
         "call_flyai",
-        "amap_route",
+        "consult_map",
         "current_time",
         "confirm_arrangements",
         "present_arrangements",

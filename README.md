@@ -168,7 +168,7 @@ PostgreSQL 负责保存聊天和已确认行程，Logfire 不替代业务存储�
 账号与令牌设计见 [账号说明](docs/auth.md)。会话执行、恢复及缓存机制见 [会话恢复说明](docs/chat-recovery.md)。
 
 项目基于 [PydanticAI](https://pydantic.dev/docs/ai/llms.txt)，接入高德地图与[飞猪 Skill](https://github.com/alibaba-flyai/flyai-skill)。
-开发前请阅读 [AGENTS.md](AGENTS.md)，飞猪上游文件来源见 [skills/UPSTREAM.md](skills/UPSTREAM.md)。
+开发前请阅读 [AGENTS.md](AGENTS.md)，飞猪上游文件来源见 [app/agents/skills/UPSTREAM.md](app/agents/skills/UPSTREAM.md)。
 
 本地开发统一使用上面的 `docker compose up --build`，一次启动 PostgreSQL、后端和 Vite 前端，支持代码热更新；无需分别启动前后端，也无需在宿主机安装飞猪 CLI。查看日志可运行 `docker compose logs -f`，后端 API 文档位于 `http://127.0.0.1:7932/docs`。
 

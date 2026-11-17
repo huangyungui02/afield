@@ -9,7 +9,7 @@ from starlette.testclient import TestClient
 from test_app import configured as configured  # noqa: PLC0414 — 导出 pytest fixture。
 from test_arrangements import itinerary as itinerary  # noqa: PLC0414 — 导出 pytest fixture。
 
-from app import agent as agent_module
+from app.agents import main as agent_module
 from app.models.arrangements import TravelArrangements
 from app.settings import Settings
 

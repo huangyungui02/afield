@@ -2,16 +2,14 @@
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import Any, cast
 
 import logfire
 from dbos import DBOS
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic_ai import Agent
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent import create_agent
+from app.agents.main import create_agent
 from app.auth import Authentication, create_initial_user
 from app.chat.retention import clean_workflow_history
 from app.chat.workflows import Replies
@@ -90,7 +88,6 @@ def create_app() -> FastAPI:
             console=False,
         )
         telemetry.instrument_pydantic_ai(
-            cast(Agent[Any, str], agent),
             include_content=settings.logfire_include_content,
             include_binary_content=False,
         )

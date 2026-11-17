@@ -20,7 +20,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
 from test_arrangements import ITINERARY, MULTI_ITINERARY
 
-from app.agent import present_arrangements, present_products, save_day_itinerary
+from app.agents.tools import present_arrangements, present_products, save_day_itinerary
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.main import create_app as create_backend

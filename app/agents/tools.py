@@ -1,29 +1,21 @@
-"""旅行 Agent：使用 PydanticAI 官方工具集成。"""
+"""旅行安排工具及地图委派、飞猪查询入口。"""
 
 import os
 import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from dbos import DBOS
 from pydantic import Field
-from pydantic_ai import Agent, ModelRetry, RunContext, ToolOutput
-from pydantic_ai.capabilities import MCP, LocalWorkspace, WebSearch
-from pydantic_ai.durable_exec.dbos import DBOSDurability
-from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
-from pydantic_ai.providers.alibaba import AlibabaProvider
-from pydantic_ai_harness import FileSystem, Skills
-from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_events
+from pydantic_ai import Agent, ModelRetry, RunContext
 
-from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.models.arrangements import TravelArrangements
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 from app.models.products import Product
-from app.settings import ROOT, Settings
+from app.settings import Settings
 
 
 @DBOS.step()
@@ -81,73 +73,35 @@ async def save_day_itinerary(
         raise ModelRetry(str(error)) from error
 
 
-def create_agent(
-    settings: Settings | None = None,
-) -> Agent[TravelStore, str | TravelArrangements]:
-    settings = settings or Settings()
-    agent = Agent(
-        OpenAIResponsesModel(
-            settings.travel_model,
-            provider=AlibabaProvider(
-                api_key=settings.dashscope_api_key.get_secret_value(),
-                base_url=settings.dashscope_base_url,
-            ),
-        ),
-        name="知途 · Waywise",
-        deps_type=TravelStore,
-        output_type=[
-            str,
-            ToolOutput(present_arrangements, name="present_arrangements"),
-        ],
-        end_strategy="early",
-        model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="medium"),
-        instructions=Path(__file__)
-        .with_name("instructions.md")
-        .read_text(encoding="utf-8"),
-        capabilities=[
-            DBOSDurability(
-                event_stream_handler=record_events,
-                model_step_config={"preemptible": True},
-                mcp_step_config={"preemptible": True},
-                parallel_execution_mode="sequential",
-            ),
-            SummarizingCompaction(
-                max_tokens=settings.compact_max_tokens,
-                keep_messages=12,
-                model_settings=OpenAIResponsesModelSettings(
-                    openai_reasoning_effort="medium",
-                ),
-                event_stream_handler=drain_summary_events,
-                instructions=(
-                    "请把前面的旅行对话整理成一份摘要，让助手能接着帮用户规划。"
-                    "记清楚用户想去哪、什么时候去、几个人、预算和偏好，以及已经订好的交通和酒店。"
-                    "说明目前选了什么方案、用户是否确认、是否已经购买；同意方案不等于已经下单。"
-                    "如果用户后来改了主意，以最新说法为准。还没解决的问题和查到的信息来源链接也要留下。"
-                    "价格和余票等查询结果要保留查询时间，不能当作现在仍然有效。"
-                    "对话里没说清楚的事就写明不确定，不要自行补全。"
-                ),
-            ),
-            WebSearch(),
-            MCP(
-                "https://mcp.amap.com/mcp?"
-                + urlencode(
-                    {
-                        "key": settings.amap_maps_api_key.get_secret_value(),
-                    }
-                ),
-                tool_prefix="amap",
-            ),
-            LocalWorkspace(ROOT / "skills"),
-            Skills(".", include=["flyai"]),
-            FileSystem(read_only=True, tools=["read_file"]),
-        ],
-    )
-
+def register_tools(
+    agent: Agent[TravelStore, str | TravelArrangements],
+    map_agent: Agent[None, str],
+    settings: Settings,
+) -> None:
+    """将业务工具注册到旅行 Agent。"""
     agent.tool(sequential=True)(present_products)
     agent.tool(sequential=True)(save_day_itinerary)
 
+    @agent.tool(sequential=True)
+    async def consult_map(ctx: RunContext[TravelStore], requirement: str) -> str:
+        """委托地图助手通过高德查询天气、地点和周边，规划路线，返回核实后的文字结论。
+
+        需要了解目的地天气、查找酒店或景点位置、搜索附近餐饮与交通站点、核对地址或坐标，
+        或比较步行、骑行、驾车及公交地铁路线的距离、换乘和预计耗时时使用。
+        可一次比较多个地点或路线，例如比较两家酒店往返车站与景点的便利程度。
+
+        requirement 用自然语言说明问题，并提供本次任务所需的城市、具体地点、交通方式、日期时间和限制；
+        天气查询说明城市及关注日期，路线规划说明起终点和交通偏好。地图助手看不到聊天历史，需交代必要的已知信息。
+        根据返回的查询依据、预计耗时、天气适用日期和未核实事项继续推荐或规划；信息不足时补充后再查询。
+        """
+        result = await map_agent.run(
+            requirement, usage=ctx.usage, usage_limits=ctx.usage_limits
+        )
+        return result.output
+
+    # 保留已有步骤名，使目录重组前的工作流仍能按原记录恢复。
     @agent.tool_plain
-    @DBOS.step()
+    @DBOS.step(name="create_agent.<locals>.call_flyai")
     def call_flyai(args: list[str]) -> dict:
         """根据飞猪 Skill 执行旅行查询，返回退出码、原始标准输出和标准错误。
 
@@ -182,7 +136,7 @@ def create_agent(
                 text=True,
                 timeout=60,
                 env=env,
-                cwd=ROOT / "skills",
+                cwd=Path(__file__).with_name("skills"),
             )
         except subprocess.TimeoutExpired:
             return {
@@ -203,7 +157,7 @@ def create_agent(
         }
 
     @agent.tool_plain
-    @DBOS.step()
+    @DBOS.step(name="create_agent.<locals>.current_time")
     def current_time() -> str:
         """了解今天的北京时间。用户提到“下周”等相对日期、需要核对出行日期或注明查询时间时使用。
 
@@ -212,7 +166,7 @@ def create_agent(
         return f"当前北京时间：{datetime.now(ZoneInfo('Asia/Shanghai')):%Y-%m-%d %A %H:%M}。"
 
     @agent.tool
-    @DBOS.step()
+    @DBOS.step(name="create_agent.<locals>.confirm_arrangements")
     async def confirm_arrangements(ctx: RunContext[TravelStore]) -> dict:
         """用户明确同意当前展示的方案后，确认并保存交通和住宿，再继续每日规划。
 
@@ -229,5 +183,3 @@ def create_agent(
             "message": "交通和住宿已确认，可以开始每日行程规划。",
             "arrangements": arrangements.model_dump(mode="json"),
         }
-
-    return agent

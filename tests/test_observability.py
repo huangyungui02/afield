@@ -8,7 +8,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pg_database import pg_database
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from starlette.testclient import TestClient
 
@@ -40,7 +40,7 @@ def test_request_agent_tool_trace_and_content(
         if not any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
             yield {
                 0: DeltaToolCall(
-                    name="call_flyai",
+                    name="consult_map",
                     json_args=json.dumps({"query": "private-tool-argument"}),
                     tool_call_id="flyai-test",
                 )
@@ -56,10 +56,21 @@ def test_request_agent_tool_trace_and_content(
         deps_type=TravelStore,
     )
 
-    @agent.tool_plain
-    def call_flyai(query: str) -> str:
-        """离线飞猪工具替身。"""
+    def map_model(messages, info):
+        if not any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
+            return ModelResponse(parts=[ToolCallPart("amap_route", {})])
+        return ModelResponse(parts=[TextPart("private-map-summary")])
+
+    map_agent = Agent(FunctionModel(map_model), name="offline-map")
+
+    @map_agent.tool_plain
+    def amap_route() -> str:
         return "private-tool-result"
+
+    @agent.tool_plain
+    async def consult_map(query: str) -> str:
+        """离线委派工具替身。"""
+        return (await map_agent.run(query)).output
 
     settings = Settings(
         _env_file=None,
@@ -104,7 +115,7 @@ def test_request_agent_tool_trace_and_content(
     tool_span = next(
         span
         for span in spans
-        if span.attributes and span.attributes.get("gen_ai.tool.name") == "call_flyai"
+        if span.attributes and span.attributes.get("gen_ai.tool.name") == "consult_map"
     )
     chat_span = next(
         span
@@ -115,11 +126,23 @@ def test_request_agent_tool_trace_and_content(
     )
     assert tool_span.context.trace_id == chat_span.context.trace_id
     assert tool_span.parent is not None
+    map_tool_span = next(
+        span
+        for span in spans
+        if span.attributes and span.attributes.get("gen_ai.tool.name") == "amap_route"
+    )
+    assert map_tool_span.context.trace_id == tool_span.context.trace_id
+    ancestors = {span.context.span_id: span for span in spans}
+    parent = map_tool_span.parent
+    while parent is not None and parent.span_id != tool_span.context.span_id:
+        parent = ancestors[parent.span_id].parent
+    assert parent is not None
     telemetry = str([span.attributes for span in spans])
     for content in (
         "private-user-message",
         "private-tool-argument",
         "private-tool-result",
+        "private-map-summary",
         "private-model-response",
     ):
         assert (content in telemetry) is include_content

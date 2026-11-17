@@ -19,7 +19,6 @@ ENV PYTHONUNBUFFERED=1 \
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY app/ ./app/
-COPY skills/ ./skills/
 RUN useradd --create-home traveler \
     && chown -R traveler:traveler /app
 USER traveler
