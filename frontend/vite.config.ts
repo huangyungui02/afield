@@ -1,10 +1,17 @@
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
-	server: { proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:7932' } },
+	server: {
+		proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:7932' },
+		watch: {
+			ignored: ['.pnpm-store', 'ios', 'build'].map(
+				(directory) => `${normalizePath(import.meta.dirname)}/${directory}/**`
+			)
+		}
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({

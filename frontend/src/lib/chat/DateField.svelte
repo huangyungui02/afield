@@ -4,6 +4,7 @@
 	import { Calendar } from '#lib/components/ui/calendar/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	let {
 		label,
 		value = $bindable(''),
@@ -13,18 +14,23 @@
 	let selected = $derived(value ? parseDate(value) : undefined);
 </script>
 
-<Field.Field>
-	<Field.Label for={label}>{label}</Field.Label>
+<Field.Field class="min-w-0 gap-0">
+	<Field.Label for={label} class="text-xs text-muted-foreground">{label}</Field.Label>
 	<Popover.Root bind:open>
 		<Popover.Trigger
 			id={label}
 			class={buttonVariants({
-				variant: 'outline',
-				class: ['w-full justify-start font-normal', !selected && 'text-muted-foreground']
+				variant: 'ghost',
+				class: [
+					'h-11 w-full justify-start gap-2 border-0 px-0 font-normal hover:bg-transparent hover:text-primary',
+					!selected && 'text-muted-foreground'
+				]
 			})}
 			aria-label={label}
-			>{selected ? `${selected.month}月${selected.day}日` : '选择日期'}</Popover.Trigger
 		>
+			<CalendarDays aria-hidden="true" class="text-muted-foreground" />
+			{selected ? `${selected.month}月${selected.day}日` : '选择日期'}
+		</Popover.Trigger>
 		<Popover.Content role="dialog" class="w-auto p-2" aria-label={label} align="start">
 			<Calendar
 				type="single"

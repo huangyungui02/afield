@@ -492,10 +492,22 @@ for (const mobile of [false, true]) {
 
 			await expect(composer).toBeInViewport();
 			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
+			const transport = card.getByRole('group', { name: '交通偏好', exact: true });
+			await expect(transport.getByRole('radio')).toHaveText(['飞机', '火车', '自驾', '大巴']);
+			await expect(transport.getByRole('radio', { checked: true })).toHaveCount(0);
+			const train = transport.getByRole('radio', { name: '火车' });
+			await train.click();
+			await expect(train).toBeChecked();
+			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
+			await train.click();
+			await expect(train).not.toBeChecked();
+			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
+			const mode = newConversation ? '大巴' : '自驾';
+			await transport.getByRole('radio', { name: mode }).click();
 			await page.getByLabel('目的地', { exact: true }).fill('四姑娘山');
 			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
 			if (newConversation) {
-				await composer.fill('想坐大巴');
+				await composer.fill('想住附近');
 				await composer.press('Enter');
 			} else {
 				await page.screenshot({
@@ -506,9 +518,10 @@ for (const mobile of [false, true]) {
 			}
 			await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
 			await expect(page.locator('article').first()).toContainText('四姑娘山');
+			await expect(page.locator('article').first()).toContainText(`交通偏好：${mode}`);
 			await expect(page.getByText('旅行计划', { exact: true })).toHaveCount(0);
 			await expect(page.locator('a[aria-current="page"]')).toContainText('四姑娘山旅行');
-			if (newConversation) await expect(page.locator('article').first()).toContainText('想坐大巴');
+			if (newConversation) await expect(page.locator('article').first()).toContainText('想住附近');
 			await expect(card).toHaveCount(0);
 			await expect(composer).toBeInViewport();
 			expect(

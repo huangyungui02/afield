@@ -45,6 +45,8 @@ services:
     environment:
       API_PROXY_TARGET: http://travel-agent:7932
       VITE_API_BASE_URL: ""
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "1000"
     volumes:
       - ./frontend:/app
       - frontend-modules:/app/node_modules
