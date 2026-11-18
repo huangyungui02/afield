@@ -75,7 +75,7 @@ async def save_day_itinerary(
 
 def register_tools(
     agent: Agent[TravelStore, str | TravelArrangements],
-    map_agent: Agent[None, str],
+    map_agent: Agent[TravelStore, str],
     settings: Settings,
 ) -> None:
     """将业务工具注册到旅行 Agent。"""
@@ -84,18 +84,18 @@ def register_tools(
 
     @agent.tool(sequential=True)
     async def consult_map(ctx: RunContext[TravelStore], requirement: str) -> str:
-        """委托地图助手通过高德查询天气、地点和周边，规划路线，返回核实后的文字结论。
+        """委托地图助手通过高德查询地点和周边，规划路线，返回核实后的文字结论。
 
-        需要了解目的地天气、查找酒店或景点位置、搜索附近餐饮与交通站点、核对地址或坐标，
+        需要查找酒店或景点位置、搜索附近餐饮与交通站点、核对地址或坐标，
         或比较步行、骑行、驾车及公交地铁路线的距离、换乘和预计耗时时使用。
         可一次比较多个地点或路线，例如比较两家酒店往返车站与景点的便利程度。
 
         requirement 用自然语言说明问题，并提供本次任务所需的城市、具体地点、交通方式、日期时间和限制；
-        天气查询说明城市及关注日期，路线规划说明起终点和交通偏好。地图助手看不到聊天历史，需交代必要的已知信息。
-        根据返回的查询依据、预计耗时、天气适用日期和未核实事项继续推荐或规划；信息不足时补充后再查询。
+        路线规划说明起终点和交通偏好。地图助手看不到聊天历史，需交代必要的已知信息。
+        根据返回的查询依据、预计耗时和未核实事项继续推荐或规划；信息不足时补充后再查询。
         """
         result = await map_agent.run(
-            requirement, usage=ctx.usage, usage_limits=ctx.usage_limits
+            requirement, deps=ctx.deps, usage=ctx.usage, usage_limits=ctx.usage_limits
         )
         return result.output
 

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.db.arrangements import ArrangementStore
 from app.db.conversations import ConversationStore
 from app.db.itineraries import ItineraryStore
+from app.db.places import PlaceStore
 from app.db.products import ProductStore
 from app.db.tables import Arrangement, Base, Conversation, Itinerary, Product
 
@@ -25,6 +26,7 @@ class TravelStore:
         self.conversations = ConversationStore(self.engine)
         self.arrangements = ArrangementStore(self.engine)
         self.products = ProductStore(self.engine)
+        self.places = PlaceStore(self.engine)
         self.itineraries = ItineraryStore(self.engine)
 
     async def __aenter__(self):

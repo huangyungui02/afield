@@ -7,7 +7,7 @@ import subprocess
 import httpx2
 import pytest
 from pg_database import pg_database
-from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai.capabilities import MCP
 from pydantic_ai.messages import (
     CompactionPart,
     ModelRequest,
@@ -60,17 +60,40 @@ def configured(monkeypatch):
     monkeypatch.setenv("TRAVEL_MODEL", "qwen3.8-flash")
     monkeypatch.setenv("PYDANTIC_AI_NO_BANNER", "1")
 
-    class LocalMaps(AbstractCapability):
-        def get_toolset(self):
-            tools = FunctionToolset()
+    def local_map_tools():
+        toolset = FunctionToolset(id="mcp.amap.com")
+        for name in (
+            "maps_text_search",
+            "maps_around_search",
+            "maps_search_detail",
+            "maps_direction_walking",
+            "maps_direction_bicycling",
+            "maps_direction_driving",
+            "maps_direction_transit_integrated",
+            "maps_geo",
+        ):
 
-            @tools.tool_plain
-            def amap_route() -> str:
+            def result() -> str:
                 return "车站到酒店：公交 30 分钟（测试数据）"
 
-            return tools
+            toolset.add_function(result, name=name)
 
-    monkeypatch.setattr(maps, "MCP", lambda *args, **kwargs: LocalMaps())
+        @toolset.tool_plain(name="maps_weather")
+        def weather(city: str) -> dict:
+            return {
+                "city": city,
+                "forecasts": [{"date": "2026-12-01", "weather": "晴"}],
+            }
+
+        return toolset
+
+    # 保留官方 MCP capability 的筛选及前缀逻辑，只替换本地工具来源。
+    monkeypatch.setattr(maps, "MCPToolset", lambda *args, **kwargs: local_map_tools())
+    monkeypatch.setattr(
+        agent_module,
+        "MCP",
+        lambda *args, **kwargs: MCP(local=local_map_tools(), **kwargs),
+    )
     from pydantic_ai.durable_exec.dbos import DBOSDurability
 
     create_agent = agent_module.create_agent
@@ -85,11 +108,21 @@ def configured(monkeypatch):
 
         def model(messages, info):
             map_runs.append(messages.copy())
-            assert {tool.name for tool in info.function_tools} == {"amap_route"}
+            assert {tool.name for tool in info.function_tools} == {
+                "amap_maps_text_search",
+                "amap_maps_around_search",
+                "amap_maps_search_detail",
+                "amap_maps_direction_walking",
+                "amap_maps_direction_bicycling",
+                "amap_maps_direction_driving",
+                "amap_maps_direction_transit_integrated",
+            }
             if not any(
                 isinstance(p, ToolReturnPart) for m in messages for p in m.parts
             ):
-                return ModelResponse(parts=[ToolCallPart("amap_route", {})])
+                return ModelResponse(
+                    parts=[ToolCallPart("amap_maps_direction_transit_integrated", {})]
+                )
             return ModelResponse(parts=[TextPart("车站到酒店：公交预计 30 分钟")])
 
         agent.model = FunctionModel(model)
@@ -143,7 +176,9 @@ def test_skill_reference_cli_and_maps(configured, monkeypatch, tmp_path):
     )
 
     def model(messages, info):
-        assert "amap_route" not in {tool.name for tool in info.function_tools}
+        assert "amap_maps_direction_transit_integrated" not in {
+            tool.name for tool in info.function_tools
+        }
         call = next(calls, None)
         if call:
             return ModelResponse(parts=[ToolCallPart(*call)])
@@ -167,8 +202,28 @@ def test_skill_reference_cli_and_maps(configured, monkeypatch, tmp_path):
     assert len(configured) == 2
     assert "核实杭州东站到酒店的公交路线" in repr(configured[0])
     assert "检查旅行工具链" not in repr(configured[0])
-    assert "amap_route" not in repr(result.all_messages())
+    assert "amap_maps_direction_transit_integrated" not in repr(result.all_messages())
     assert result.usage.requests == 7
+
+
+def test_weather_is_only_exposed_to_main_agent(configured):
+    def model(messages, info):
+        assert {
+            tool.name for tool in info.function_tools if tool.name.startswith("amap_")
+        } == {"amap_maps_weather"}
+        if not any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
+            return ModelResponse(
+                parts=[ToolCallPart("amap_maps_weather", {"city": "杭州"})]
+            )
+        result = messages[-1].parts[0].content
+        assert result["city"] == "杭州"
+        assert result["forecasts"][0]["weather"] == "晴"
+        return ModelResponse(parts=[TextPart("天气已查询")])
+
+    agent = agent_module.create_agent()
+    with agent.override(model=FunctionModel(model)):
+        assert agent.run_sync("杭州天气如何").output == "天气已查询"
+    assert configured == []
 
 
 @pytest.mark.parametrize(
@@ -457,6 +512,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "read_file",
         "call_flyai",
         "consult_map",
+        "amap_maps_weather",
         "current_time",
         "confirm_arrangements",
         "present_arrangements",

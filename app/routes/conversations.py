@@ -1,10 +1,6 @@
 """会话、商品备选和交通住宿确认接口。"""
 
-from datetime import UTC, datetime
-from typing import Annotated
-
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from app.chat.workflows import Replies
 from app.db.conversations import ConversationStore
@@ -18,27 +14,11 @@ from app.dependencies import (
     require_conversation,
 )
 from app.models.arrangements import TravelArrangements
+from app.models.conversations import ConversationSummary, ConversationTitle
 
 router = APIRouter(
     prefix="/api/conversations", dependencies=[Depends(get_current_user)]
 )
-
-
-class ConversationSummary(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    title: str
-    outcome: str
-    updated_at: Annotated[
-        datetime, AfterValidator(lambda value: value.replace(tzinfo=UTC))
-    ]
-
-
-class ConversationTitle(BaseModel):
-    title: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
-    ]
 
 
 @router.get("", response_model=list[ConversationSummary])

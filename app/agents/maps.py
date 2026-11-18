@@ -1,22 +1,69 @@
-"""地图查询 Agent，仅挂载高德 MCP。"""
+"""地图 Agent，仅开放高德地点查询与路线规划 MCP 工具。"""
 
+import logging
+import math
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlencode
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, RunContext
 from pydantic_ai.capabilities import MCP
 from pydantic_ai.durable_exec.dbos import DBOSDurability
+from pydantic_ai.mcp import CallToolFunc, MCPToolset, ToolResult
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.db.travel import TravelStore
+from app.models.places import PlaceDetails
 from app.settings import Settings
+
+logger = logging.getLogger(__name__)
+
+
+async def save_place_details(
+    ctx: RunContext[TravelStore],
+    call_tool: CallToolFunc,
+    name: str,
+    arguments: dict[str, Any],
+) -> ToolResult:
+    result = await call_tool(name, arguments)
+    if name == "maps_search_detail":
+        try:
+            detail = PlaceDetails.model_validate(result)
+            if detail.id != arguments["id"]:
+                raise ValueError("地点详情 ID 与请求不符")
+            longitude = latitude = None
+            if detail.location is not None:
+                longitude, latitude = map(float, detail.location.split(","))
+                if not (
+                    math.isfinite(longitude)
+                    and math.isfinite(latitude)
+                    and -180 <= longitude <= 180
+                    and -90 <= latitude <= 90
+                ):
+                    raise ValueError("地点坐标无效")
+            await ctx.deps.places.save(
+                {
+                    **detail.model_dump(exclude={"location"}),
+                    "longitude": longitude,
+                    "latitude": latitude,
+                },
+                result,
+            )
+        except (ValueError, KeyError, TypeError, SQLAlchemyError):
+            # 缓存是附加写入，解析或数据库失败不影响已成功的地图查询。
+            # 不输出异常详情，避免原始响应或数据库连接信息进入日志。
+            logger.warning("高德地点详情未能保存到缓存")
+    return result
 
 
 def create_map_agent(
     model: OpenAIResponsesModel, settings: Settings
-) -> Agent[None, str]:
+) -> Agent[TravelStore, str]:
     return Agent(
         model,
         name="地图助手",
+        deps_type=TravelStore,
         model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="medium"),
         instructions=Path(__file__)
         .with_name("prompts")
@@ -29,8 +76,21 @@ def create_map_agent(
                 parallel_execution_mode="sequential",
             ),
             MCP(
-                "https://mcp.amap.com/mcp?"
-                + urlencode({"key": settings.amap_maps_api_key.get_secret_value()}),
+                local=MCPToolset(
+                    "https://mcp.amap.com/mcp?"
+                    + urlencode({"key": settings.amap_maps_api_key.get_secret_value()}),
+                    id="mcp.amap.com",
+                    process_tool_call=save_place_details,
+                ),
+                allowed_tools=[
+                    "maps_text_search",
+                    "maps_around_search",
+                    "maps_search_detail",
+                    "maps_direction_walking",
+                    "maps_direction_bicycling",
+                    "maps_direction_driving",
+                    "maps_direction_transit_integrated",
+                ],
                 tool_prefix="amap",
             ),
         ],

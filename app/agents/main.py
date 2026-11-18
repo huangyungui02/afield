@@ -1,9 +1,10 @@
 """旅行 Agent 的模型、能力与工具装配。"""
 
 from pathlib import Path
+from urllib.parse import urlencode
 
 from pydantic_ai import Agent, ToolOutput
-from pydantic_ai.capabilities import LocalWorkspace, WebSearch
+from pydantic_ai.capabilities import MCP, LocalWorkspace, WebSearch
 from pydantic_ai.durable_exec.dbos import DBOSDurability
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.providers.alibaba import AlibabaProvider
@@ -63,6 +64,12 @@ def create_agent(
                 .with_name("prompts")
                 .joinpath("summary_instructions.md")
                 .read_text(encoding="utf-8"),
+            ),
+            MCP(
+                "https://mcp.amap.com/mcp?"
+                + urlencode({"key": settings.amap_maps_api_key.get_secret_value()}),
+                allowed_tools=["maps_weather"],
+                tool_prefix="amap",
             ),
             WebSearch(),
             LocalWorkspace(Path(__file__).with_name("skills")),

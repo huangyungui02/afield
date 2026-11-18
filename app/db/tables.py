@@ -92,3 +92,19 @@ class Itinerary(Base):
     conversation_id: Mapped[str] = mapped_column(primary_key=True)
     date: Mapped[CalendarDate] = mapped_column(primary_key=True)
     data: Mapped[dict] = mapped_column(JSONB)
+
+
+class Place(Base):
+    """公共地点资料，与用户及会话无关。"""
+
+    __tablename__ = "places"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    address: Mapped[str | None]
+    city: Mapped[str | None]
+    longitude: Mapped[float | None]
+    latitude: Mapped[float | None]
+    type: Mapped[str | None]
+    raw_data: Mapped[dict] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
