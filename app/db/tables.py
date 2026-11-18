@@ -95,10 +95,11 @@ class Itinerary(Base):
 
 
 class Place(Base):
-    """公共地点资料，与用户及会话无关。"""
+    """会话中查询过的高德地点详情。"""
 
     __tablename__ = "places"
 
+    conversation_id: Mapped[str] = mapped_column(primary_key=True)
     id: Mapped[str] = mapped_column(primary_key=True)
     name: Mapped[str]
     address: Mapped[str | None]

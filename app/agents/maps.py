@@ -1,11 +1,13 @@
 """地图 Agent，仅开放高德地点查询与路线规划 MCP 工具。"""
 
+import json
 import logging
 import math
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
+from dbos import DBOS
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.capabilities import MCP
 from pydantic_ai.durable_exec.dbos import DBOSDurability
@@ -20,6 +22,16 @@ from app.settings import Settings
 logger = logging.getLogger(__name__)
 
 
+@DBOS.step()
+async def load_map_context(store: TravelStore, conversation_id: str) -> list[dict]:
+    """记录本次委托使用的地点快照，供工作流恢复时复用。"""
+    try:
+        return await store.places.list_details(conversation_id)
+    except SQLAlchemyError:
+        logger.warning("未能读取当前会话的地点详情")
+        return []
+
+
 async def save_place_details(
     ctx: RunContext[TravelStore],
     call_tool: CallToolFunc,
@@ -28,6 +40,7 @@ async def save_place_details(
 ) -> ToolResult:
     result = await call_tool(name, arguments)
     if name == "maps_search_detail":
+        assert ctx.conversation_id is not None
         try:
             detail = PlaceDetails.model_validate(result)
             if detail.id != arguments["id"]:
@@ -43,6 +56,7 @@ async def save_place_details(
                 ):
                     raise ValueError("地点坐标无效")
             await ctx.deps.places.save(
+                ctx.conversation_id,
                 {
                     **detail.model_dump(exclude={"location"}),
                     "longitude": longitude,
@@ -60,7 +74,7 @@ async def save_place_details(
 def create_map_agent(
     model: OpenAIResponsesModel, settings: Settings
 ) -> Agent[TravelStore, str]:
-    return Agent(
+    map_agent = Agent(
         model,
         name="地图助手",
         deps_type=TravelStore,
@@ -95,3 +109,15 @@ def create_map_agent(
             ),
         ],
     )
+
+    @map_agent.instructions(name="saved_places")
+    async def saved_places(ctx: RunContext[TravelStore]) -> str | None:
+        assert ctx.conversation_id is not None
+        details = await load_map_context(ctx.deps, ctx.conversation_id)
+        if details:
+            return "本会话已保存的高德地点详情（JSON）：\n" + json.dumps(
+                details, ensure_ascii=False
+            )
+        return None
+
+    return map_agent

@@ -94,8 +94,13 @@ def register_tools(
         路线规划说明起终点和交通偏好。地图助手看不到聊天历史，需交代必要的已知信息。
         根据返回的查询依据、预计耗时和未核实事项继续推荐或规划；信息不足时补充后再查询。
         """
+        assert ctx.conversation_id is not None
         result = await map_agent.run(
-            requirement, deps=ctx.deps, usage=ctx.usage, usage_limits=ctx.usage_limits
+            requirement,
+            deps=ctx.deps,
+            conversation_id=ctx.conversation_id,
+            usage=ctx.usage,
+            usage_limits=ctx.usage_limits,
         )
         return result.output
 

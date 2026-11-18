@@ -31,12 +31,15 @@ async def test_detail_hook(tmp_path, store_factory, monkeypatch, caplog):
 
     async def query():
         return await save_place_details(
-            SimpleNamespace(deps=store), call_tool, tool_name, arguments
+            SimpleNamespace(deps=store, conversation_id="trip-a"),
+            call_tool,
+            tool_name,
+            arguments,
         )
 
     assert await query() == detail
     async with AsyncSession(store.engine) as session:
-        place = await session.get(Place, detail["id"])
+        place = await session.get(Place, ("trip-a", detail["id"]))
         assert place.name == detail["name"]
         assert place.longitude == 116.397029
         assert place.latitude == 39.917839
@@ -62,12 +65,20 @@ async def test_detail_hook(tmp_path, store_factory, monkeypatch, caplog):
     detail.update(error="查询失败")
     assert await query() == detail
     async with AsyncSession(store.engine) as session:
-        place = await session.get(Place, arguments["id"])
+        place = await session.get(Place, ("trip-a", arguments["id"]))
         assert place.name == "故宫"
         assert len((await session.scalars(select(Place))).all()) == 1
 
     tool_name, arguments = "maps_weather", {"city": "杭州"}
     assert await query() == {"city": "杭州"}
+
+    other = {"id": "B000A8UIN8", "name": "另一个会话的地点快照"}
+    await store.places.save("trip-b", other, other)
+    assert (await store.places.list_details("trip-a"))[0]["name"] == "故宫"
+    assert await store.places.list_details("trip-b") == [other]
+    await store.delete_conversation("trip-a")
+    assert await store.places.list_details("trip-a") == []
+    assert await store.places.list_details("trip-b") == [other]
 
     async def unavailable(*args, **kwargs):
         raise SQLAlchemyError("database unavailable")

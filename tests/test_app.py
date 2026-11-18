@@ -107,7 +107,9 @@ def configured(monkeypatch):
         )
 
         def model(messages, info):
-            map_runs.append(messages.copy())
+            map_runs.append(
+                (messages.copy(), info.model_request_parameters.instruction_parts)
+            )
             assert {tool.name for tool in info.function_tools} == {
                 "amap_maps_text_search",
                 "amap_maps_around_search",
@@ -147,7 +149,10 @@ def test_missing_map_key(monkeypatch):
         agent_module.Settings(_env_file=None)
 
 
-def test_skill_reference_cli_and_maps(configured, monkeypatch, tmp_path):
+@pytest.mark.anyio
+async def test_skill_reference_cli_and_maps(
+    configured, monkeypatch, tmp_path, store_factory
+):
     # 使用本地 CLI 替身，验证完整的 Skill -> 文档 -> call_flyai 调用链。
     cli = tmp_path / "flyai"
     cli.write_text('#!/bin/sh\nprintf \'{"data":{"itemList":[]},"status":0}\\n\'\n')
@@ -184,9 +189,21 @@ def test_skill_reference_cli_and_maps(configured, monkeypatch, tmp_path):
             return ModelResponse(parts=[ToolCallPart(*call)])
         return ModelResponse(parts=[TextPart("测试完成")])
 
+    store = await store_factory(tmp_path / "map-context")
+    places = [
+        {"id": "station", "name": "杭州东站", "extra": "站点完整详情"},
+        {"id": "hotel", "name": "酒店", "extra": "酒店完整详情"},
+    ]
+    for place in places:
+        await store.places.save(
+            "trip", {"id": place["id"], "name": place["name"]}, place
+        )
+    other = {"id": "other", "name": "其他会话的地点"}
+    await store.places.save("other-trip", other, other)
+
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
-        result = agent.run_sync("检查旅行工具链")
+        result = await agent.run("检查旅行工具链", deps=store, conversation_id="trip")
     results = [
         p
         for m in result.all_messages()
@@ -200,8 +217,20 @@ def test_skill_reference_cli_and_maps(configured, monkeypatch, tmp_path):
     assert '"status":0' in str(results[2].content)
     assert "30 分钟" in str(results[3].content)
     assert len(configured) == 2
-    assert "核实杭州东站到酒店的公交路线" in repr(configured[0])
-    assert "检查旅行工具链" not in repr(configured[0])
+    map_request, instructions = configured[0]
+    prompt = next(
+        part.content
+        for message in map_request
+        for part in message.parts
+        if isinstance(part, UserPromptPart)
+    )
+    assert prompt == "核实杭州东站到酒店的公交路线"
+    context = next(part.content for part in instructions if part.name == "saved_places")
+    assert sorted(
+        json.loads(context.split("\n")[-1]), key=lambda place: place["id"]
+    ) == sorted(places, key=lambda place: place["id"])
+    assert "检查旅行工具链" not in repr(map_request)
+    assert "酒店完整详情" not in repr(result.all_messages())
     assert "amap_maps_direction_transit_integrated" not in repr(result.all_messages())
     assert result.usage.requests == 7
 
