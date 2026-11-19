@@ -2,19 +2,30 @@
 	import { resolve } from '$app/paths';
 	import { goto, invalidate } from '$app/navigation';
 	import { api, type Conversation } from '#lib/api.js';
-	import TravelForm from '#lib/chat/TravelForm.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Composer from '#lib/chat/Composer.svelte';
-	import { travelPrompt } from '#lib/chat/travel-brief.js';
-	let values = $state<Record<string, string>>({});
+
+	const inspirations = [
+		'想找个安静的地方待几天。',
+		'想在京都逛逛老街和小店。',
+		'只有一个周末，想去山野或海边走走。'
+	];
+	let draft = $state('');
 	let creating = $state(false);
 	let error = $state('');
+	function addInspiration(prompt: string) {
+		const current = draft.trim();
+		if (current.split('\n').includes(prompt)) return;
+		draft = current ? `${current}\n${prompt}` : prompt;
+	}
+
 	async function create(text: string) {
 		creating = true;
 		error = '';
 		try {
 			const conversation = await api<Conversation>('/conversations', { method: 'POST' });
 			await goto(resolve('/chat/[id]', { id: conversation.id }), {
-				state: { prompt: travelPrompt(values, text) }
+				state: { prompt: text }
 			});
 			await invalidate('app:conversations');
 		} catch (cause) {
@@ -25,17 +36,50 @@
 	}
 </script>
 
-<div class="relative flex min-h-0 flex-1 flex-col">
-	<section class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-8">
-		<div
-			class="mx-auto max-w-2xl pt-20 pb-[calc(var(--composer-height,5.5rem)+1.5rem)] sm:pt-24 md:pt-12"
-		>
-			<TravelForm bind:values />{#if error}<p role="alert">{error}</p>{/if}
+<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-8">
+	<section
+		aria-labelledby="journey-heading"
+		class="mx-auto grid min-h-full max-w-2xl grid-rows-[1fr_auto_auto_1fr_auto] pt-20 text-center md:grid-rows-[1fr_auto_auto_auto_1.35fr] md:py-8"
+	>
+		<div class="row-start-2 min-w-0">
+			<h1
+				id="journey-heading"
+				class="font-serif text-[clamp(1.75rem,7vw,2.5rem)] leading-tight text-primary"
+			>
+				这次，想怎样出走？
+			</h1>
+			<p class="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
+				可以从一个念头、一个地方，或几天空闲聊起。
+			</p>
+		</div>
+
+		<Composer
+			bind:text={draft}
+			placeholder="聊聊你的旅行想法…"
+			busy={creating}
+			onsend={create}
+			class="sticky row-start-5 px-0 sm:px-0 md:static md:row-start-3 md:pt-7 md:pb-0"
+		/>
+
+		<div class="row-start-3 mt-6 min-w-0 md:row-start-4 md:mt-4">
+			{#if error}<p role="alert" class="mb-3 text-sm text-destructive">{error}</p>{/if}
+			<ul
+				aria-label="旅行想法示例"
+				class="mx-auto flex w-fit max-w-full flex-col gap-2 md:flex-row md:flex-wrap md:justify-center"
+			>
+				{#each inspirations as prompt (prompt)}
+					<li class="min-w-0">
+						<Button
+							variant="ghost"
+							class="h-auto min-h-11 w-full justify-start rounded-xl bg-accent/50 px-3 py-2 text-left text-xs leading-relaxed font-normal whitespace-normal text-primary hover:bg-accent md:w-auto md:justify-center md:text-center"
+							disabled={creating}
+							onclick={() => addInspiration(prompt)}
+						>
+							{prompt}
+						</Button>
+					</li>
+				{/each}
+			</ul>
 		</div>
 	</section>
-	<Composer
-		busy={creating}
-		hasFormValues={Object.values(values).some((value) => value?.trim())}
-		onsend={create}
-	/>
 </div>

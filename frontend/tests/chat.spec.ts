@@ -6,6 +6,24 @@ function dateName(date: string) {
 	return new RegExp(`^${year}年${month}月${day}日`);
 }
 
+test('从出发意图开始旅行，灵感可以编辑后再发送', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: '这次，想怎样出走？' })).toBeVisible();
+	await expect(page.getByRole('region', { name: '旅行基本信息' })).toHaveCount(0);
+	await expect(page.getByRole('main').locator('img')).toHaveCount(0);
+	const composer = page.getByRole('textbox', { name: '旅行需求' });
+	await composer.fill('只有两天时间。');
+	const inspiration = page.getByRole('button', { name: '想找个安静的地方待几天。' });
+	await inspiration.click();
+	await inspiration.click();
+	await expect(composer).toHaveValue('只有两天时间。\n想找个安静的地方待几天。');
+	await expect(page).toHaveURL('/');
+	await composer.fill('只有两天时间，想去海边走走。');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
+	await expect(page.locator('article').first()).toContainText('只有两天时间，想去海边走走。');
+});
+
 async function selectDate(page: Page, label: string, date: string) {
 	await page.getByRole('button', { name: label, exact: true }).click();
 	const calendar = page.getByRole('dialog', { name: label, exact: true });
@@ -20,7 +38,8 @@ async function selectDate(page: Page, label: string, date: string) {
 for (const mobile of [false, true]) {
 	test(`${mobile ? '手机' : '桌面'}日历可清除并约束往返日期，选项可取消`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		await page.goto('/');
+		const conversation = await (await page.request.post('/api/conversations')).json();
+		await page.goto(`/chat/${conversation.id}`);
 		await selectDate(page, '出发日期', '2026-12-10');
 		await page.getByRole('button', { name: '返回日期', exact: true }).click();
 		await expect(page.getByRole('button', { name: dateName('2026-12-09') })).toBeDisabled();
@@ -70,7 +89,7 @@ for (const mobile of [false, true]) {
 		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
 		await expect(newTravel).toBeDisabled();
 		if (mobile) await page.keyboard.press('Escape');
-		await page.getByLabel('目的地', { exact: true }).fill('四姑娘山');
+		await page.getByRole('textbox', { name: '旅行需求' }).fill('想去四姑娘山');
 		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
 		await expect(newTravel).toBeDisabled();
 		if (mobile) await page.keyboard.press('Escape');
@@ -141,8 +160,8 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	});
 	expect(selection).toEqual({
 		text: prompt,
-		color: 'rgb(31, 35, 33)',
-		background: 'rgb(238, 234, 224)'
+		color: 'rgb(255, 252, 247)',
+		background: 'rgb(49, 76, 87)'
 	});
 	await page.evaluate(() => window.getSelection()?.removeAllRanges());
 	await expect(page.getByText('核对北京时间')).toBeVisible();
@@ -221,7 +240,19 @@ test('停止生成后仍能读取已保存记录并继续聊天', async ({ page 
 
 test('表单合并发送后显示原文，刷新恢复文字，聊天调整需求和手机布局', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
+	const conversation = await (await page.request.post('/api/conversations')).json();
+	await page.goto(`/chat/${conversation.id}`);
+	const send = page.getByRole('button', { name: '发送', exact: true });
+	await expect(send).toBeDisabled();
+	const transport = page.getByRole('group', { name: '交通偏好', exact: true });
+	await expect(transport.getByRole('radio')).toHaveText(['飞机', '火车', '自驾', '大巴']);
+	const train = transport.getByRole('radio', { name: '火车' });
+	await train.click();
+	await expect(train).toBeChecked();
+	await expect(send).toBeEnabled();
+	await train.click();
+	await expect(train).not.toBeChecked();
+	await expect(send).toBeDisabled();
 	await page.getByLabel('出发地', { exact: true }).fill('上海');
 	await page.getByLabel('目的地', { exact: true }).fill('杭州');
 	await selectDate(page, '出发日期', '2026-12-01');
@@ -464,7 +495,7 @@ for (const mobile of [false, true]) {
 }
 
 for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}新旅行使用底部输入框发送精简表单`, async ({ page }) => {
+	test(`${mobile ? '手机' : '桌面'}新旅行使用输入框直接发送想法`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
 		await page.goto('/');
 		for (const newConversation of [false, true]) {
@@ -474,13 +505,22 @@ for (const mobile of [false, true]) {
 				if (mobile) await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeHidden();
 			}
 			const card = page.getByRole('region', { name: '旅行基本信息' });
-			await expect(card.getByRole('textbox')).toHaveCount(2);
-			await expect(card.getByRole('spinbutton')).toHaveCount(2);
-			await expect(card.getByRole('checkbox')).toHaveCount(3);
-			await expect(card.getByRole('checkbox', { name: '人均预算' })).not.toBeChecked();
-			await expect(page.getByText('旅行想法与期待', { exact: true })).toHaveCount(0);
-			await expect(page.getByRole('button', { name: '开始规划', exact: true })).toHaveCount(0);
+			await expect(card).toHaveCount(0);
 			const composer = page.getByRole('textbox', { name: '旅行需求' });
+			const ideas = page.getByRole('list', { name: '旅行想法示例' });
+			await expect(ideas).toBeVisible();
+			const inputBox = (await composer.boundingBox())!;
+			const ideasBox = (await ideas.boundingBox())!;
+			if (mobile) {
+				expect(inputBox.y).toBeGreaterThan(ideasBox.y + ideasBox.height);
+			} else {
+				expect(ideasBox.y).toBeGreaterThan(inputBox.y + inputBox.height);
+				const options = await ideas
+					.getByRole('button')
+					.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+				expect(new Set(options).size).toBe(1);
+			}
+
 			const lineCenterOffset = await composer.evaluate((element) => {
 				const style = getComputedStyle(element);
 				const box = element.getBoundingClientRect();
@@ -492,22 +532,10 @@ for (const mobile of [false, true]) {
 
 			await expect(composer).toBeInViewport();
 			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
-			const transport = card.getByRole('group', { name: '交通偏好', exact: true });
-			await expect(transport.getByRole('radio')).toHaveText(['飞机', '火车', '自驾', '大巴']);
-			await expect(transport.getByRole('radio', { checked: true })).toHaveCount(0);
-			const train = transport.getByRole('radio', { name: '火车' });
-			await train.click();
-			await expect(train).toBeChecked();
-			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
-			await train.click();
-			await expect(train).not.toBeChecked();
-			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
-			const mode = newConversation ? '大巴' : '自驾';
-			await transport.getByRole('radio', { name: mode }).click();
-			await page.getByLabel('目的地', { exact: true }).fill('四姑娘山');
+			const prompt = newConversation ? '想住四姑娘山附近' : '这次想去四姑娘山';
+			await composer.fill(prompt);
 			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
 			if (newConversation) {
-				await composer.fill('想住附近');
 				await composer.press('Enter');
 			} else {
 				await page.screenshot({
@@ -517,12 +545,7 @@ for (const mobile of [false, true]) {
 				await page.getByRole('button', { name: '发送', exact: true }).click();
 			}
 			await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
-			await expect(page.locator('article').first()).toContainText('四姑娘山');
-			await expect(page.locator('article').first()).toContainText(`交通偏好：${mode}`);
-			await expect(page.getByText('旅行计划', { exact: true })).toHaveCount(0);
-			await expect(page.locator('a[aria-current="page"]')).toContainText('四姑娘山旅行');
-			if (newConversation) await expect(page.locator('article').first()).toContainText('想住附近');
-			await expect(card).toHaveCount(0);
+			await expect(page.locator('article').first()).toContainText(prompt);
 			await expect(composer).toBeInViewport();
 			expect(
 				await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)

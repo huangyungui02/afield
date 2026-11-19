@@ -1,9 +1,9 @@
 <script lang="ts">
 	import './layout.css';
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Compass, Menu, Plus, Trash2, Ellipsis, Pencil } from '@lucide/svelte';
+	import { Ellipsis, KeyRound, LogOut, Menu, Pencil, Plus, Trash2 } from '@lucide/svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -60,30 +60,33 @@
 	}
 </script>
 
-<svelte:head
-	><title>出走 Outset</title><meta
-		name="description"
-		content="一起规划交通、住宿与每日行程。"
-	/></svelte:head
->
+<svelte:head>
+	<title>出走 Outset</title>
+	<meta name="description" content="出走是从旅行开始的 AI 探索伙伴，陪你发现世界更多的可能。" />
+	<link rel="icon" type="image/png" href={asset('outset-icon.png')} />
+</svelte:head>
 {#snippet sidebar()}
-	<div class="flex h-full flex-col gap-4 p-4">
-		<a href={resolve('/')} aria-label="出走首页" class="flex items-center gap-3 px-2 py-2"
-			><Compass class="size-8 text-primary" /><span
-				><span class="block font-serif text-lg">出走</span><span
-					class="block text-[9px] tracking-widest text-muted-foreground">Outset</span
-				></span
-			></a
+	<div class="flex h-full flex-col gap-4 p-4 md:px-5 md:pt-7">
+		<a
+			href={resolve('/')}
+			aria-label="出走首页"
+			class="flex items-center gap-3 rounded-xl px-1 py-1"
 		>
+			<img src={asset('outset-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
+			<span class="flex flex-col gap-0.5">
+				<span class="font-serif text-xl leading-tight">出走</span>
+				<span class="text-xs leading-tight tracking-wide text-muted-foreground">Outset</span>
+			</span>
+		</a>
 		<Button
-			variant="outline"
+			class="mt-3 min-h-10 justify-start rounded-xl px-3 disabled:bg-accent disabled:text-accent-foreground disabled:opacity-100"
 			onclick={() => {
 				mobileOpen = false;
 				void goto(resolve('/'));
 			}}
 			disabled={page.url.pathname === '/'}><Plus data-icon="inline-start" />开始一段旅行</Button
 		>
-		<p class="mt-3 px-2 text-xs text-muted-foreground">我的旅行</p>
+		<p class="mt-3 px-2 text-xs font-medium text-muted-foreground">我的旅行</p>
 		<nav aria-label="我的旅行" class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
 			{#each data.conversations as conversation (conversation.id)}
 				<div class="group relative">
@@ -139,22 +142,29 @@
 						</Popover.Content>
 					</Popover.Root>
 				</div>
-			{:else}<p class="px-3 py-10 text-center font-serif text-xs text-muted-foreground">
-					心之所向，皆为旅程。<br />随时开启一段漫游。
+			{:else}<p class="px-2 py-2 text-xs leading-relaxed text-muted-foreground">
+					开始旅行对话后，会在这里留下记录。
 				</p>{/each}
 		</nav>
-		<Button
-			variant="ghost"
-			onclick={async () => {
-				try {
-					await logout();
-					window.location.replace('/login');
-				} catch (cause) {
-					error = String(cause);
-				}
-			}}>退出登录</Button
-		>
-		<a class={buttonVariants({ variant: 'ghost' })} href={resolve('/account')}>修改密码</a>
+		<div class="flex flex-col gap-1 border-t border-sidebar-border pt-3">
+			<a
+				class={buttonVariants({ variant: 'ghost', class: 'justify-start rounded-xl' })}
+				href={resolve('/account')}
+				onclick={() => (mobileOpen = false)}><KeyRound data-icon="inline-start" />修改密码</a
+			>
+			<Button
+				variant="ghost"
+				class="justify-start rounded-xl text-muted-foreground"
+				onclick={async () => {
+					try {
+						await logout();
+						window.location.replace('/login');
+					} catch (cause) {
+						error = String(cause);
+					}
+				}}><LogOut data-icon="inline-start" />退出登录</Button
+			>
+		</div>
 	</div>
 {/snippet}
 {#if page.url.pathname === '/login'}
@@ -177,12 +187,13 @@
 					aria-label="打开旅行列表"
 					onclick={() => (mobileOpen = true)}><Menu /></Button
 				>
-				<h1
+				<svelte:element
+					this={page.params.id ? 'h1' : 'p'}
 					class="liquid-glass mx-auto max-w-full truncate rounded-full px-4 py-2 text-center text-sm font-medium"
 					{title}
 				>
 					{title}
-				</h1>
+				</svelte:element>
 			</header>
 			{#if error}<p role="alert" class="p-3 text-sm text-destructive">
 					{error}<Button variant="ghost" onclick={() => (error = '')}>关闭错误提示</Button>

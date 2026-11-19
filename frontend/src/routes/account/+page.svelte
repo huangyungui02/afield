@@ -32,10 +32,15 @@
 	}
 </script>
 
-<section class="flex flex-1 items-center justify-center overflow-y-auto p-6 pt-24">
-	<form class="flex w-full max-w-sm flex-col gap-6" onsubmit={submit}>
-		<h1 class="font-serif text-2xl">修改密码</h1>
-		<p class="text-sm text-muted-foreground">修改后，所有设备需要重新登录。</p>
+<section class="flex flex-1 items-start justify-center overflow-y-auto p-5 pt-24 sm:p-8 sm:pt-24">
+	<form
+		class="flex w-full max-w-md flex-col gap-6 rounded-3xl border border-border bg-card p-6 sm:p-8"
+		onsubmit={submit}
+	>
+		<div class="flex flex-col gap-2">
+			<h1 class="font-serif text-2xl text-primary">修改密码</h1>
+			<p class="text-sm text-muted-foreground">修改后，所有设备需要重新登录。</p>
+		</div>
 		<Field.Group>
 			<Field.Field
 				><Field.Label for="old-password">当前密码</Field.Label><Input

@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 
 for (const top of [0, 62]) {
-	test(`手机顶部安全区 ${top}px：表单和旅行列表避开标题与状态栏`, async ({ page }) => {
+	test(`手机顶部安全区 ${top}px：首页和旅行列表避开标题与状态栏`, async ({ page }) => {
 		await page.setViewportSize({ width: 420, height: 912 });
 		const session = await page.context().newCDPSession(page);
 		await session.send('Emulation.setSafeAreaInsetsOverride', {
@@ -11,8 +11,10 @@ for (const top of [0, 62]) {
 		const menu = page.getByRole('button', { name: '打开旅行列表' });
 		const menuBox = (await menu.boundingBox())!;
 		expect(menuBox.y).toBeGreaterThanOrEqual(top + 16);
-		const formTitle = (await page.getByText('这次，想去哪里？', { exact: true }).boundingBox())!;
-		expect(formTitle.y).toBeGreaterThan(menuBox.y + menuBox.height);
+		const heading = (await page
+			.getByRole('heading', { name: '这次，想怎样出走？' })
+			.boundingBox())!;
+		expect(heading.y).toBeGreaterThan(menuBox.y + menuBox.height);
 		await page.screenshot({
 			path: `/private/tmp/travel-safe-area-${top}-home.png`,
 			animations: 'disabled'

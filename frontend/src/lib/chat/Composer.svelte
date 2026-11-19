@@ -2,18 +2,24 @@
 	import { ArrowUp, Square, LoaderCircle } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { cn } from '#lib/utils.js';
 	let {
 		busy,
 		hasFormValues = false,
+		text = $bindable(''),
+		placeholder = '写下关于这次旅行的任何想法…',
+		class: className,
 		onsend,
 		onstop
 	}: {
 		busy: boolean;
 		hasFormValues?: boolean;
+		text?: string;
+		placeholder?: string;
+		class?: string;
 		onsend: (text: string) => void | Promise<void>;
 		onstop?: () => void;
 	} = $props();
-	let text = $state('');
 	let canSend = $derived(Boolean(text.trim() || hasFormValues));
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -25,7 +31,10 @@
 </script>
 
 <div
-	class="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-6"
+	class={cn(
+		'pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-6',
+		className
+	)}
 	{@attach (node) => {
 		const parent = node.parentElement!;
 		const observer = new ResizeObserver(() => {
@@ -40,11 +49,11 @@
 >
 	<form
 		onsubmit={submit}
-		class="liquid-glass pointer-events-auto mx-auto flex max-w-2xl items-center gap-2 rounded-[2rem] p-2 pl-5 transition-[border-color,box-shadow] focus-within:border-primary/30"
+		class="liquid-glass pointer-events-auto mx-auto flex max-w-(--content-width) items-center gap-2 rounded-[2rem] p-2 pl-5 transition-[border-color,box-shadow] focus-within:border-ring"
 	>
 		<Textarea
 			aria-label="旅行需求"
-			placeholder="写下关于这次旅行的任何想法…"
+			{placeholder}
 			rows={1}
 			bind:value={text}
 			onkeydown={(event) => {

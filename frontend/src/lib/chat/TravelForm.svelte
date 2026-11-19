@@ -37,17 +37,16 @@
 <Card.Root
 	role="region"
 	aria-label="旅行基本信息"
-	class="gap-6 rounded-3xl bg-background bg-linear-to-br from-card/80 to-secondary/30 py-6 ring-border/80 [--card-spacing:--spacing(5)] sm:gap-8 sm:py-9 sm:[--card-spacing:--spacing(9)]"
+	class="gap-5 rounded-3xl py-5 ring-border [--card-spacing:--spacing(5)] sm:gap-6 sm:py-6 sm:[--card-spacing:--spacing(7)]"
 >
 	<Card.Header class="gap-2">
 		<Card.Title
 			role="heading"
 			aria-level={2}
-			class="font-serif text-3xl leading-tight text-primary sm:text-4xl"
-			>这次，想去哪里？</Card.Title
+			class="font-serif text-xl leading-tight text-primary sm:text-2xl">旅行基本信息</Card.Title
 		>
 		<Card.Description class="text-sm leading-relaxed"
-			>填下已知的安排，其余可以在对话里补充。</Card.Description
+			>选填。把已经确定的安排告诉出走。</Card.Description
 		>
 	</Card.Header>
 	<Card.Content>

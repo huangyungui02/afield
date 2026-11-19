@@ -43,6 +43,8 @@
 	--color-card: var(--card);
 	--color-foreground: var(--foreground);
 	--color-background: var(--background);
+	--color-clay: var(--clay);
+	--color-sand: var(--sand);
 	--radius-sm: calc(var(--radius) * 0.6);
 	--radius-md: calc(var(--radius) * 0.8);
 	--radius-lg: var(--radius);
@@ -53,38 +55,41 @@
 }
 
 :root {
-	--background: #f8f7f4;
-	--foreground: #34443a;
-	--card: #ffffff;
+	--content-width: var(--container-2xl);
+	--background: #f8f5ef;
+	--foreground: #283b42;
+	--card: #fffcf7;
 	--card-foreground: var(--foreground);
-	--popover: #ffffff;
+	--popover: var(--card);
 	--popover-foreground: var(--foreground);
-	--primary: #19382e;
-	--primary-foreground: #ffffff;
-	--secondary: #eeeae0;
-	--secondary-foreground: #1f2321;
-	--muted: #eae6db;
-	--muted-foreground: #69746b;
-	--accent: #e4ded1;
-	--accent-foreground: #181b19;
-	--destructive: oklch(0.577 0.245 27.325);
-	--border: #d5ddd6;
-	--input: var(--border);
-	--ring: #789183;
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
+	--primary: #314c57;
+	--primary-foreground: #fffcf7;
+	--secondary: #ede7dc;
+	--secondary-foreground: var(--foreground);
+	--muted: #f0eae0;
+	--muted-foreground: #556469;
+	--accent: #e1e8e8;
+	--accent-foreground: var(--foreground);
+	--destructive: #a04738;
+	--border: #ddd4c6;
+	--input: #918679;
+	--ring: #617b86;
+	--sand: #f0e2cc;
+	--clay: #92552f;
+	--chart-1: #516a77;
+	--chart-2: #af7955;
+	--chart-3: #68776b;
+	--chart-4: #8a7562;
+	--chart-5: #304a55;
 	--radius: 0.625rem;
-	--sidebar: #f4f2ec;
-	--sidebar-foreground: #1f2321;
-	--sidebar-primary: #19382e;
-	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #e8e5dc;
-	--sidebar-accent-foreground: #181b19;
-	--sidebar-border: #dce2db;
-	--sidebar-ring: #19382e;
+	--sidebar: #f0ebe2;
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: var(--accent);
+	--sidebar-accent-foreground: var(--accent-foreground);
+	--sidebar-border: var(--border);
+	--sidebar-ring: var(--ring);
 }
 
 @layer base {
@@ -101,19 +106,13 @@
 
 @layer components {
 	.liquid-glass {
-		border: 1px solid color-mix(in srgb, var(--card) 80%, transparent);
-		background: linear-gradient(
-			145deg,
-			color-mix(in srgb, var(--card) 78%, transparent),
-			color-mix(in srgb, var(--background) 52%, transparent)
-		);
-		-webkit-backdrop-filter: blur(24px) saturate(160%);
-		backdrop-filter: blur(24px) saturate(160%);
+		border: 1px solid var(--border);
+		background: color-mix(in srgb, var(--card) 94%, transparent);
+		-webkit-backdrop-filter: blur(16px);
+		backdrop-filter: blur(16px);
 		box-shadow:
-			0 8px 32px -10px color-mix(in srgb, var(--primary) 20%, transparent),
-			0 1px 4px color-mix(in srgb, var(--primary) 6%, transparent),
-			inset 0 1px 0 color-mix(in srgb, var(--card) 95%, transparent),
-			inset 0 -1px 0 color-mix(in srgb, var(--card) 35%, transparent);
+			0 8px 22px -12px color-mix(in srgb, var(--foreground) 24%, transparent),
+			0 1px 3px color-mix(in srgb, var(--foreground) 5%, transparent);
 	}
 
 	@supports not (backdrop-filter: blur(1px)) {

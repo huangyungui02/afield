@@ -63,7 +63,7 @@
 			{#each message.parts as part, i (`${message.id}-${i}`)}
 				{#if part.type === 'text'}
 					<p
-						class="rounded-xl bg-primary px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-primary-foreground selection:bg-secondary selection:text-secondary-foreground"
+						class="rounded-2xl rounded-br-sm border border-primary/10 bg-accent px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-accent-foreground selection:bg-primary selection:text-primary-foreground"
 					>
 						{part.text}
 					</p>
