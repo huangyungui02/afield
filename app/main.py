@@ -24,7 +24,7 @@ def create_app() -> FastAPI:
     store = TravelStore(settings.database_url.get_secret_value())
     DBOS(
         config={
-            "name": "travel-agent",
+            "name": "outset",
             "system_database_url": (
                 settings.dbos_database_url or settings.database_url
             ).get_secret_value(),
@@ -67,7 +67,7 @@ def create_app() -> FastAPI:
             finally:
                 await asyncio.to_thread(DBOS.destroy)
 
-    api = FastAPI(title="知途 · Waywise", lifespan=lifespan)
+    api = FastAPI(title="出走 Outset", lifespan=lifespan)
     api.state.settings = settings
     api.state.auth = Authentication(settings)
     api.add_middleware(
@@ -83,7 +83,7 @@ def create_app() -> FastAPI:
             local=True,
             token=token,
             send_to_logfire=True,
-            service_name="travel-agent",
+            service_name="outset",
             environment=settings.logfire_environment,
             console=False,
         )

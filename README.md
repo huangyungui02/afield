@@ -1,6 +1,14 @@
-# 知途 · Waywise
+# 出走 Outset
 
-知途（Waywise）是一个支持网页和个人 iOS App 的国内旅行助手，帮你查询火车票、机票、大巴商品和酒店，提供购买链接，并安排每日游览路线和预算。
+**不是去更多地方，而是发现世界更多的可能。**
+
+出走是一个以 AI 驱动的探索平台，从旅行开始。我们希望从你想出发的原因和对世界的好奇出发，陪你发现适合自己的地方，走进当地的文化与生活，按自己的节奏旅行，留下值得记住的经历。
+
+接下来，出走会优先探索三个方向：从旅行意图出发发现目的地，结合可靠资料和个人兴趣探索当地文化与生活，以及把地点收藏、旅行计划和个人记录串成一段自己的旅程。
+
+## 当前版本
+
+目前，出走提供网页和个人 iOS 客户端，支持国内旅行规划。你可以查询火车票、机票、大巴商品和酒店，获取购买链接，并安排每日游览路线和预算。
 
 先聊清楚需求，再选定交通和住宿；你确认方案后，助手再安排具体行程。已经订好的车票和酒店也可以直接告诉它。
 
@@ -46,7 +54,7 @@ Vite 将 `/api` 代理到后端；前端通过用户名和密码登录，不包�
 
 启动时会自动创建 `.env` 中 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 配置的账号，直接使用该账号登录即可。已有同名账号时保留原密码；页面改密后，重启不会重置密码。暂不提供公开注册。
 
-停止本地服务使用 `docker compose down`。本地项目名为 `travel-agent-dev`，数据库与生产数据卷分开。
+停止本地服务使用 `docker compose down`。本地项目名为 `outset-dev`，数据库与生产数据卷分开。
 
 ## Docker 生产部署
 
@@ -64,7 +72,7 @@ Caddy 自动申请和续期证书，证书状态保存在持久卷中。后端 7
 访问 `https://你的域名/api/health` 检查服务；业务 API 需要 `Authorization: Bearer <access_token>`，令牌通过 `/api/auth/login` 获取。
 iOS App 使用账号密码登录，聊天和行程按用户隔离。
 
-两份 Compose **不要叠加使用**。生产项目名为 `travel-agent`，与原默认部署的数据卷命名保持一致；旧数据不会自动进入本地开发卷。
+两份 Compose **不要叠加使用**。生产项目名为 `outset`，与本地开发使用不同的数据卷。
 生产容器配置了退出重启和日志轮转，仍需自行监控磁盘并定期备份。
 
 更新前等待当前回复结束，再执行同一条 `up -d --build` 命令。配置变更也使用 `up` 重新创建容器，不能只执行 `restart`。
@@ -78,24 +86,24 @@ docker compose -f compose.prod.yml down
 
 ### 数据与备份
 
-业务数据与 DBOS 执行记录保存在 PostgreSQL 的 `waywise` 数据库，分别使用 `public` 和 `dbos` schema；持久卷为 `postgres-data`。
-Compose 内置数据库的用户名、密码和数据库名均为 `waywise`，仅供内部网络访问，无需配置数据库密码或连接地址。
+业务数据与 DBOS 执行记录保存在 `postgres` 数据库，分别使用 `public` 和 `dbos` schema；持久卷为 `postgres-data`。
+Compose 内置数据库的用户名、密码和数据库名均为 `postgres`。生产数据库仅在 Compose 网络内可访问，无需配置数据库密码或连接地址。
 本地开发也由 Compose 启动 PostgreSQL；宿主机数据库工具可连接 `127.0.0.1:5432`。独立部署后端时，可用 `DBOS_DATABASE_URL` 将执行记录放到独立 PostgreSQL 数据库。
-首次启动会直接建表，不迁移原有数据。
+首次启动会创建所需的数据表。
 DBOS 默认同时执行 4 个会话；已结束的执行记录保留 7 天并每小时清理，使用 `DBOS_RETENTION_DAYS` 调整。聊天历史和安排不受清理影响。
 
 备份数据库，并将备份保存到服务器之外：
 
 ```bash
-docker compose -f compose.prod.yml exec -T postgres pg_dump -U waywise -d waywise -Fc > waywise.dump
+docker compose -f compose.prod.yml exec -T postgres pg_dump -U postgres -d postgres -Fc > outset.dump
 ```
 
 恢复时先停止后端，将备份恢复到空数据库，再启动后端：
 
 ```bash
-docker compose -f compose.prod.yml stop travel-agent
-docker compose -f compose.prod.yml exec -T postgres pg_restore -U waywise -d waywise --no-owner < waywise.dump
-docker compose -f compose.prod.yml start travel-agent
+docker compose -f compose.prod.yml stop outset
+docker compose -f compose.prod.yml exec -T postgres pg_restore -U postgres -d postgres --no-owner < outset.dump
+docker compose -f compose.prod.yml start outset
 ```
 
 ## iOS 个人客户端
@@ -109,7 +117,7 @@ docker compose -f compose.prod.yml start travel-agent
 可选接入 [Logfire](https://pydantic.dev/docs/ai/integrations/logfire/)，查看 API 请求、
 Agent 运行、模型调用和工具调用（包括 `call_flyai`）的链路、耗时、异常和 Token 用量。
 在 Logfire 创建项目并取得 **Write Token**，将其填入本地 `.env` 的 `LOGFIRE_TOKEN`，
-再执行 `docker compose -f compose.prod.yml up -d --build`。发送一条旅行咨询后，在对应项目查看 `travel-agent` 服务。
+再执行 `docker compose -f compose.prod.yml up -d --build`。发送一条旅行咨询后，在对应项目查看 `outset` 服务。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -183,20 +191,20 @@ pnpm --dir frontend install --frozen-lockfile
 运行离线测试（需本地 PostgreSQL，测试角色具有 CREATE DATABASE 权限）。可在另一终端启动临时测试库：
 
 ```bash
-docker run --rm --name waywise-test-postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:18-bookworm
+docker run --rm --name outset-test-postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:18-bookworm
 ```
 
 该测试库仅监听本机，不设置密码；正式部署使用上面的 Compose 配置。然后运行：
 
 ```bash
-TEST_DATABASE_URL=postgresql://localhost:55432/postgres uv run python -m pytest -q
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres uv run python -m pytest -q
 ```
 
-浏览器测试会自动启动离线测试后端和前端，无需旅游服务凭据；同样使用 `TEST_DATABASE_URL`（默认 `postgresql://localhost:55432/postgres`）：
+浏览器测试会自动启动离线测试后端和前端，无需旅游服务凭据：
 
 ```bash
 pnpm --dir frontend exec playwright install chromium
-pnpm --dir frontend test:e2e
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres pnpm --dir frontend test:e2e
 ```
 
 Python 和浏览器测试均使用真实 DBOS、PostgreSQL 与官方 FunctionModel/TestModel，不需要 Redis，

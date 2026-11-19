@@ -113,7 +113,7 @@ interface LoginState {
 	refreshToken: string;
 	userId: string;
 }
-const storageKey = 'waywise.auth';
+const storageKey = 'outset.auth';
 let accessToken: string | null = null;
 let identity: LoginState | null = null;
 let refreshing: Promise<void> | null = null;

@@ -24,7 +24,7 @@
 
 <main class="flex min-h-dvh items-center justify-center p-6">
 	<form class="flex w-full max-w-sm flex-col gap-6" onsubmit={submit}>
-		<h1 class="font-serif text-2xl">登录知途</h1>
+		<h1 class="font-serif text-2xl">登录出走</h1>
 		<Field.Group>
 			<Field.Field>
 				<Field.Label for="username">用户名</Field.Label>

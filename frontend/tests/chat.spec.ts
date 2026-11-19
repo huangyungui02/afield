@@ -119,7 +119,7 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	page.on('pageerror', (error) => errors.push(error.message));
 	await page.goto('/');
 	await page.screenshot({
-		path: '/private/tmp/travel-agent-welcome.png',
+		path: '/private/tmp/outset-welcome.png',
 		fullPage: true
 	});
 	await expect(page.getByRole('button', { name: '开始一段旅行' })).toBeDisabled();
@@ -156,7 +156,7 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	await expect(page).toHaveURL(firstUrl);
 	await expect(page.getByText(`收到你的旅行想法：${prompt}。`)).toBeVisible();
 	await page.screenshot({
-		path: '/private/tmp/travel-agent-desktop.png',
+		path: '/private/tmp/outset-desktop.png',
 		fullPage: true
 	});
 	await expect(page.getByRole('button', { name: `删除 ${prompt}` })).toHaveCount(0);
@@ -197,7 +197,7 @@ test('手机界面可输入、发送和读取历史，页面没有横向溢出',
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeHidden();
 	await page.screenshot({
-		path: '/private/tmp/travel-agent-mobile.png',
+		path: '/private/tmp/outset-mobile.png',
 		fullPage: true
 	});
 });
@@ -253,7 +253,7 @@ test('表单合并发送后显示原文，刷新恢复文字，聊天调整需�
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
 	);
-	await page.screenshot({ path: '/private/tmp/travel-agent-mobile.png', fullPage: true });
+	await page.screenshot({ path: '/private/tmp/outset-mobile.png', fullPage: true });
 });
 
 for (const mobile of [false, true]) {
@@ -294,7 +294,7 @@ for (const mobile of [false, true]) {
 			await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 		).toBe(true);
 		await page.screenshot({
-			path: `/private/tmp/travel-agent-proposal-${mobile ? 'mobile' : 'desktop'}.png`,
+			path: `/private/tmp/outset-proposal-${mobile ? 'mobile' : 'desktop'}.png`,
 			fullPage: true
 		});
 	});
@@ -453,8 +453,8 @@ for (const mobile of [false, true]) {
 		await button.click();
 		await expect(button).toBeHidden();
 		for (const text of [
-			'知途 · 旅行手札',
-			'山水有信 · 知途相伴',
+			'出走 · 旅行手札',
+			'山水有信 · 出走相伴',
 			'基础安排 · 行囊',
 			'确认方案不代表已经购买。请前往预订页面自行核对并支付。'
 		]) {
@@ -511,7 +511,7 @@ for (const mobile of [false, true]) {
 				await composer.press('Enter');
 			} else {
 				await page.screenshot({
-					path: `/private/tmp/travel-agent-new-${mobile ? 'mobile' : 'desktop'}.png`,
+					path: `/private/tmp/outset-new-${mobile ? 'mobile' : 'desktop'}.png`,
 					fullPage: true
 				});
 				await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -662,7 +662,7 @@ async function cachedConversation(page: Page, id: string) {
 	return page.evaluate(async (id) => {
 		const db = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open(
-				`travel-agent-${JSON.parse(localStorage.getItem('waywise.auth')!).userId}`,
+				`outset-${JSON.parse(localStorage.getItem('outset.auth')!).userId}`,
 				1
 			);
 			request.onsuccess = () => resolve(request.result);
@@ -735,7 +735,7 @@ for (const mode of ['清空 IndexedDB', 'IndexedDB 不可用', 'IndexedDB 写入
 			// reload 的新文档在路由加载前清空缓存，覆盖无预览的完整服务端恢复路径。
 			await page.addInitScript(() => {
 				const request = indexedDB.open(
-					`travel-agent-${JSON.parse(localStorage.getItem('waywise.auth')!).userId}`,
+					`outset-${JSON.parse(localStorage.getItem('outset.auth')!).userId}`,
 					1
 				);
 				request.onsuccess = () => {
@@ -796,7 +796,7 @@ test('旧运行缓存只作为预览，同步后以新运行完整进度为准�
 	await page.evaluate(async (old) => {
 		const db = await new Promise<IDBDatabase>((resolve) => {
 			const request = indexedDB.open(
-				`travel-agent-${JSON.parse(localStorage.getItem('waywise.auth')!).userId}`,
+				`outset-${JSON.parse(localStorage.getItem('outset.auth')!).userId}`,
 				1
 			);
 			request.onsuccess = () => resolve(request.result);
@@ -993,7 +993,7 @@ for (const mobile of [false, true]) {
 		await expect(dialog.getByRole('textbox', { name: '会话标题' })).toBeFocused();
 		if (mobile)
 			await page.screenshot({
-				path: '/private/tmp/travel-agent-rename-theme.png',
+				path: '/private/tmp/outset-rename-theme.png',
 				animations: 'disabled'
 			});
 		await expect(page.getByRole('textbox', { name: '会话标题' })).toHaveValue(conversation.title);

@@ -14,7 +14,7 @@ export default defineConfig({
 			command:
 				'.venv/bin/python -m uvicorn ui_backend:create_app --app-dir tests --factory --host 127.0.0.1 --port 17933',
 			cwd: '..',
-			env: { UI_TEST_DATABASE: join(tmpdir(), `travel-agent-ui-${process.pid}.db`) },
+			env: { UI_TEST_DATABASE: join(tmpdir(), `outset-ui-${process.pid}.db`) },
 			url: 'http://127.0.0.1:17933/api/health'
 		},
 		{

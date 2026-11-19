@@ -16,7 +16,7 @@
 	import type { LayoutProps } from './$types';
 	let { data, children }: LayoutProps = $props();
 	let title = $derived(
-		data.conversations.find((conversation) => conversation.id === page.params.id)?.title ?? '知途'
+		data.conversations.find((conversation) => conversation.id === page.params.id)?.title ?? '出走'
 	);
 	let editing = $state<string | null>(null);
 	let draftTitle = $state('');
@@ -61,17 +61,17 @@
 </script>
 
 <svelte:head
-	><title>知途 · Waywise</title><meta
+	><title>出走 Outset</title><meta
 		name="description"
 		content="一起规划交通、住宿与每日行程。"
 	/></svelte:head
 >
 {#snippet sidebar()}
 	<div class="flex h-full flex-col gap-4 p-4">
-		<a href={resolve('/')} aria-label="知途首页" class="flex items-center gap-3 px-2 py-2"
+		<a href={resolve('/')} aria-label="出走首页" class="flex items-center gap-3 px-2 py-2"
 			><Compass class="size-8 text-primary" /><span
-				><span class="block font-serif text-lg">知途</span><span
-					class="block text-[9px] tracking-widest text-muted-foreground">Waywise</span
+				><span class="block font-serif text-lg">出走</span><span
+					class="block text-[9px] tracking-widest text-muted-foreground">Outset</span
 				></span
 			></a
 		>

@@ -1,6 +1,8 @@
-# 知途 · Waywise 个人 iOS 客户端
+# 出走 Outset 个人 iOS 客户端
 
 客户端将 SvelteKit 静态页面打包进 Capacitor，连接同一个 FastAPI 后端；聊天、回复恢复与行程仍由后端保存。App 仅在个人设备安装，不做分发；使用账号密码登录，业务数据按用户隔离。同一前端也由生产 Caddy 托管，可直接使用浏览器登录。
+
+默认 Bundle Identifier 为 `com.outset.personal`。
 
 ## 准备后端
 

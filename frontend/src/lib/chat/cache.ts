@@ -24,7 +24,7 @@ async function access<T>(
 		const userId = await currentUserId();
 		if (!userId) return undefined;
 		db = await new Promise<IDBDatabase>((resolve, reject) => {
-			const request = indexedDB.open(`travel-agent-${userId}`, 1);
+			const request = indexedDB.open(`outset-${userId}`, 1);
 			request.onupgradeneeded = () =>
 				request.result.createObjectStore('conversations', { keyPath: 'id' });
 			request.onsuccess = () => resolve(request.result);

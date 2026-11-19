@@ -19,7 +19,7 @@ DATABASES: set[str] = set()
 
 
 def pg_database(path: Path) -> str:
-    name = "waywise_test_" + sha256(str(path).encode()).hexdigest()[:24]
+    name = "outset_test_" + sha256(str(path).encode()).hexdigest()[:24]
     url = make_url(DatabaseSettings().test_database_url.get_secret_value())
     with psycopg.connect(
         url.render_as_string(hide_password=False), autocommit=True

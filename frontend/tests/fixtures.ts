@@ -26,7 +26,7 @@ export const test = base.extend<{ tokens: Tokens }>({
 					origin: 'http://127.0.0.1:5179',
 					localStorage: [
 						{
-							name: 'waywise.auth',
+							name: 'outset.auth',
 							value: JSON.stringify({ refreshToken: tokens.refresh_token, userId: tokens.userId })
 						}
 					]

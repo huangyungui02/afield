@@ -11,11 +11,11 @@ test('登录失败、成功登录和退出后撤销会话', async ({ page, token
 	await page.getByRole('button', { name: '登录', exact: true }).click();
 	await expect(page).toHaveURL('/');
 	await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeVisible();
-	const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('waywise.auth')!));
+	const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('outset.auth')!));
 	expect(stored.userId).toBe(tokens.userId);
 	await page.getByRole('button', { name: '退出登录', exact: true }).click();
 	await expect(page).toHaveURL('/login');
-	expect(await page.evaluate(() => localStorage.getItem('waywise.auth'))).toBeNull();
+	expect(await page.evaluate(() => localStorage.getItem('outset.auth'))).toBeNull();
 	const response = await page.request.post('/api/auth/refresh', {
 		data: { refresh_token: stored.refreshToken }
 	});
@@ -36,7 +36,7 @@ test('启动合并并发刷新，access 失效后自动重试，撤销后跳转�
 	await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeVisible();
 	expect(refreshes).toBe(1);
 	const before = await page.evaluate(
-		() => JSON.parse(localStorage.getItem('waywise.auth')!).refreshToken
+		() => JSON.parse(localStorage.getItem('outset.auth')!).refreshToken
 	);
 	expect(before).not.toBe(tokens.refresh_token);
 	const result = await page.evaluate(async () => {

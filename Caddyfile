@@ -3,7 +3,7 @@
 
 	@backend path /api /api/* /docs /docs/* /redoc /openapi.json
 	handle @backend {
-		reverse_proxy travel-agent:7932
+		reverse_proxy outset:7932
 	}
 
 	handle {

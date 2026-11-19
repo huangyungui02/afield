@@ -34,7 +34,7 @@ def create_agent(
     map_agent = create_map_agent(model, settings)
     agent = Agent(
         model,
-        name="知途 · Waywise",
+        name="出走 Outset",
         deps_type=TravelStore,
         output_type=[
             str,

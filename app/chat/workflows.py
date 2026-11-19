@@ -33,7 +33,7 @@ class Replies(DBOSConfiguredInstance):
     def __init__(
         self, agent: Agent[TravelStore, str | TravelArrangements], store: TravelStore
     ):
-        super().__init__("travel-agent")
+        super().__init__("outset")
         self.agent = agent
         self.store = store
 

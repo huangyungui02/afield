@@ -22,7 +22,7 @@ for (const top of [0, 62]) {
 		const sheet = page.getByRole('dialog', { name: '我的旅行', exact: true });
 		await expect(sheet).toBeVisible();
 		await expect
-			.poll(async () => (await sheet.getByRole('link', { name: '知途首页' }).boundingBox())!.y)
+			.poll(async () => (await sheet.getByRole('link', { name: '出走首页' }).boundingBox())!.y)
 			.toBeGreaterThanOrEqual(top + 16);
 		await page.screenshot({
 			path: `/private/tmp/travel-safe-area-${top}-sidebar.png`,

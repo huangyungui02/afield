@@ -1,4 +1,4 @@
-name: travel-agent-dev
+name: outset-dev
 
 services:
   postgres:
@@ -6,19 +6,19 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_USER: waywise
-      POSTGRES_DB: waywise
-      POSTGRES_PASSWORD: waywise
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: postgres
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U waywise -d waywise"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
     restart: unless-stopped
 
-  travel-agent:
+  outset:
     build: .
     ports:
       - "127.0.0.1:7932:7932"
@@ -26,8 +26,8 @@ services:
       - .env
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?请在 .env 设置 JWT_SECRET_KEY}
-      DATABASE_URL: postgresql://waywise:waywise@postgres:5432/waywise
-      DBOS_DATABASE_URL: postgresql://waywise:waywise@postgres:5432/waywise
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres
+      DBOS_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres
     command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "7932", "--reload", "--reload-dir", "/app/app"]
     volumes:
       - ./app:/app/app:ro
@@ -43,7 +43,7 @@ services:
     ports:
       - "127.0.0.1:5173:5173"
     environment:
-      API_PROXY_TARGET: http://travel-agent:7932
+      API_PROXY_TARGET: http://outset:7932
       VITE_API_BASE_URL: ""
       CHOKIDAR_USEPOLLING: "true"
       CHOKIDAR_INTERVAL: "1000"
@@ -52,7 +52,7 @@ services:
       - frontend-modules:/app/node_modules
       - frontend-kit:/app/.svelte-kit
     depends_on:
-      travel-agent:
+      outset:
         condition: service_healthy
     init: true
 
