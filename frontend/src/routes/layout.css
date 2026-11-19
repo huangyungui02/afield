@@ -57,30 +57,30 @@
 :root {
 	--content-width: var(--container-2xl);
 	--background: #f8f5ef;
-	--foreground: #283b42;
+	--foreground: #303d30;
 	--card: #fffcf7;
 	--card-foreground: var(--foreground);
 	--popover: var(--card);
 	--popover-foreground: var(--foreground);
-	--primary: #314c57;
+	--primary: #465d43;
 	--primary-foreground: #fffcf7;
 	--secondary: #ede7dc;
 	--secondary-foreground: var(--foreground);
 	--muted: #f0eae0;
-	--muted-foreground: #556469;
-	--accent: #e1e8e8;
+	--muted-foreground: #596557;
+	--accent: #e2e8dc;
 	--accent-foreground: var(--foreground);
 	--destructive: #a04738;
 	--border: #ddd4c6;
 	--input: #918679;
-	--ring: #617b86;
+	--ring: #6a8061;
 	--sand: #f0e2cc;
 	--clay: #92552f;
-	--chart-1: #516a77;
+	--chart-1: #5e7857;
 	--chart-2: #af7955;
 	--chart-3: #68776b;
 	--chart-4: #8a7562;
-	--chart-5: #304a55;
+	--chart-5: #3c5339;
 	--radius: 0.625rem;
 	--sidebar: #f0ebe2;
 	--sidebar-foreground: var(--foreground);
@@ -90,6 +90,23 @@
 	--sidebar-accent-foreground: var(--accent-foreground);
 	--sidebar-border: var(--border);
 	--sidebar-ring: var(--ring);
+}
+
+.prose {
+	--tw-prose-body: var(--foreground);
+	--tw-prose-headings: var(--foreground);
+	--tw-prose-bold: var(--foreground);
+	--tw-prose-counters: var(--muted-foreground);
+	--tw-prose-bullets: var(--ring);
+	--tw-prose-quotes: var(--foreground);
+	--tw-prose-quote-borders: var(--border);
+	--tw-prose-captions: var(--muted-foreground);
+	--tw-prose-code: var(--foreground);
+	--tw-prose-pre-code: var(--primary-foreground);
+	--tw-prose-pre-bg: var(--foreground);
+	--tw-prose-hr: var(--border);
+	--tw-prose-th-borders: var(--border);
+	--tw-prose-td-borders: var(--border);
 }
 
 @layer base {
