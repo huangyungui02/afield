@@ -36,19 +36,21 @@
 	}
 </script>
 
-<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-8">
+<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 sm:px-8">
 	<section
 		aria-labelledby="journey-heading"
-		class="mx-auto grid min-h-full max-w-2xl grid-rows-[1fr_auto_auto_1fr_auto] pt-20 text-center md:grid-rows-[1fr_auto_auto_auto_1.35fr] md:py-8"
+		class="mx-auto grid min-h-full max-w-md grid-rows-[minmax(0,0.55fr)_auto_auto_minmax(0,1fr)_auto] pt-20 md:max-w-2xl md:grid-rows-[1fr_auto_auto_auto_1.35fr] md:py-8 md:text-center"
 	>
 		<div class="row-start-2 min-w-0">
 			<h1
 				id="journey-heading"
-				class="font-serif text-[clamp(1.75rem,7vw,2.5rem)] leading-tight text-primary"
+				class="font-serif text-[clamp(1.75rem,8vw,2.25rem)] leading-tight text-primary md:text-[clamp(1.75rem,7vw,2.5rem)]"
 			>
 				这次，想怎样出走？
 			</h1>
-			<p class="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
+			<p
+				class="mt-3 text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base md:text-wrap"
+			>
 				可以从一个念头、一个地方，或几天空闲聊起。
 			</p>
 		</div>
@@ -61,17 +63,17 @@
 			class="sticky row-start-5 px-0 sm:px-0 md:static md:row-start-3 md:pt-7 md:pb-0"
 		/>
 
-		<div class="row-start-3 mt-6 min-w-0 md:row-start-4 md:mt-4">
+		<div class="row-start-3 mt-5 min-w-0 md:row-start-4 md:mt-4">
 			{#if error}<p role="alert" class="mb-3 text-sm text-destructive">{error}</p>{/if}
 			<ul
 				aria-label="旅行想法示例"
-				class="mx-auto flex w-fit max-w-full flex-col gap-2 md:flex-row md:flex-wrap md:justify-center"
+				class="flex max-w-full flex-col items-start gap-2 md:mx-auto md:w-fit md:flex-row md:flex-wrap md:justify-center"
 			>
 				{#each inspirations as prompt (prompt)}
-					<li class="min-w-0">
+					<li class="max-w-full min-w-0">
 						<Button
 							variant="ghost"
-							class="h-auto min-h-11 w-full justify-start rounded-xl bg-accent/50 px-3 py-2 text-left text-xs leading-relaxed font-normal whitespace-normal text-primary hover:bg-accent md:w-auto md:justify-center md:text-center"
+							class="h-auto min-h-11 max-w-full justify-start rounded-xl bg-accent/50 px-4 py-2 text-left text-sm leading-relaxed font-normal whitespace-normal text-primary hover:bg-accent md:justify-center md:px-3 md:text-center md:text-xs"
 							disabled={creating}
 							onclick={() => addInspiration(prompt)}
 						>
