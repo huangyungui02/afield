@@ -15,6 +15,7 @@ from app.db.travel import TravelStore
 from app.models.arrangements import TravelArrangements
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 from app.models.products import Product
+from app.models.questions import Questions
 from app.settings import Settings
 
 
@@ -74,7 +75,7 @@ async def save_day_itinerary(
 
 
 def register_tools(
-    agent: Agent[TravelStore, str | TravelArrangements],
+    agent: Agent[TravelStore, str | TravelArrangements | Questions],
     map_agent: Agent[TravelStore, str],
     settings: Settings,
 ) -> None:

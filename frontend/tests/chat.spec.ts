@@ -81,6 +81,66 @@ test('模型思考时显示动画并隐藏思考内容，正式输出时立即�
 	await expect(activity).toHaveCount(0);
 });
 
+test('手机可以刷新后回答部分问题，提交后隐藏提问区', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	await page.getByRole('textbox', { name: '旅行需求' }).fill('问题卡测试');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	const card = page.getByRole('form', { name: '旅行问题' });
+	const submit = card.getByRole('button', { name: '提交回答' });
+	await expect(card.getByRole('radio', { name: '山里散步' })).toBeEnabled();
+	await page.reload();
+	await expect(card.getByRole('radio', { name: '山里散步' })).toBeEnabled();
+	await expect(submit).toBeDisabled();
+
+	await card.getByRole('radio', { name: '一个人' }).check();
+	await card.getByRole('radio', { name: '山里散步' }).check();
+	await card.getByRole('radio', { name: '小城逛吃' }).check();
+	await expect(card.getByRole('radio', { name: '一个人' })).toBeChecked();
+	await expect(card.getByRole('radio', { name: '山里散步' })).not.toBeChecked();
+	await card.getByRole('radio', { name: '一个人' }).click();
+	await expect(card.getByRole('radio', { name: '一个人' })).not.toBeChecked();
+	await card.getByRole('radio', { name: '两天' }).check();
+	const answerText = '旅行偏好：小城逛吃\n旅行时长：两天';
+	const submission = page.waitForRequest(
+		(request) => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/chat')
+	);
+	await submit.click();
+	const submitted = (await submission).postDataJSON().messages.at(-1);
+	expect(submitted).toMatchObject({
+		role: 'user',
+		parts: [{ type: 'text', text: answerText }]
+	});
+	expect(submitted).not.toHaveProperty('metadata');
+	await expect(card).toHaveCount(0);
+	const userAnswer = page.locator('article').getByText('旅行偏好：小城逛吃 旅行时长：两天', {
+		exact: true
+	});
+	await expect(userAnswer).toHaveJSProperty('textContent', answerText);
+	await expect(page.getByText('收到你的旅行想法：', { exact: false })).toBeVisible();
+	await page.reload();
+	await expect(userAnswer).toHaveJSProperty('textContent', answerText);
+	await expect(card).toHaveCount(0);
+});
+
+test('直接打字回答后隐藏提问区', async ({ page }) => {
+	await page.goto('/');
+	const composer = page.getByRole('textbox', { name: '旅行需求' });
+	const send = page.getByRole('button', { name: '发送', exact: true });
+	await composer.fill('问题卡测试');
+	await send.click();
+	const card = page.getByRole('form', { name: '旅行问题' });
+	await expect(card.getByRole('radio', { name: '山里散步' })).toBeEnabled();
+	await composer.fill('想带家人去海边走走。');
+	await send.click();
+	await expect(card).toHaveCount(0);
+	await expect(page.getByText('想带家人去海边走走。', { exact: true })).toBeVisible();
+	await expect(page.getByText('收到你的旅行想法：想带家人去海边走走。')).toBeVisible();
+	await page.reload();
+	await expect(page.getByText('想带家人去海边走走。', { exact: true })).toBeVisible();
+	await expect(card).toHaveCount(0);
+});
+
 test('新建、发送、工具展示、刷新恢复、切换与删除', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));

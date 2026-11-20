@@ -545,6 +545,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "current_time",
         "confirm_arrangements",
         "present_arrangements",
+        "ask_question",
     }
     assert "confirmed_arrangements" not in {t.get("name") for t in body["tools"]}
     assert "x-anthropic-billing-header" not in str(body)

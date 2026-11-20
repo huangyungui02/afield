@@ -6,13 +6,23 @@
 	import DayItineraryCard from './DayItineraryCard.svelte';
 	import ArrangementsCard from './ArrangementsCard.svelte';
 	import ProductCard, { type Product } from './ProductCard.svelte';
+	import QuestionCard from './QuestionCard.svelte';
+	import type { questionCard } from './questions.js';
 	let {
 		message,
 		detail,
 		busy,
-		onconfirm
-	}: { message: UIMessage; detail: Detail; busy: boolean; onconfirm: (id: string) => void } =
-		$props();
+		pendingQuestion,
+		onconfirm,
+		onanswer
+	}: {
+		message: UIMessage;
+		detail: Detail;
+		busy: boolean;
+		pendingQuestion?: ReturnType<typeof questionCard>;
+		onconfirm: (id: string) => void;
+		onanswer: (text: string) => void;
+	} = $props();
 	type Tool = Extract<UIMessage['parts'][number], { toolCallId: string }>;
 	type Group =
 		| { key: string; type: 'text'; text: string }
@@ -26,6 +36,7 @@
 			if (part.type === 'text') result.push({ key: `text-${i}`, type: 'text', text: part.text });
 			else if (isToolUIPart(part)) {
 				const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5);
+				if (name === 'ask_question') continue;
 				if (name === 'present_arrangements' && part.state === 'output-available') {
 					const input = part.input as TravelArrangements | { arrangements: TravelArrangements };
 					result.push({
@@ -57,7 +68,10 @@
 	});
 </script>
 
-<article class={message.role === 'user' ? 'flex justify-end' : ''}>
+<article
+	class={message.role === 'user' ? 'flex justify-end' : ''}
+	hidden={message.role !== 'user' && !groups.length && !pendingQuestion}
+>
 	{#if message.role === 'user'}
 		<div class="max-w-[92%] sm:max-w-[78%]">
 			{#each message.parts as part, i (`${message.id}-${i}`)}
@@ -107,6 +121,12 @@
 					<ToolActivity tools={group.tools} />
 				{/if}
 			{/each}
+			{#if pendingQuestion}
+				{@const { id, questions } = pendingQuestion}
+				{#key id}
+					<QuestionCard {questions} {busy} {onanswer} />
+				{/key}
+			{/if}
 		</div>
 	{/if}
 </article>

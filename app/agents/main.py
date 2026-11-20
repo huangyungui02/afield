@@ -14,6 +14,7 @@ from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.models.arrangements import TravelArrangements
+from app.models.questions import Questions
 from app.settings import Settings
 
 from .maps import create_map_agent
@@ -22,7 +23,7 @@ from .tools import present_arrangements, register_tools
 
 def create_agent(
     settings: Settings | None = None,
-) -> Agent[TravelStore, str | TravelArrangements]:
+) -> Agent[TravelStore, str | TravelArrangements | Questions]:
     settings = settings or Settings()
     model = OpenAIResponsesModel(
         settings.travel_model,
@@ -39,6 +40,7 @@ def create_agent(
         output_type=[
             str,
             ToolOutput(present_arrangements, name="present_arrangements"),
+            ToolOutput(Questions, name="ask_question"),
         ],
         end_strategy="early",
         model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="medium"),

@@ -25,6 +25,7 @@ from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.main import create_app as create_backend
 from app.models.arrangements import TravelArrangements
+from app.models.questions import Questions
 from app.settings import Settings
 
 search_replies: dict[str, anyio.Event] = {}
@@ -38,6 +39,36 @@ async def stream(messages, info):
         if isinstance(p, UserPromptPart)
     )
     if isinstance(messages[-1].parts[-1], UserPromptPart):
+        if prompt == "问题卡测试":
+            yield "先聊聊你想怎样度过这趟旅行。"
+            yield {
+                0: DeltaToolCall(
+                    name="ask_question",
+                    json_args=json.dumps(
+                        {
+                            "questions": [
+                                {
+                                    "prompt": "这次想怎么过？",
+                                    "answer_label": "旅行偏好",
+                                    "options": ["山里散步", "小城逛吃"],
+                                },
+                                {
+                                    "prompt": "打算和谁去？",
+                                    "answer_label": "同行人",
+                                    "options": ["一个人", "和朋友"],
+                                },
+                                {
+                                    "prompt": "想待多久？",
+                                    "answer_label": "旅行时长",
+                                    "options": ["两天", "四天"],
+                                },
+                            ]
+                        }
+                    ),
+                    tool_call_id="explore-test",
+                )
+            }
+            return
         if prompt in ("每日行程测试", "修改当天行程"):
             from test_itineraries import DAY
 
@@ -197,7 +228,11 @@ async def stream(messages, info):
 agent = Agent(
     FunctionModel(stream_function=stream),
     deps_type=TravelStore,
-    output_type=[str, ToolOutput(present_arrangements, name="present_arrangements")],
+    output_type=[
+        str,
+        ToolOutput(present_arrangements, name="present_arrangements"),
+        ToolOutput(Questions, name="ask_question"),
+    ],
     end_strategy="early",
     name="offline-ui",
     capabilities=[

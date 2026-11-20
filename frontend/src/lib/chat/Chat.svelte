@@ -13,6 +13,7 @@
 	import Composer from './Composer.svelte';
 	import ArrangementsCard from './ArrangementsCard.svelte';
 	import ProductList from './ProductList.svelte';
+	import { questionCard } from './questions.js';
 	let { loaded }: { loaded: LoadedConversation } = $props();
 	const conversation = new Conversation(
 		untrack(() => loaded),
@@ -43,6 +44,12 @@
 			else result.push(message);
 		}
 		return result;
+	});
+	let pendingQuestion = $derived.by(() => {
+		const latest = messages.at(-1);
+		return latest?.role === 'assistant'
+			? latest.parts.map(questionCard).findLast(Boolean)
+			: undefined;
 	});
 	onMount(() => {
 		const prompt = page.state.prompt;
@@ -77,6 +84,11 @@
 			actionError = String(cause);
 		}
 	}
+	async function send(text: string) {
+		actionError = '';
+		viewport.latest();
+		await conversation.chat.sendMessage({ text });
+	}
 </script>
 
 <svelte:window
@@ -100,11 +112,13 @@
 		}}
 	/>
 	<ChatViewport bind:this={viewport}>
-		{#each messages as message (message.id)}<Message
+		{#each messages as message, i (message.id)}<Message
 				{message}
 				detail={conversation.detail}
 				busy={running || confirming}
+				pendingQuestion={i === messages.length - 1 ? pendingQuestion : undefined}
 				onconfirm={confirm}
+				onanswer={send}
 			/>{/each}
 		{#if conversation.detail.arrangements && !conversation.detail.confirmed_id}<section
 				aria-label="交通与住宿方案"
@@ -131,12 +145,5 @@
 				></Alert.Root
 			>{/if}
 	</ChatViewport>
-	<Composer
-		busy={running || confirming}
-		onstop={stop}
-		onsend={async (text) => {
-			viewport.latest();
-			await conversation.chat.sendMessage({ text });
-		}}
-	/>
+	<Composer busy={running || confirming} onstop={stop} onsend={send} />
 </div>

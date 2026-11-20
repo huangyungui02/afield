@@ -21,6 +21,7 @@ from pydantic_ai.usage import UsageLimits
 
 from app.db.travel import TravelStore
 from app.models.arrangements import TravelArrangements
+from app.models.questions import Questions
 
 from .streams import STREAM, partial_messages, snapshot
 
@@ -31,7 +32,9 @@ ACTIVE = {"ENQUEUED", "PENDING", "DELAYED", "SUSPENDED"}
 @DBOS.dbos_class()
 class Replies(DBOSConfiguredInstance):
     def __init__(
-        self, agent: Agent[TravelStore, str | TravelArrangements], store: TravelStore
+        self,
+        agent: Agent[TravelStore, str | TravelArrangements | Questions],
+        store: TravelStore,
     ):
         super().__init__("outset")
         self.agent = agent
