@@ -51,7 +51,7 @@ def test_first_reply_names_conversation_without_thinking(
         assert created["updated_at"].endswith("Z")
         assert client.get("/api/conversations").json() == [created]
         cid = created["id"]
-        prompt = "这次旅行的想法：\n出发城市：成都\n目的城市：四姑娘山\n同行人数：2"
+        prompt = "我和朋友想从成都去四姑娘山走走。"
         client.post(f"/api/conversations/{cid}/chat", json=request(prompt))
         detail = client.get(f"/api/conversations/{cid}").json()
         assert detail["summary"]["title"] == (

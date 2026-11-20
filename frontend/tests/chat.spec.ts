@@ -1,74 +1,22 @@
 import type { Detail } from '../src/lib/api';
 import { expect, test, type Page } from './fixtures';
 
-function dateName(date: string) {
-	const [year, month, day] = date.split('-').map(Number);
-	return new RegExp(`^${year}年${month}月${day}日`);
-}
-
 test('从出发意图开始旅行，灵感可以编辑后再发送', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: '这次，想怎样出走？' })).toBeVisible();
-	await expect(page.getByRole('region', { name: '旅行基本信息' })).toHaveCount(0);
 	await expect(page.getByRole('main').locator('img')).toHaveCount(0);
 	const composer = page.getByRole('textbox', { name: '旅行需求' });
 	await composer.fill('只有两天时间。');
-	const inspiration = page.getByRole('button', { name: '想找个安静的地方待几天。' });
+	const inspiration = page.getByRole('button', { name: '想找个安静的地方放空两天。' });
 	await inspiration.click();
 	await inspiration.click();
-	await expect(composer).toHaveValue('只有两天时间。\n想找个安静的地方待几天。');
+	await expect(composer).toHaveValue('只有两天时间。\n想找个安静的地方放空两天。');
 	await expect(page).toHaveURL('/');
 	await composer.fill('只有两天时间，想去海边走走。');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
 	await expect(page.locator('article').first()).toContainText('只有两天时间，想去海边走走。');
 });
-
-async function selectDate(page: Page, label: string, date: string) {
-	await page.getByRole('button', { name: label, exact: true }).click();
-	const calendar = page.getByRole('dialog', { name: label, exact: true });
-	await calendar.getByRole('combobox', { name: '年份' }).selectOption(date.slice(0, 4));
-	await calendar
-		.getByRole('combobox', { name: '月份' })
-		.selectOption(String(Number(date.slice(5, 7))));
-	await calendar.getByRole('button', { name: dateName(date) }).click();
-	await expect(calendar).not.toBeVisible();
-}
-
-for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}日历可清除并约束往返日期，选项可取消`, async ({ page }) => {
-		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		const conversation = await (await page.request.post('/api/conversations')).json();
-		await page.goto(`/chat/${conversation.id}`);
-		await selectDate(page, '出发日期', '2026-12-10');
-		await page.getByRole('button', { name: '返回日期', exact: true }).click();
-		await expect(page.getByRole('button', { name: dateName('2026-12-09') })).toBeDisabled();
-		await page.screenshot({
-			path: `/private/tmp/travel-form-calendar-${mobile ? 'mobile' : 'desktop'}.png`,
-			fullPage: true,
-			animations: 'disabled'
-		});
-		expect(
-			await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-		).toBe(true);
-		await page.getByRole('button', { name: dateName('2026-12-12') }).click();
-		await selectDate(page, '出发日期', '2026-12-15');
-		await expect(page.getByRole('button', { name: '返回日期', exact: true })).toHaveText(
-			'选择日期'
-		);
-		await page.getByRole('button', { name: '出发日期', exact: true }).click();
-		await page.getByRole('button', { name: '清除日期', exact: true }).click();
-		await expect(page.getByRole('button', { name: '出发日期', exact: true })).toHaveText(
-			'选择日期'
-		);
-		await page.getByRole('checkbox', { name: '有老人', exact: true }).check();
-		await page.getByRole('checkbox', { name: '有老人', exact: true }).uncheck();
-		await expect(page.getByRole('checkbox', { name: '有老人', exact: true })).not.toBeChecked();
-		await page.getByRole('checkbox', { name: '人均预算', exact: true }).check();
-		await page.getByRole('checkbox', { name: '人均预算', exact: true }).uncheck();
-		await expect(page.getByRole('checkbox', { name: '人均预算', exact: true })).not.toBeChecked();
-	});
-}
 
 for (const mobile of [false, true]) {
 	test(`${mobile ? '手机' : '桌面'}新旅行发送前不创建会话，空白会话不能重复新建`, async ({
@@ -161,7 +109,7 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	expect(selection).toEqual({
 		text: prompt,
 		color: 'rgb(255, 252, 247)',
-		background: 'rgb(49, 76, 87)'
+		background: 'rgb(70, 93, 67)'
 	});
 	await page.evaluate(() => window.getSelection()?.removeAllRanges());
 	await expect(page.getByText('核对北京时间')).toBeVisible();
@@ -238,31 +186,15 @@ test('停止生成后仍能读取已保存记录并继续聊天', async ({ page 
 	await expect(page.getByText('收到你的旅行想法：继续聊杭州。')).toBeVisible();
 });
 
-test('表单合并发送后显示原文，刷新恢复文字，聊天调整需求和手机布局', async ({ page }) => {
+test('手机空白会话直接发送想法，刷新恢复原文并继续探索', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	const conversation = await (await page.request.post('/api/conversations')).json();
 	await page.goto(`/chat/${conversation.id}`);
 	const send = page.getByRole('button', { name: '发送', exact: true });
 	await expect(send).toBeDisabled();
-	const transport = page.getByRole('group', { name: '交通偏好', exact: true });
-	await expect(transport.getByRole('radio')).toHaveText(['飞机', '火车', '自驾', '大巴']);
-	const train = transport.getByRole('radio', { name: '火车' });
-	await train.click();
-	await expect(train).toBeChecked();
+	const prompt = '想一个人找个地方散散步。\n只有两天，从上海出发。';
+	await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
 	await expect(send).toBeEnabled();
-	await train.click();
-	await expect(train).not.toBeChecked();
-	await expect(send).toBeDisabled();
-	await page.getByLabel('出发地', { exact: true }).fill('上海');
-	await page.getByLabel('目的地', { exact: true }).fill('杭州');
-	await selectDate(page, '出发日期', '2026-12-01');
-	await selectDate(page, '返回日期', '2026-12-03');
-	await page.getByLabel('同行人数', { exact: true }).fill('2');
-	await page.getByLabel('预算', { exact: true }).fill('2000');
-	await page.getByRole('checkbox', { name: '人均预算', exact: true }).check();
-	await page.getByRole('checkbox', { name: '有老人', exact: true }).check();
-	await page.getByRole('checkbox', { name: '有小孩', exact: true }).check();
-	await page.getByRole('textbox', { name: '旅行需求' }).fill('想住湖边');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
 	const id = page.url().split('/').at(-1);
@@ -272,10 +204,8 @@ test('表单合并发送后显示原文，刷新恢复文字，聊天调整需�
 	).text;
 	const userMessage = page.locator('article').first();
 	await expect(userMessage.locator('p')).toHaveText(sentText);
-	await expect(userMessage.locator('.sr-only')).toHaveCount(0);
-	await expect(page.getByLabel('出发地', { exact: true })).toHaveCount(0);
+	expect(sentText).toBe(prompt);
 	await page.reload();
-	await expect(page.getByRole('button', { name: '修改需求' })).toHaveCount(0);
 	await expect(userMessage.locator('p')).toHaveText(sentText);
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('目的地改成苏州');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -504,8 +434,6 @@ for (const mobile of [false, true]) {
 				await page.getByRole('button', { name: '开始一段旅行', exact: true }).click();
 				if (mobile) await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeHidden();
 			}
-			const card = page.getByRole('region', { name: '旅行基本信息' });
-			await expect(card).toHaveCount(0);
 			const composer = page.getByRole('textbox', { name: '旅行需求' });
 			const ideas = page.getByRole('list', { name: '旅行想法示例' });
 			await expect(ideas).toBeVisible();

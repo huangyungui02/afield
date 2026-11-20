@@ -6,9 +6,9 @@
 	import Composer from '#lib/chat/Composer.svelte';
 
 	const inspirations = [
-		'想找个安静的地方待几天。',
-		'想在京都逛逛老街和小店。',
-		'只有一个周末，想去山野或海边走走。'
+		'想找个安静的地方放空两天。',
+		'想一个人去山里走走。',
+		'想和朋友去个陌生的小城，看看当地人怎么生活。'
 	];
 	let draft = $state('');
 	let creating = $state(false);
@@ -51,7 +51,7 @@
 			<p
 				class="mt-3 text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base md:text-wrap"
 			>
-				可以从一个念头、一个地方，或几天空闲聊起。
+				说说你为什么想出发，或这次想体验什么。
 			</p>
 		</div>
 

@@ -243,15 +243,7 @@ def create_app():
                 if isinstance(p, UserPromptPart)
             )
         )
-        return ModelResponse(
-            parts=[
-                TextPart(
-                    prompt
-                    if not prompt.startswith("这次旅行的想法：")
-                    else "四姑娘山旅行"
-                )
-            ]
-        )
+        return ModelResponse(parts=[TextPart(prompt)])
 
     agent.model.function = title
     settings = Settings(

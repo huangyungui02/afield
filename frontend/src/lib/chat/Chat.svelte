@@ -11,10 +11,8 @@
 	import Message from './Message.svelte';
 	import ChatViewport from './ChatViewport.svelte';
 	import Composer from './Composer.svelte';
-	import TravelForm from './TravelForm.svelte';
 	import ArrangementsCard from './ArrangementsCard.svelte';
 	import ProductList from './ProductList.svelte';
-	import { travelPrompt } from './travel-brief';
 	let { loaded }: { loaded: LoadedConversation } = $props();
 	const conversation = new Conversation(
 		untrack(() => loaded),
@@ -22,7 +20,6 @@
 			void invalidate('app:conversations');
 		}
 	);
-	let values = $state<Record<string, string>>({});
 	let confirming = $state(false);
 	let actionError = $state('');
 	let viewport: ChatViewport;
@@ -103,7 +100,6 @@
 		}}
 	/>
 	<ChatViewport bind:this={viewport}>
-		{#if !messages.length}<TravelForm bind:values />{/if}
 		{#each messages as message (message.id)}<Message
 				{message}
 				detail={conversation.detail}
@@ -137,12 +133,10 @@
 	</ChatViewport>
 	<Composer
 		busy={running || confirming}
-		hasFormValues={!messages.length && Object.values(values).some((value) => value?.trim())}
 		onstop={stop}
 		onsend={async (text) => {
-			const input = messages.length ? text : travelPrompt(values, text);
 			viewport.latest();
-			await conversation.chat.sendMessage({ text: input });
+			await conversation.chat.sendMessage({ text });
 		}}
 	/>
 </div>

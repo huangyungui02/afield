@@ -5,7 +5,6 @@
 	import { cn } from '#lib/utils.js';
 	let {
 		busy,
-		hasFormValues = false,
 		text = $bindable(''),
 		placeholder = '写下关于这次旅行的任何想法…',
 		class: className,
@@ -13,14 +12,13 @@
 		onstop
 	}: {
 		busy: boolean;
-		hasFormValues?: boolean;
 		text?: string;
 		placeholder?: string;
 		class?: string;
 		onsend: (text: string) => void | Promise<void>;
 		onstop?: () => void;
 	} = $props();
-	let canSend = $derived(Boolean(text.trim() || hasFormValues));
+	let canSend = $derived(Boolean(text.trim()));
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!canSend || busy) return;
