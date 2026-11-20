@@ -3,6 +3,7 @@
 import json
 import logging
 import math
+from asyncio import Semaphore
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -32,48 +33,50 @@ async def load_map_context(store: TravelStore, conversation_id: str) -> list[dic
         return []
 
 
-async def save_place_details(
-    ctx: RunContext[TravelStore],
-    call_tool: CallToolFunc,
-    name: str,
-    arguments: dict[str, Any],
-) -> ToolResult:
-    result = await call_tool(name, arguments)
-    if name == "maps_search_detail":
-        assert ctx.conversation_id is not None
-        try:
-            detail = PlaceDetails.model_validate(result)
-            if detail.id != arguments["id"]:
-                raise ValueError("地点详情 ID 与请求不符")
-            longitude = latitude = None
-            if detail.location is not None:
-                longitude, latitude = map(float, detail.location.split(","))
-                if not (
-                    math.isfinite(longitude)
-                    and math.isfinite(latitude)
-                    and -180 <= longitude <= 180
-                    and -90 <= latitude <= 90
-                ):
-                    raise ValueError("地点坐标无效")
-            await ctx.deps.places.save(
-                ctx.conversation_id,
-                {
-                    **detail.model_dump(exclude={"location"}),
-                    "longitude": longitude,
-                    "latitude": latitude,
-                },
-                result,
-            )
-        except (ValueError, KeyError, TypeError, SQLAlchemyError):
-            # 缓存是附加写入，解析或数据库失败不影响已成功的地图查询。
-            # 不输出异常详情，避免原始响应或数据库连接信息进入日志。
-            logger.warning("高德地点详情未能保存到缓存")
-    return result
-
-
 def create_map_agent(
     model: OpenAIResponsesModel, settings: Settings
 ) -> Agent[TravelStore, str]:
+    limiter = Semaphore(settings.amap_max_concurrent_calls)
+
+    async def process_tool_call(
+        ctx: RunContext[TravelStore],
+        call_tool: CallToolFunc,
+        name: str,
+        arguments: dict[str, Any],
+    ) -> ToolResult:
+        async with limiter:
+            result = await call_tool(name, arguments)
+        if name == "maps_search_detail":
+            assert ctx.conversation_id is not None
+            try:
+                detail = PlaceDetails.model_validate(result)
+                if detail.id != arguments["id"]:
+                    raise ValueError("地点详情 ID 与请求不符")
+                longitude = latitude = None
+                if detail.location is not None:
+                    longitude, latitude = map(float, detail.location.split(","))
+                    if not (
+                        math.isfinite(longitude)
+                        and math.isfinite(latitude)
+                        and -180 <= longitude <= 180
+                        and -90 <= latitude <= 90
+                    ):
+                        raise ValueError("地点坐标无效")
+                await ctx.deps.places.save(
+                    ctx.conversation_id,
+                    {
+                        **detail.model_dump(exclude={"location"}),
+                        "longitude": longitude,
+                        "latitude": latitude,
+                    },
+                    result,
+                )
+            except (ValueError, KeyError, TypeError, SQLAlchemyError):
+                # 缓存是附加写入，解析或数据库失败不影响已成功的地图查询。
+                # 不输出异常详情，避免原始响应或数据库连接信息进入日志。
+                logger.warning("高德地点详情未能保存到缓存")
+        return result
+
     map_agent = Agent(
         model,
         name="地图助手",
@@ -89,11 +92,13 @@ def create_map_agent(
                 mcp_step_config={"preemptible": True},
             ),
             MCP(
+                id="mcp.amap.com",
                 local=MCPToolset(
                     "https://mcp.amap.com/mcp?"
                     + urlencode({"key": settings.amap_maps_api_key.get_secret_value()}),
                     id="mcp.amap.com",
-                    process_tool_call=save_place_details,
+                    include_instructions=False,
+                    process_tool_call=process_tool_call,
                 ),
                 allowed_tools=[
                     "maps_text_search",
@@ -104,6 +109,7 @@ def create_map_agent(
                     "maps_direction_driving",
                     "maps_direction_transit_integrated",
                 ],
+                include_instructions=False,
                 tool_prefix="amap",
             ),
         ],

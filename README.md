@@ -34,6 +34,7 @@ openssl rand -hex 32
 | `DBOS_DATABASE_URL` | 否 | 默认与业务数据库共用，DBOS 使用独立 schema |
 | `DASHSCOPE_API_KEY` | 是 | [百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key) |
 | `AMAP_MAPS_API_KEY` | 是 | [高德开放平台](https://console.amap.com/)的 Web 服务 Key |
+| `AMAP_MAX_CONCURRENT_CALLS` | 否 | 默认 `3`，单后端进程内高德地点和路线查询的共享并发上限 |
 | `DOMAIN` | 生产必填 | 解析到服务器的真实域名，供 Caddy 自动申请 HTTPS 证书 |
 | `FLYAI_API_KEY` | 否 | 飞猪凭据，申请与试用说明见[飞猪快速开始](https://flyai.open.fliggy.com/docs/quickstart) |
 | `TRAVEL_MODEL` | 否 | 默认 `qwen3.8-flash`，开启思考（`medium`） |

@@ -1,14 +1,18 @@
 """用本地 MCP 调用替身和 PostgreSQL 验证地点详情自动入库。"""
 
+from asyncio import wait_for
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
+from pydantic_ai.models.test import TestModel
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.maps import save_place_details
+from app.agents import maps
 from app.db.tables import Place
+from app.settings import Settings
 
 
 @pytest.mark.anyio
@@ -25,17 +29,27 @@ async def test_detail_hook(tmp_path, store_factory, monkeypatch, caplog):
         "photo": "https://example.com/photo.jpg",
     }
     tool_name, arguments = "maps_search_detail", {"id": detail["id"]}
+    settings = Settings(
+        _env_file=None,
+        DASHSCOPE_API_KEY="test",
+        AMAP_MAPS_API_KEY="test",
+        amap_max_concurrent_calls=1,
+    )
+    toolset = Mock(wraps=maps.MCPToolset)
+    monkeypatch.setattr(maps, "MCPToolset", toolset)
+    maps.create_map_agent(TestModel(), settings)
+    process_tool_call = toolset.call_args.kwargs["process_tool_call"]
+    ctx = SimpleNamespace(deps=store, conversation_id="trip-a")
 
     async def call_tool(name, args, **kwargs):
-        return detail.copy() if name == "maps_search_detail" else {"city": args["city"]}
+        return (
+            detail.copy()
+            if name == "maps_search_detail"
+            else {"keywords": args["keywords"]}
+        )
 
     async def query():
-        return await save_place_details(
-            SimpleNamespace(deps=store, conversation_id="trip-a"),
-            call_tool,
-            tool_name,
-            arguments,
-        )
+        return await process_tool_call(ctx, call_tool, tool_name, arguments)
 
     assert await query() == detail
     async with AsyncSession(store.engine) as session:
@@ -69,8 +83,8 @@ async def test_detail_hook(tmp_path, store_factory, monkeypatch, caplog):
         assert place.name == "故宫"
         assert len((await session.scalars(select(Place))).all()) == 1
 
-    tool_name, arguments = "maps_weather", {"city": "杭州"}
-    assert await query() == {"city": "杭州"}
+    tool_name, arguments = "maps_text_search", {"keywords": "故宫"}
+    assert await query() == {"keywords": "故宫"}
 
     other = {"id": "B000A8UIN8", "name": "另一个会话的地点快照"}
     await store.places.save("trip-b", other, other)
@@ -81,6 +95,10 @@ async def test_detail_hook(tmp_path, store_factory, monkeypatch, caplog):
     assert await store.places.list_details("trip-b") == [other]
 
     async def unavailable(*args, **kwargs):
+        assert await wait_for(
+            process_tool_call(ctx, call_tool, "maps_text_search", {"keywords": "故宫"}),
+            timeout=1,
+        ) == {"keywords": "故宫"}
         raise SQLAlchemyError("database unavailable")
 
     monkeypatch.setattr(store.places, "save", unavailable)

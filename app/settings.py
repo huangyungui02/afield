@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     amap_maps_api_key: SecretStr = Field(
         validation_alias="AMAP_MAPS_API_KEY", min_length=1
     )
+    amap_max_concurrent_calls: int = Field(default=3, ge=1)
     flyai_api_key: SecretStr = SecretStr("")
     logfire_token: SecretStr = SecretStr("")
     logfire_environment: str = "development"

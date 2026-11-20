@@ -3,11 +3,11 @@
 import asyncio
 import json
 import subprocess
+from unittest.mock import Mock
 
 import httpx2
 import pytest
 from pg_database import pg_database
-from pydantic_ai.capabilities import MCP
 from pydantic_ai.messages import (
     CompactionPart,
     ModelRequest,
@@ -71,6 +71,7 @@ def configured(monkeypatch):
             "maps_direction_driving",
             "maps_direction_transit_integrated",
             "maps_geo",
+            "maps_weather",
         ):
 
             def result() -> str:
@@ -78,22 +79,10 @@ def configured(monkeypatch):
 
             toolset.add_function(result, name=name)
 
-        @toolset.tool_plain(name="maps_weather")
-        def weather(city: str) -> dict:
-            return {
-                "city": city,
-                "forecasts": [{"date": "2026-12-01", "weather": "晴"}],
-            }
-
         return toolset
 
     # 保留官方 MCP capability 的筛选及前缀逻辑，只替换本地工具来源。
     monkeypatch.setattr(maps, "MCPToolset", lambda *args, **kwargs: local_map_tools())
-    monkeypatch.setattr(
-        agent_module,
-        "MCP",
-        lambda *args, **kwargs: MCP(local=local_map_tools(), **kwargs),
-    )
     from pydantic_ai.durable_exec.dbos import DBOSDurability
 
     create_agent = agent_module.create_agent
@@ -147,6 +136,76 @@ def test_missing_map_key(monkeypatch):
     monkeypatch.delenv("AMAP_MAPS_API_KEY", raising=False)
     with pytest.raises(ValueError, match="AMAP_MAPS_API_KEY"):
         agent_module.Settings(_env_file=None)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("outcome", ["success", "error", "cancel"])
+async def test_map_agent_amap_concurrency(monkeypatch, outcome):
+    monkeypatch.delenv("AMAP_MAX_CONCURRENT_CALLS", raising=False)
+    settings = agent_module.Settings(
+        _env_file=None, DASHSCOPE_API_KEY="test", AMAP_MAPS_API_KEY="test"
+    )
+    mcp = Mock(wraps=maps.MCP)
+    toolset = Mock(wraps=maps.MCPToolset)
+    monkeypatch.setattr(maps, "MCP", mcp)
+    monkeypatch.setattr(maps, "MCPToolset", toolset)
+    agent_module.create_agent(settings)
+    mcp.assert_called_once()
+    toolset.assert_called_once()
+    assert not mcp.call_args.kwargs["include_instructions"]
+    assert not toolset.call_args.kwargs["include_instructions"]
+    process_tool_call = toolset.call_args.kwargs["process_tool_call"]
+
+    started = [asyncio.Event() for _ in range(4)]
+    fourth_scheduled = asyncio.Event()
+    release_first = asyncio.Event()
+    release_rest = asyncio.Event()
+    active = 0
+    peak = 0
+
+    async def request_tool(index, tool):
+        async def call_tool(name, args):
+            nonlocal active, peak
+            active += 1
+            peak = max(peak, active)
+            started[index].set()
+            try:
+                await (release_first if index == 0 else release_rest).wait()
+                if index == 0 and outcome == "error":
+                    raise RuntimeError("高德查询失败")
+                return {}
+            finally:
+                active -= 1
+
+        if index == 3:
+            fourth_scheduled.set()
+        if index == 0 and outcome == "error":
+            with pytest.raises(RuntimeError, match="高德查询失败"):
+                await process_tool_call(None, call_tool, tool, {})
+        else:
+            await process_tool_call(None, call_tool, tool, {})
+
+    async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
+        search = tasks.create_task(request_tool(0, "maps_text_search"))
+        tasks.create_task(request_tool(1, "maps_direction_driving"))
+        tasks.create_task(request_tool(2, "maps_direction_walking"))
+        await asyncio.gather(*(event.wait() for event in started[:3]))
+        tasks.create_task(request_tool(3, "maps_direction_transit_integrated"))
+        await fourth_scheduled.wait()
+        assert active == 3
+        assert not started[3].is_set()
+        if outcome == "cancel":
+            search.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await search
+        else:
+            release_first.set()
+            await search
+        await started[3].wait()
+        release_rest.set()
+
+    assert peak == 3
+    assert active == 0
 
 
 @pytest.mark.anyio
@@ -238,23 +297,14 @@ async def test_skill_reference_cli_and_maps(
     assert result.usage.requests == 7
 
 
-def test_weather_is_only_exposed_to_main_agent(configured):
+def test_main_agent_has_no_amap_tools(configured):
     def model(messages, info):
-        assert {
-            tool.name for tool in info.function_tools if tool.name.startswith("amap_")
-        } == {"amap_maps_weather"}
-        if not any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts):
-            return ModelResponse(
-                parts=[ToolCallPart("amap_maps_weather", {"city": "杭州"})]
-            )
-        result = messages[-1].parts[0].content
-        assert result["city"] == "杭州"
-        assert result["forecasts"][0]["weather"] == "晴"
-        return ModelResponse(parts=[TextPart("天气已查询")])
+        assert all(not tool.name.startswith("amap_") for tool in info.function_tools)
+        return ModelResponse(parts=[TextPart("测试完成")])
 
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
-        assert agent.run_sync("杭州天气如何").output == "天气已查询"
+        assert agent.run_sync("杭州天气如何").output == "测试完成"
     assert configured == []
 
 
@@ -545,7 +595,6 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "read_skill_file",
         "call_flyai",
         "consult_map",
-        "amap_maps_weather",
         "current_time",
         "confirm_arrangements",
         "present_arrangements",
