@@ -4,11 +4,12 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from pydantic_ai import Agent, ToolOutput
-from pydantic_ai.capabilities import MCP, LocalWorkspace, WebSearch
+from pydantic_ai.capabilities import MCP, WebSearch
 from pydantic_ai.durable_exec.dbos import DBOSDurability
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.providers.alibaba import AlibabaProvider
-from pydantic_ai_harness import FileSystem, Skills
+from pydantic_ai.workspaces import LocalWorkspaceBackend
+from pydantic_ai_harness import Skills
 from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_events
 
 from app.chat.streams import record_events
@@ -53,7 +54,6 @@ def create_agent(
                 event_stream_handler=record_events,
                 model_step_config={"preemptible": True},
                 mcp_step_config={"preemptible": True},
-                parallel_execution_mode="sequential",
             ),
             SummarizingCompaction(
                 max_tokens=settings.compact_max_tokens,
@@ -74,9 +74,12 @@ def create_agent(
                 tool_prefix="amap",
             ),
             WebSearch(),
-            LocalWorkspace(Path(__file__).with_name("skills")),
-            Skills(".", include=["flyai"]),
-            FileSystem(read_only=True, tools=["read_file"]),
+            Skills(
+                "skills",
+                include=["flyai"],
+                workspace=LocalWorkspaceBackend(Path(__file__).parent),
+                read_files=True,
+            ),
         ],
     )
 

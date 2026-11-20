@@ -87,7 +87,6 @@ def create_map_agent(
             DBOSDurability(
                 model_step_config={"preemptible": True},
                 mcp_step_config={"preemptible": True},
-                parallel_execution_mode="sequential",
             ),
             MCP(
                 local=MCPToolset(

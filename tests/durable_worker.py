@@ -12,13 +12,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import anyio
 from dbos import DBOS
+from mcp.types import Tool
 from pydantic_ai import Agent
 from pydantic_ai.durable_exec.dbos import DBOSDurability
-from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
+from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from starlette.testclient import TestClient
 from test_server import request
 
+from app.agents.maps import create_map_agent
+from app.agents.tools import register_tools
 from app.chat.streams import record_events
 from app.main import create_app
 from app.settings import Settings
@@ -27,12 +31,29 @@ folder = Path(sys.argv[1])
 
 
 async def model(messages, info):
-    tool_done = any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts)
+    results = [p for m in messages for p in m.parts if isinstance(p, ToolReturnPart)]
     with (folder / "model-calls").open("a") as log:
-        log.write("response\n" if tool_done else "tool\n")
-    if not tool_done:
-        yield {0: DeltaToolCall(name="query", json_args="{}", tool_call_id="query-1")}
+        log.write("response\n" if results else "tool\n")
+    if not results:
+        yield {
+            0: DeltaToolCall(
+                name="query", json_args='{"number": 0}', tool_call_id="query-0"
+            ),
+            1: DeltaToolCall(
+                name="query", json_args='{"number": 1}', tool_call_id="query-1"
+            ),
+            2: DeltaToolCall(
+                name="consult_map",
+                json_args=json.dumps({"requirement": "核实两个地点"}),
+                tool_call_id="map",
+            ),
+        }
         return
+    assert [(p.tool_call_id, p.content) for p in results] == [
+        ("query-0", "工具 0 已完成"),
+        ("query-1", "工具 1 已完成"),
+        ("map", "两个地点已核实"),
+    ]
     if not (folder / "release").exists():
         yield "中断前的部分输出。"
         (folder / "started").touch()
@@ -51,7 +72,6 @@ agent = Agent(
         DBOSDurability(
             event_stream_handler=record_events,
             model_step_config={"preemptible": True},
-            parallel_execution_mode="sequential",
         )
     ],
 )
@@ -59,11 +79,67 @@ agent = Agent(
 
 @agent.tool_plain
 @DBOS.step()
-def query() -> str:
-    """离线查询，记录实际执行次数。"""
+async def query(number: int) -> str:
+    """离线查询，要求第二个调用在第一个完成前开始。"""
+    second_started = folder / "second-tool-started"
+    if number == 0:
+        with anyio.fail_after(5):
+            while not second_started.exists():
+                await anyio.sleep(0.02)
+    else:
+        second_started.touch()
     with (folder / "tool-calls").open("a") as log:
-        log.write("query\n")
-    return "工具已完成"
+        log.write(f"{number}\n")
+    return f"工具 {number} 已完成"
+
+
+class OfflineMapToolset(MCPToolset):
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+    async def list_tools(self):
+        return [
+            Tool(
+                name="maps_search_detail",
+                inputSchema={
+                    "type": "object",
+                    "properties": {"id": {"type": "string"}},
+                    "required": ["id"],
+                },
+            )
+        ]
+
+    async def direct_call_tool(self, name, args, **kwargs):
+        place_id = args["id"]
+        second_started = folder / "second-map-tool-started"
+        if place_id == "place-0":
+            with anyio.fail_after(5):
+                while not second_started.exists():
+                    await anyio.sleep(0.02)
+        else:
+            second_started.touch()
+        with (folder / "map-tool-calls").open("a") as log:
+            log.write(f"{place_id}\n")
+        return {"id": place_id, "name": place_id}
+
+
+def map_model(messages, info):
+    results = [p for m in messages for p in m.parts if isinstance(p, ToolReturnPart)]
+    if not results:
+        return ModelResponse(
+            parts=[
+                ToolCallPart("amap_maps_search_detail", {"id": place_id}, place_id)
+                for place_id in ("place-0", "place-1")
+            ]
+        )
+    assert [(p.tool_call_id, p.content["id"]) for p in results] == [
+        ("place-0", "place-0"),
+        ("place-1", "place-1"),
+    ]
+    return ModelResponse(parts=[TextPart("两个地点已核实")])
 
 
 settings = Settings(
@@ -76,6 +152,9 @@ settings = Settings(
     database_url=pg_database(folder / "travel.db"),
     logfire_token="",
 )
+with patch("app.agents.maps.MCPToolset", OfflineMapToolset):
+    map_agent = create_map_agent(FunctionModel(map_model), settings)
+register_tools(agent, map_agent, settings)
 with (
     patch("app.main.Settings", return_value=settings),
     patch("app.main.create_agent", return_value=agent),
@@ -104,6 +183,8 @@ with TestClient(backend) as client:
             break
         detail = client.get(f"/api/conversations/{cid}").json()
         if detail["summary"]["outcome"] == "completed" and detail["messages"]:
+            places = client.portal.call(backend.state.store.places.list_details, cid)
+            assert [place["id"] for place in places] == ["place-0", "place-1"]
             replay = client.get(f"/api/conversations/{cid}/chat/stream")
             (folder / "replay").write_text(replay.text)
             (folder / "done").write_text(json.dumps(detail, ensure_ascii=False))

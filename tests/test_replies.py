@@ -203,7 +203,11 @@ def test_process_restart_recovers_steps_and_replaces_partial_output(tmp_path, gr
             if process.poll() is None:
                 process.kill()
                 process.wait(timeout=10)
-    assert (tmp_path / "tool-calls").read_text().splitlines() == ["query"]
+    assert sorted((tmp_path / "tool-calls").read_text().splitlines()) == ["0", "1"]
+    assert sorted((tmp_path / "map-tool-calls").read_text().splitlines()) == [
+        "place-0",
+        "place-1",
+    ]
     assert (tmp_path / "model-calls").read_text().splitlines() == [
         "tool",
         "response",

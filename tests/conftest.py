@@ -59,7 +59,6 @@ def app_factory(monkeypatch):
                     event_stream_handler=record_events,
                     model_step_config={"preemptible": True},
                     models={"offline": model},
-                    parallel_execution_mode="sequential",
                 ).for_agent(agent)
                 agent._root_capability = CombinedCapability(
                     [*([root] if root else []), durability]

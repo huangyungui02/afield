@@ -161,7 +161,10 @@ async def test_skill_reference_cli_and_maps(
     calls = iter(
         [
             ("load_capability", {"id": "flyai"}),
-            ("read_file", {"path": "flyai/references/search-train.md"}),
+            (
+                "read_skill_file",
+                {"skill": "flyai", "path": "references/search-train.md"},
+            ),
             (
                 "call_flyai",
                 {
@@ -258,19 +261,20 @@ def test_weather_is_only_exposed_to_main_agent(configured):
 @pytest.mark.parametrize(
     "tool,args",
     [
-        ("read_file", {"path": "../.env"}),
+        ("read_skill_file", {"skill": "flyai", "path": "../../../.env"}),
         ("call_flyai", {"args": ["config", "set", "FLYAI_API_KEY", "unexpected"]}),
         ("call_flyai", {"args": []}),
     ],
 )
 def test_tool_constraints(configured, tool, args):
-    requests = 0
+    calls = iter(
+        ([("load_capability", {"id": "flyai"})] if tool == "read_skill_file" else [])
+        + [(tool, args)]
+    )
 
     def model(messages, info):
-        nonlocal requests
-        requests += 1
-        if requests == 1:
-            return ModelResponse(parts=[ToolCallPart(tool, args)])
+        if call := next(calls, None):
+            return ModelResponse(parts=[ToolCallPart(*call)])
         assert any(
             isinstance(p, ToolReturnPart) and p.outcome == "retried"
             for p in messages[-1].parts
@@ -538,7 +542,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
     assert {t["type"] for t in body["tools"]} == {"web_search", "function"}
     assert {t["name"] for t in body["tools"] if t["type"] == "function"} >= {
         "load_capability",
-        "read_file",
+        "read_skill_file",
         "call_flyai",
         "consult_map",
         "amap_maps_weather",

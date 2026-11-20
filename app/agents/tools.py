@@ -1,5 +1,6 @@
 """旅行安排工具及地图委派、飞猪查询入口。"""
 
+import asyncio
 import os
 import subprocess
 from datetime import datetime
@@ -105,10 +106,10 @@ def register_tools(
         )
         return result.output
 
-    # 保留已有步骤名，使目录重组前的工作流仍能按原记录恢复。
+    # 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
     @agent.tool_plain
     @DBOS.step(name="create_agent.<locals>.call_flyai")
-    def call_flyai(args: list[str]) -> dict:
+    async def call_flyai(args: list[str]) -> dict:
         """根据飞猪 Skill 执行旅行查询，返回退出码、原始标准输出和标准错误。
 
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
@@ -135,7 +136,8 @@ def register_tools(
         if key := settings.flyai_api_key.get_secret_value():
             env["FLYAI_API_KEY"] = key
         try:
-            result = subprocess.run(
+            result = await asyncio.to_thread(
+                subprocess.run,
                 ["flyai", *args],
                 check=False,
                 capture_output=True,
@@ -164,7 +166,7 @@ def register_tools(
 
     @agent.tool_plain
     @DBOS.step(name="create_agent.<locals>.current_time")
-    def current_time() -> str:
+    async def current_time() -> str:
         """了解今天的北京时间。用户提到“下周”等相对日期、需要核对出行日期或注明查询时间时使用。
 
         返回日期、星期和时间，同一轮咨询可复用。

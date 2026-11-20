@@ -12,7 +12,7 @@
 - 不为测试方便牺牲正式代码的简洁性，不添加仅供测试使用的可选参数、注入入口、分支或抽象。测试替身与依赖替换放在测试侧，优先使用 pytest fixture、monkeypatch、框架原生测试机制和官方测试模型；正式代码的扩展点必须有实际业务需求。
 - 前端位于 frontend，使用 Svelte 5 + TypeScript + SvelteKit，样式使用 Tailwind CSS 和 shadcn-svelte，使用静态 SPA 构建与客户端路由；聊天使用官方 AI SDK，不自行实现流协议。后端位于 `app/`，使用 FastAPI 与官方 `VercelAIAdapter`，只提供 API，不挂载网页；生产前端由 Caddy 托管静态 SPA，也可打包为个人 iOS App，本地开发默认使用 `docker compose up --build` 统一运行 PostgreSQL、后端和 Vite 前端，支持热更新，不分别启动前后端。业务 API 使用 PyJWT 签发的 JWT 令牌对和数据库登录会话，按用户隔离，模型及旅游服务密钥只留在后端。
 - 历史由后端 PostgreSQL 管理，基于官方 `pydantic_ai.conversation_store.ConversationStore`，使用 SQLAlchemy AsyncSession / psycopg 3 实现异步会话存储，与 `ArrangementStore`、`ProductStore` 统一由 `TravelStore` 持有，待确认和已确认的 TravelArrangements 通过 SQLAlchemy 定义存储表并同库保存，业务模型保留 Pydantic；浏览器提交的历史不能替代服务端记录。
-- MCP 使用官方 `MCP` capability；高德天气工具仅交给主 Agent，地点搜索、周边搜索、ID 详情和路线规划仅交给地图 Agent，通过工具白名单限制。飞猪查询使用 Harness `Skills`、`FileSystem` 加载上游 Skill 和参考文档，由专用工具 `call_flyai` 统一执行 CLI。
+- MCP 使用官方 `MCP` capability；高德天气工具仅交给主 Agent，地点搜索、周边搜索、ID 详情和路线规划仅交给地图 Agent，通过工具白名单限制。飞猪查询使用 Harness `Skills` 及其内置的 `read_skill_file` 读取随应用发布的上游 Skill 和参考文档，由专用工具 `call_flyai` 统一执行 CLI。
 - 回复使用 DBOS 工作流和官方 `DBOSDurability` capability，队列控制并发与会话去重，原生持久流保存事件；当前保持单节点、单进程和 PostgreSQL，不维护内存运行注册表。
 - 不自建 Agent 调度器、Skill 加载器、MCP 客户端、checkpoint 框架或通用工具抽象。
 - 默认使用百炼 `qwen3.8-flash`，通过 `OpenAIResponsesModel` / `AlibabaProvider` 接入，开启思考（reasoning effort 为 medium），使用官方 `WebSearch` capability 启用原生搜索。
