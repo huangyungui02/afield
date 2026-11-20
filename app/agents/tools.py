@@ -1,4 +1,4 @@
-"""旅行安排工具及地图委派、飞猪查询入口。"""
+"""旅行安排、地图委派、飞猪查询和天气工具。"""
 
 import asyncio
 import os
@@ -9,7 +9,8 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from dbos import DBOS
-from pydantic import Field
+from httpx2 import AsyncClient, HTTPError, InvalidURL
+from pydantic import Field, StringConstraints
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.travel import TravelStore
@@ -172,6 +173,66 @@ def register_tools(
         返回日期、星期和时间，同一轮咨询可复用。
         """
         return f"当前北京时间：{datetime.now(ZoneInfo('Asia/Shanghai')):%Y-%m-%d %A %H:%M}。"
+
+    @agent.tool
+    @DBOS.step(name="get_weather_forecast")
+    async def get_weather_forecast(
+        _ctx: RunContext[TravelStore],
+        location: Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1)
+        ],
+        adm: str | None = None,
+        days: Annotated[int, Field(ge=1, le=10)] = 10,
+    ) -> dict:
+        """查询国内城市或区县的逐日天气预报，最多 10 天。
+
+        用于查询目的地天气或安排室内外活动。回复中说明实际匹配的地区和预报日期。
+
+        Args:
+            location: 城市或区县名称，例如杭州、朝阳区。
+            adm: 已知的上级行政区，例如浙江或北京市。未知时省略。
+            days: 从今天起查询的预报天数，含今天，范围 1–10 天，默认 10 天。
+        """
+        params = {"location": location, "range": "cn", "lang": "zh"}
+        if adm and adm.strip():
+            params["adm"] = adm.strip()
+
+        try:
+            async with AsyncClient(
+                base_url=f"https://{settings.qweather_api_host}",
+                headers={"X-QW-Api-Key": settings.qweather_api_key.get_secret_value()},
+                timeout=10,
+            ) as client:
+                geo = await client.get("/geo/v2/city/lookup", params=params)
+                lookup = (
+                    {"code": "404"}
+                    if geo.status_code == 404
+                    else geo.raise_for_status().json()
+                )
+                if lookup["code"] == "404" or (
+                    lookup["code"] == "200" and not lookup["location"]
+                ):
+                    return {"message": "和风天气未查到该地区，请核对地名和上级行政区。"}
+                if lookup["code"] != "200":
+                    raise ValueError("和风天气地区查询失败")
+
+                place = lookup["location"][0]
+                latitude, longitude = float(place["lat"]), float(place["lon"])
+                response = await client.get(
+                    f"/weather/v1/daily/{latitude:.2f}/{longitude:.2f}",
+                    params={"days": days, "localTime": "true", "lang": "zh"},
+                )
+
+            return {
+                "location": " ".join(
+                    dict.fromkeys(
+                        filter(None, (place["adm1"], place["adm2"], place["name"]))
+                    )
+                ),
+                "forecast": response.raise_for_status().json(),
+            }
+        except (HTTPError, InvalidURL, KeyError, TypeError, ValueError):
+            return {"message": "暂时无法取得和风天气预报，请稍后再查。"}
 
     @agent.tool
     @DBOS.step(name="create_agent.<locals>.confirm_arrangements")

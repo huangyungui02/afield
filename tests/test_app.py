@@ -132,9 +132,12 @@ def configured(monkeypatch):
     return map_runs
 
 
-def test_missing_map_key(monkeypatch):
-    monkeypatch.delenv("AMAP_MAPS_API_KEY", raising=False)
-    with pytest.raises(ValueError, match="AMAP_MAPS_API_KEY"):
+@pytest.mark.parametrize(
+    "name", ["AMAP_MAPS_API_KEY", "QWEATHER_API_HOST", "QWEATHER_API_KEY"]
+)
+def test_missing_service_settings(monkeypatch, name):
+    monkeypatch.delenv(name, raising=False)
+    with pytest.raises(ValueError, match=name):
         agent_module.Settings(_env_file=None)
 
 
@@ -309,11 +312,123 @@ def test_main_agent_has_no_amap_tools(configured):
 
 
 @pytest.mark.parametrize(
+    "outcome", ["forecast", "first_match", "missing", "upstream_error"]
+)
+def test_weather_lookup(configured, monkeypatch, outcome):
+    calls = []
+    forecast = {
+        "metadata": {
+            "tag": "forecast-tag",
+            "attributions": ["https://developer.qweather.com/attribution.html"],
+        },
+        "days": [
+            {
+                "forecastStartTime": "2026-11-21T06:00+08:00",
+                "temperatureMax": {"value": 12, "unit": "°C"},
+                "daytime": {"condition": {"text": "小雨"}},
+            }
+        ],
+    }
+
+    def respond(request):
+        calls.append(request.url.path)
+        assert request.url.host == "weather.example"
+        assert request.headers["X-QW-Api-Key"] == "test-weather-key"
+        if request.url.path == "/geo/v2/city/lookup":
+            params = {"location": "朝阳区", "range": "cn", "lang": "zh"}
+            if outcome == "forecast":
+                params["adm"] = "北京市"
+            assert dict(request.url.params) == params
+            places = [
+                {
+                    "name": "朝阳区",
+                    "adm1": "北京市",
+                    "adm2": "北京市",
+                    "lat": "39.9219",
+                    "lon": "116.4435",
+                }
+            ]
+            if outcome == "missing":
+                return httpx2.Response(200, json={"code": "404"})
+            if outcome == "first_match":
+                places[0]["name"] = "朝阳"
+                places.append(
+                    {
+                        "name": "朝阳区",
+                        "adm1": "吉林省",
+                        "adm2": "长春市",
+                        "lat": "43.83",
+                        "lon": "125.29",
+                    }
+                )
+            if outcome == "upstream_error":
+                return httpx2.Response(429)
+            return httpx2.Response(200, json={"code": "200", "location": places})
+
+        assert request.url.path == "/weather/v1/daily/39.92/116.44"
+        assert dict(request.url.params) == {
+            "days": "3" if outcome == "forecast" else "10",
+            "localTime": "true",
+            "lang": "zh",
+        }
+        return httpx2.Response(200, json=forecast)
+
+    monkeypatch.setattr(
+        tools,
+        "AsyncClient",
+        lambda **kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond), **kwargs
+        ),
+    )
+
+    def model(messages, info):
+        result = next(
+            (
+                part.content
+                for m in messages
+                for part in m.parts
+                if isinstance(part, ToolReturnPart)
+            ),
+            None,
+        )
+        if result is None:
+            args = {"location": " 朝阳区 "}
+            if outcome == "forecast":
+                args.update(adm="北京市", days=3)
+            return ModelResponse(parts=[ToolCallPart("get_weather_forecast", args)])
+
+        if outcome in {"forecast", "first_match"}:
+            assert result["location"] == (
+                "北京市 朝阳" if outcome == "first_match" else "北京市 朝阳区"
+            )
+            assert result["forecast"] == forecast
+            assert set(result) == {"location", "forecast"}
+        else:
+            assert (
+                "未查到该地区" if outcome == "missing" else "暂时无法取得"
+            ) in result["message"]
+            assert "forecast" not in result
+        return ModelResponse(parts=[TextPart("测试完成")])
+
+    agent = agent_module.create_agent()
+    with agent.override(model=FunctionModel(model)):
+        assert agent.run_sync("朝阳区天气如何").output == "测试完成"
+    assert calls == ["/geo/v2/city/lookup"] + (
+        ["/weather/v1/daily/39.92/116.44"]
+        if outcome in {"forecast", "first_match"}
+        else []
+    )
+    assert configured == []
+
+
+@pytest.mark.parametrize(
     "tool,args",
     [
         ("read_skill_file", {"skill": "flyai", "path": "../../../.env"}),
         ("call_flyai", {"args": ["config", "set", "FLYAI_API_KEY", "unexpected"]}),
         ("call_flyai", {"args": []}),
+        ("get_weather_forecast", {"location": "杭州", "days": 0}),
+        ("get_weather_forecast", {"location": "杭州", "days": 11}),
     ],
 )
 def test_tool_constraints(configured, tool, args):
@@ -483,17 +598,22 @@ def test_settings_dotenv_and_environment(monkeypatch, tmp_path):
     env_file.write_text(
         "DASHSCOPE_API_KEY=file-secret\nAMAP_MAPS_API_KEY=file-map-key\n"
         "TRAVEL_MODEL=qwen3.8-flash\nFLYAI_API_KEY=file-flyai-key\n"
+        "QWEATHER_API_HOST=weather.example\nQWEATHER_API_KEY=file-weather-key\n"
     )
     for name in [
         "DASHSCOPE_API_KEY",
         "AMAP_MAPS_API_KEY",
         "TRAVEL_MODEL",
         "FLYAI_API_KEY",
+        "QWEATHER_API_HOST",
+        "QWEATHER_API_KEY",
     ]:
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=env_file)
     assert settings.dashscope_api_key.get_secret_value() == "file-secret"
     assert settings.flyai_api_key.get_secret_value() == "file-flyai-key"
+    assert settings.qweather_api_host == "weather.example"
+    assert settings.qweather_api_key.get_secret_value() == "file-weather-key"
     assert "file-secret" not in repr(settings)
     monkeypatch.setenv("DASHSCOPE_API_KEY", "env-secret")
     assert (
@@ -596,6 +716,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "call_flyai",
         "consult_map",
         "current_time",
+        "get_weather_forecast",
         "confirm_arrangements",
         "present_arrangements",
         "ask_question",

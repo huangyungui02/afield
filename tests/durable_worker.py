@@ -149,6 +149,8 @@ settings = Settings(
     initial_password="offline-test-password",
     DASHSCOPE_API_KEY="test",
     AMAP_MAPS_API_KEY="test",
+    QWEATHER_API_HOST="weather.example",
+    QWEATHER_API_KEY="test-weather-key",
     database_url=pg_database(folder / "travel.db"),
     logfire_token="",
 )

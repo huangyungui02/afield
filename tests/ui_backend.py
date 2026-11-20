@@ -288,6 +288,8 @@ def create_app():
         initial_password="offline-test-password",
         DASHSCOPE_API_KEY="test-key",
         AMAP_MAPS_API_KEY="test-map-key",
+        QWEATHER_API_HOST="weather.example",
+        QWEATHER_API_KEY="test-weather-key",
         database_url=pg_database(Path(os.environ["UI_TEST_DATABASE"])),
         logfire_token="",
     )

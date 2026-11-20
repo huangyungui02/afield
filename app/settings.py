@@ -1,8 +1,9 @@
 """应用配置：环境变量优先于项目根目录的 .env。"""
 
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.models.auth import Password, Username
@@ -36,6 +37,12 @@ class Settings(BaseSettings):
         validation_alias="AMAP_MAPS_API_KEY", min_length=1
     )
     amap_max_concurrent_calls: int = Field(default=3, ge=1)
+    qweather_api_host: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1)
+    ] = Field(validation_alias="QWEATHER_API_HOST")
+    qweather_api_key: SecretStr = Field(
+        validation_alias="QWEATHER_API_KEY", min_length=1
+    )
     flyai_api_key: SecretStr = SecretStr("")
     logfire_token: SecretStr = SecretStr("")
     logfire_environment: str = "development"

@@ -31,6 +31,12 @@ def offline_logfire(monkeypatch):
     monkeypatch.setenv("LOGFIRE_SEND_TO_LOGFIRE", "false")
 
 
+@pytest.fixture(autouse=True)
+def offline_weather(monkeypatch):
+    monkeypatch.setenv("QWEATHER_API_HOST", "weather.example")
+    monkeypatch.setenv("QWEATHER_API_KEY", "test-weather-key")
+
+
 @pytest.fixture
 def app_factory(monkeypatch):
     from app import main as app

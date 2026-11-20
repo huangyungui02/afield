@@ -1247,6 +1247,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "dbos", extra = ["otel"] },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "logfire", extra = ["fastapi"] },
     { name = "psycopg", extra = ["binary"] },
     { name = "pwdlib", extra = ["argon2"] },
@@ -1267,6 +1268,7 @@ dev = [
 requires-dist = [
     { name = "dbos", extras = ["otel"], specifier = ">=3.5,<4" },
     { name = "fastapi", specifier = ">=0.162.0" },
+    { name = "httpx2", specifier = ">=2.16,<3" },
     { name = "logfire", extras = ["fastapi"], specifier = ">=5.4,<6" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3,<4" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.3.1" },
