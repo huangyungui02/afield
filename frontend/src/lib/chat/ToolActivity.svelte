@@ -10,7 +10,7 @@
 		display_trains: '展示火车车次',
 		display_flights: '展示航班',
 		load_capability: '准备旅行查询',
-		read_file: '查阅旅行查询说明',
+		read_skill_file: '查阅旅行查询说明',
 		call_flyai: '查询交通与酒店',
 		consult_map: '查询地点与路线',
 		amap_maps_weather: '查询天气',
