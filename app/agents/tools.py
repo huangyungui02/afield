@@ -17,6 +17,7 @@ from app.db.travel import TravelStore
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 from app.models.products import Product
 from app.models.questions import Questions
+from app.models.transport import Flights, Trains
 from app.settings import Settings
 
 
@@ -25,7 +26,7 @@ async def present_products(
     ctx: RunContext[TravelStore],
     products: Annotated[list[Product], Field(min_length=1)],
 ) -> list[Product]:
-    """在当前叙述位置展示已查到的酒店、门票、大巴等商品，并保存到本次旅行的备选清单；火车票和机票用文字展示。
+    """在当前叙述位置展示已查到的酒店、门票等商品，并保存到本次旅行的备选清单。
 
     先查询并核实商品，使用真实预订链接和对应图片，无可靠图片或价格时留空。
     同一旅行内相同预订链接更新已有备选，日期、房型和班次等信息保留在介绍或价格说明中。
@@ -35,6 +36,24 @@ async def present_products(
     assert ctx.conversation_id is not None
     await ctx.deps.products.save(ctx.conversation_id, products)
     return products
+
+
+@DBOS.step()
+async def display_trains(trains: Trains) -> Trains:
+    """在当前正文位置展示已查到的火车或高铁车次。每趟车一条，接续车次也逐条列出。
+
+    用实际乘车站和日期时间，标记推荐车次。优先展示已核实可购买的车次，只填写查询返回的票价和购票链接。
+    """
+    return trains
+
+
+@DBOS.step()
+async def display_flights(flights: Flights) -> Flights:
+    """在当前正文位置展示已查到的航班。每个航班一条，中转换乘的航班也逐条列出。
+
+    用实际机场和起降日期时间，标记推荐航班。优先展示已核实可购买的航班，只填写查询返回的票价和购票链接。
+    """
+    return flights
 
 
 @DBOS.step()
@@ -61,6 +80,8 @@ def register_tools(
     """将业务工具注册到旅行 Agent。"""
     agent.tool(sequential=True)(present_products)
     agent.tool(sequential=True)(save_day_itinerary)
+    agent.tool_plain(display_trains)
+    agent.tool_plain(display_flights)
 
     @agent.tool(sequential=True)
     async def consult_map(ctx: RunContext[TravelStore], requirement: str) -> str:

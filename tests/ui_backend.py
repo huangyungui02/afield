@@ -15,11 +15,17 @@ from pydantic_ai.messages import (
     NativeToolCallPart,
     NativeToolReturnPart,
     TextPart,
+    ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
 
-from app.agents.tools import present_products, save_day_itinerary
+from app.agents.tools import (
+    display_flights,
+    display_trains,
+    present_products,
+    save_day_itinerary,
+)
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.main import create_app as create_backend
@@ -27,6 +33,51 @@ from app.models.questions import Questions
 from app.settings import Settings
 
 search_replies: dict[str, anyio.Event] = {}
+
+TRANSPORT_OPTIONS = [
+    (
+        "先看火车车次。",
+        "display_trains",
+        [
+            {
+                "train_number": "G100",
+                "departure_station": "成都东",
+                "departure_at": "2026-12-01T09:00:00",
+                "arrival_station": "重庆北",
+                "arrival_at": "2026-12-01T10:30:00",
+                "seat_class": "二等座",
+                "recommended": True,
+                "price": 100.5,
+                "purchase_url": "https://example.com/train",
+            },
+            {
+                "train_number": "D200",
+                "departure_station": "重庆北",
+                "departure_at": "2026-12-01T11:30:00",
+                "arrival_station": "垫江",
+                "arrival_at": "2026-12-01T12:20:00",
+                "recommended": True,
+            },
+        ],
+    ),
+    (
+        "再比较一个航班。",
+        "display_flights",
+        [
+            {
+                "flight_number": "CA1883",
+                "airline": "国航",
+                "departure_airport": "成都天府国际机场",
+                "departure_terminal": "T2",
+                "departure_at": "2026-12-01T23:10:00+08:00",
+                "arrival_airport": "上海浦东国际机场",
+                "arrival_terminal": "T1",
+                "arrival_at": "2026-12-02T01:50:00+08:00",
+                "cabin_class": "经济舱",
+            }
+        ],
+    ),
+]
 
 
 async def stream(messages, info):
@@ -36,6 +87,27 @@ async def stream(messages, info):
         for p in m.parts
         if isinstance(p, UserPromptPart)
     )
+    if prompt == "交通卡片测试":
+        displayed = sum(
+            isinstance(part, ToolReturnPart) and part.tool_name.startswith("display_")
+            for message in messages
+            for part in message.parts
+        )
+        if displayed < len(TRANSPORT_OPTIONS):
+            intro, tool, options = TRANSPORT_OPTIONS[displayed]
+            yield intro
+            yield {
+                0: DeltaToolCall(
+                    name=tool,
+                    json_args=json.dumps(
+                        {"departure_date": "2026-12-01", "options": options}
+                    ),
+                    tool_call_id=tool,
+                )
+            }
+        else:
+            yield "你更想坐哪一种？"
+        return
     if isinstance(messages[-1].parts[-1], UserPromptPart):
         if prompt == "问题卡测试":
             yield "先聊聊你想怎样度过这趟旅行。"
@@ -210,6 +282,8 @@ agent = Agent(
 
 agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
+agent.tool_plain(display_trains)
+agent.tool_plain(display_flights)
 
 
 @agent.tool_plain

@@ -1069,6 +1069,65 @@ for (const mobile of [false, true]) {
 	});
 }
 
+test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票链接', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	await page.getByRole('textbox', { name: '旅行需求' }).fill('交通卡片测试');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+
+	const trains = page.getByRole('region', { name: '火车车次' });
+	const flights = page.getByRole('region', { name: '航班' });
+	const closing = page.getByText('你更想坐哪一种？', { exact: true });
+	await expect(closing).toBeVisible();
+	for (const [first, second] of [
+		[page.getByText('先看火车车次。'), trains],
+		[trains, page.getByText('再比较一个航班。')],
+		[page.getByText('再比较一个航班。'), flights],
+		[flights, closing]
+	]) {
+		expect(
+			await first.evaluate(
+				(node, next) =>
+					Boolean(node.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING),
+				await second.elementHandle()
+			)
+		).toBe(true);
+	}
+	await expect(trains.getByRole('img', { name: '推荐' })).toHaveCount(2);
+	await expect(trains.getByText('垫江', { exact: true })).toBeVisible();
+	await expect(trains.getByText('耗时1h30m', { exact: true })).toBeVisible();
+	await expect(trains.getByText('¥100.5', { exact: true })).toBeVisible();
+	const purchase = trains.getByRole('link', { name: '点击购票' });
+	await expect(purchase).toHaveAttribute('href', 'https://example.com/train');
+	await expect(purchase).toHaveCSS('text-decoration-line', 'underline');
+	await expect(
+		trains.getByRole('listitem').filter({ hasText: 'D200' }).getByRole('link')
+	).toHaveCount(0);
+	for (const row of await trains.getByRole('listitem').all()) {
+		expect((await row.boundingBox())!.height).toBeLessThan(80);
+	}
+	await expect(flights.getByText('2026-12-02', { exact: true })).toBeVisible();
+	await expect(flights.getByText('耗时2h40m', { exact: true })).toBeVisible();
+	await expect(flights.getByText('T2', { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.reload();
+	await expect(trains.getByText('G100', { exact: true })).toBeVisible();
+	const rows = trains.getByRole('listitem');
+	await expect(rows).toHaveCount(2);
+	const [firstRow, secondRow] = await Promise.all([
+		rows.first().boundingBox(),
+		rows.last().boundingBox()
+	]);
+	expect(firstRow).not.toBeNull();
+	expect(secondRow).not.toBeNull();
+	expect(secondRow!.x).toBe(firstRow!.x);
+	expect(secondRow!.y).toBeGreaterThanOrEqual(firstRow!.y + firstRow!.height);
+	await expect(flights.getByText('国航 CA1883', { exact: true })).toBeVisible();
+	await expect(closing).toBeVisible();
+});
+
 test('手机商品标题和价格单行省略，介绍最多四行', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	const conversation = await (await page.request.post('/api/conversations')).json();

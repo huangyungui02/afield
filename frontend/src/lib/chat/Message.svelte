@@ -6,6 +6,7 @@
 	import DayItineraryCard from './DayItineraryCard.svelte';
 	import ProductCard, { type Product } from './ProductCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
+	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
 	import type { questionCard } from './questions.js';
 	let {
 		message,
@@ -21,9 +22,11 @@
 		onanswer: (text: string) => void;
 	} = $props();
 	type Tool = Extract<UIMessage['parts'][number], { toolCallId: string }>;
+	type TransportTool = 'display_trains' | 'display_flights';
 	type Group =
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'products'; products: Product[] }
+		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
 		| { key: string; type: 'tools'; tools: Tool[] };
 	let groups = $derived.by(() => {
@@ -44,6 +47,16 @@
 						key: part.toolCallId,
 						type: 'products',
 						products: part.output as Product[]
+					});
+				} else if (
+					part.state === 'output-available' &&
+					(name === 'display_trains' || name === 'display_flights')
+				) {
+					result.push({
+						key: part.toolCallId,
+						type: 'transport',
+						name,
+						transport: part.output as TransportOptions
 					});
 				} else if (name !== 'present_products' || part.state === 'output-error') {
 					const previous = result.at(-1);
@@ -92,6 +105,8 @@
 							<ProductCard {product} />
 						{/each}
 					</section>
+				{:else if group.type === 'transport'}
+					<TransportCards name={group.name} transport={group.transport} />
 				{:else}
 					<ToolActivity tools={group.tools} />
 				{/if}

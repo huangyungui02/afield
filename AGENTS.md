@@ -40,7 +40,8 @@
 
 ## 文档与验证
 
-- 修改 Python 代码后运行 `uv run ruff check --fix` 和 `uv run ruff format`，处理剩余检查问题，再运行相关测试。前端修改运行 `pnpm --dir frontend check` 和 `pnpm --dir frontend build`，涉及交互时运行浏览器测试。
+- 修改 Python 代码后运行 `uv run ruff check --fix` 和 `uv run ruff format`，处理剩余检查问题。前端修改运行 `pnpm --dir frontend check` 和 `pnpm --dir frontend build`。
+- 简单改动若通过阅读差异即可确认影响，例如修改文案或调整尚未接入的模型字段，直接检查差异即可，跳过测试。复杂改动按影响范围运行相关用例，涉及交互行为变化时运行相关浏览器测试，影响多个模块或关键流程时再运行全量测试。
 - README 面向首次接触项目的开源用户，优先说明用途、环境准备、安装配置、启动、使用示例和实际限制，确保命令与配置可照做。
 - README 只保留简短开发入口；架构、框架 API 和内部状态等必要细节放在对应代码或单独文档，不加入调试过程和本次开发记录。
-- 测试使用官方 `FunctionModel` / `TestModel` 和本地替身，默认不访问真实模型、地图或飞猪服务。运行 `uv run python -m pytest -q`，区分离线验证与真实服务联调结果。
+- 测试使用官方 `FunctionModel` / `TestModel` 和本地替身，默认不访问真实模型、地图或飞猪服务。需要运行全量后端测试时使用 `uv run python -m pytest -q`，区分离线验证与真实服务联调结果。
