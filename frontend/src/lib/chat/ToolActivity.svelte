@@ -13,7 +13,7 @@
 		read_skill_file: '查阅旅行查询说明',
 		call_flyai: '查询交通与酒店',
 		consult_map: '查询地点与路线',
-		amap_maps_weather: '查询天气',
+		get_weather_forecast: '查询天气预报',
 		web_search: '搜索旅行资讯',
 		run_command: '查询交通与酒店'
 	};
