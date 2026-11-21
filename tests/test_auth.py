@@ -155,7 +155,6 @@ def test_user_isolation_and_unauthenticated_routes(client):
         ("PATCH", f"/api/conversations/{cid}"),
         ("DELETE", f"/api/conversations/{cid}"),
         ("DELETE", f"/api/conversations/{cid}/products/missing"),
-        ("POST", f"/api/conversations/{cid}/proposals/missing/confirm"),
         ("POST", f"/api/conversations/{cid}/chat"),
         ("POST", f"/api/conversations/{cid}/chat/stop"),
         ("GET", f"/api/conversations/{cid}/chat/stream"),

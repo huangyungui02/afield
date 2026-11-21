@@ -4,8 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.db.tables import Arrangement, Itinerary
-from app.models.arrangements import TravelArrangements
+from app.db.tables import Itinerary
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 
 
@@ -17,25 +16,6 @@ class ItineraryStore:
         self, conversation_id: str, itinerary: DayItinerary, tool_call_id: str
     ) -> SavedDayItinerary:
         async with AsyncSession(self.engine) as session, session.begin():
-            arrangement = await session.get(
-                Arrangement, conversation_id, with_for_update=True
-            )
-            if (
-                arrangement is None
-                or arrangement.data is None
-                or arrangement.pending_data is not None
-            ):
-                raise ValueError("请先确认当前交通和住宿方案，再保存每日行程。")
-            plan = TravelArrangements.model_validate(arrangement.data)
-            start = plan.transports[0].departure_time.date()
-            end = max(
-                [
-                    plan.transports[-1].arrival_time.date(),
-                    *(stay.check_out for stay in plan.stays),
-                ]
-            )
-            if not start <= itinerary.date <= end:
-                raise ValueError(f"每日行程日期应在 {start} 至 {end} 之间。")
             saved = SavedDayItinerary(
                 **itinerary.model_dump(),
                 id=tool_call_id,

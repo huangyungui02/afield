@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { isToolUIPart, type UIMessage } from 'ai';
-	import type { Detail, TravelArrangements, SavedDayItinerary } from '#lib/api.js';
+	import type { Detail, SavedDayItinerary } from '#lib/api.js';
 	import ToolActivity from './ToolActivity.svelte';
 	import Markdown from './Markdown.svelte';
 	import DayItineraryCard from './DayItineraryCard.svelte';
-	import ArrangementsCard from './ArrangementsCard.svelte';
 	import ProductCard, { type Product } from './ProductCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import type { questionCard } from './questions.js';
@@ -13,20 +12,17 @@
 		detail,
 		busy,
 		pendingQuestion,
-		onconfirm,
 		onanswer
 	}: {
 		message: UIMessage;
 		detail: Detail;
 		busy: boolean;
 		pendingQuestion?: ReturnType<typeof questionCard>;
-		onconfirm: (id: string) => void;
 		onanswer: (text: string) => void;
 	} = $props();
 	type Tool = Extract<UIMessage['parts'][number], { toolCallId: string }>;
 	type Group =
 		| { key: string; type: 'text'; text: string }
-		| { key: string; type: 'proposal'; arrangements: TravelArrangements; id: string }
 		| { key: string; type: 'products'; products: Product[] }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
 		| { key: string; type: 'tools'; tools: Tool[] };
@@ -37,15 +33,7 @@
 			else if (isToolUIPart(part)) {
 				const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5);
 				if (name === 'ask_question') continue;
-				if (name === 'present_arrangements' && part.state === 'output-available') {
-					const input = part.input as TravelArrangements | { arrangements: TravelArrangements };
-					result.push({
-						key: part.toolCallId,
-						type: 'proposal',
-						id: part.toolCallId,
-						arrangements: 'arrangements' in input ? input.arrangements : input
-					});
-				} else if (name === 'save_day_itinerary' && part.state === 'output-available') {
+				if (name === 'save_day_itinerary' && part.state === 'output-available') {
 					result.push({
 						key: part.toolCallId,
 						type: 'itinerary',
@@ -88,19 +76,6 @@
 		<div class="flex min-w-0 flex-col gap-2">
 			{#each groups as group (group.key)}
 				{#if group.type === 'text'}<Markdown text={group.text} />
-				{:else if group.type === 'proposal'}
-					<section aria-label="交通与住宿方案" class="rounded-xl bg-card/70 p-4 shadow-xs">
-						<ArrangementsCard
-							arrangements={group.arrangements}
-							status={detail.pending_id === group.id
-								? 'pending'
-								: detail.confirmed_id === group.id
-									? 'confirmed'
-									: 'outdated'}
-							disabled={busy}
-							onconfirm={() => onconfirm(group.id)}
-						/>
-					</section>
 				{:else if group.type === 'itinerary'}
 					<DayItineraryCard
 						itinerary={group.itinerary}

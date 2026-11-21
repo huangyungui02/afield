@@ -11,7 +11,6 @@
 	import Message from './Message.svelte';
 	import ChatViewport from './ChatViewport.svelte';
 	import Composer from './Composer.svelte';
-	import ArrangementsCard from './ArrangementsCard.svelte';
 	import ProductList from './ProductList.svelte';
 	import { questionCard } from './questions.js';
 	let { loaded }: { loaded: LoadedConversation } = $props();
@@ -21,7 +20,6 @@
 			void invalidate('app:conversations');
 		}
 	);
-	let confirming = $state(false);
 	let actionError = $state('');
 	let viewport: ChatViewport;
 	let running = $derived(
@@ -57,25 +55,6 @@
 			void conversation.chat.sendMessage({ text: prompt });
 		return conversation.mount();
 	});
-	async function confirm(id: string) {
-		confirming = true;
-		actionError = '';
-		try {
-			await api(
-				`/conversations/${conversation.chat.id}/proposals/${encodeURIComponent(id)}/confirm`,
-				{ method: 'POST' }
-			);
-			await conversation.refresh();
-			viewport.latest();
-			await conversation.chat.sendMessage({
-				text: '已确认卡片中的交通和住宿方案，请继续规划每日行程。'
-			});
-		} catch (cause) {
-			actionError = cause instanceof Error ? cause.message : String(cause);
-		} finally {
-			confirming = false;
-		}
-	}
 	async function stop() {
 		try {
 			await api(`/conversations/${conversation.chat.id}/chat/stop`, { method: 'POST' });
@@ -115,17 +94,10 @@
 		{#each messages as message, i (message.id)}<Message
 				{message}
 				detail={conversation.detail}
-				busy={running || confirming}
+				busy={running}
 				pendingQuestion={i === messages.length - 1 ? pendingQuestion : undefined}
-				onconfirm={confirm}
 				onanswer={send}
 			/>{/each}
-		{#if conversation.detail.arrangements && !conversation.detail.confirmed_id}<section
-				aria-label="交通与住宿方案"
-				class="rounded-xl bg-card/70 p-4 shadow-xs"
-			>
-				<ArrangementsCard arrangements={conversation.detail.arrangements} status="confirmed" />
-			</section>{/if}
 		{#if thinking}<p role="status" class="flex items-center gap-2 text-xs text-muted-foreground">
 				<LoaderCircle class="size-3 animate-spin" />正在思考…
 			</p>{/if}
@@ -145,5 +117,5 @@
 				></Alert.Root
 			>{/if}
 	</ChatViewport>
-	<Composer busy={running || confirming} onstop={stop} onsend={send} />
+	<Composer busy={running} onstop={stop} onsend={send} />
 </div>

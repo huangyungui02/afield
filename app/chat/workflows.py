@@ -20,7 +20,6 @@ from pydantic_ai.ui.vercel_ai.request_types import SubmitMessage, TextUIPart
 from pydantic_ai.usage import UsageLimits
 
 from app.db.travel import TravelStore
-from app.models.arrangements import TravelArrangements
 from app.models.questions import Questions
 
 from .streams import STREAM, partial_messages, snapshot
@@ -33,7 +32,7 @@ ACTIVE = {"ENQUEUED", "PENDING", "DELAYED", "SUSPENDED"}
 class Replies(DBOSConfiguredInstance):
     def __init__(
         self,
-        agent: Agent[TravelStore, str | TravelArrangements | Questions],
+        agent: Agent[TravelStore, str | Questions],
         store: TravelStore,
     ):
         super().__init__("outset")
@@ -164,16 +163,9 @@ class Replies(DBOSConfiguredInstance):
             self.agent.model, conversation_id, text
         )
 
-    @DBOS.step()
-    async def mutate(self, conversation_id, operation, payload):
-        if operation == "delete":
-            await self.store.delete_conversation(conversation_id)
-            return None
-        try:
-            result = await self.store.arrangements.confirm(conversation_id, payload)
-            return result.model_dump(mode="json")
-        except ValueError as exc:
-            return {"error": str(exc)}
+    @DBOS.step(name="Replies.mutate")  # 保留已排队删除操作的持久步骤名。
+    async def delete(self, conversation_id: str):
+        await self.store.delete_conversation(conversation_id)
 
     @DBOS.workflow()
     async def generate(
@@ -197,8 +189,10 @@ class Replies(DBOSConfiguredInstance):
 
     @DBOS.workflow()
     async def execute(self, conversation_id: str, operation: str, payload: str):
+        if operation == "delete":
+            return await self.delete(conversation_id)
         if operation != "reply":
-            return await self.mutate(conversation_id, operation, payload)
+            raise ValueError(f"不支持的会话操作：{operation}")
         try:
             history, incoming = await self.prepare(conversation_id, payload)
             messages = [*history, *incoming]

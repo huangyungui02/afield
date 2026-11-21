@@ -8,10 +8,12 @@ for (const mobile of [false, true]) {
 			await page.getByRole('textbox', { name: '旅行需求' }).fill(text);
 			await page.getByRole('button', { name: '发送', exact: true }).click();
 		};
-		await send('展示方案');
-		const proposal = page.getByRole('region', { name: '交通与住宿方案' });
-		await proposal.getByRole('button', { name: '确认方案', exact: true }).click();
-		await expect(proposal.getByText('已确认方案', { exact: true })).toBeVisible();
+		await send('展示交通住宿');
+		await expect(
+			page.getByText('建议乘 G123 到杭州，入住测试酒店。请在聊天中确认。')
+		).toBeVisible();
+		await send('确认交通住宿');
+		await expect(page.getByText('好的，接下来安排每日行程。')).toBeVisible();
 		await send('每日行程测试');
 		const cards = page.getByRole('region', { name: '每日行程', exact: true });
 		await expect(cards).toHaveCount(2);
@@ -40,6 +42,7 @@ for (const mobile of [false, true]) {
 			'第二天'
 		]);
 		await send('换酒店');
+		await expect(page.getByText('已更新酒店建议，请在聊天中确认。')).toBeVisible();
 		await expect(cards).toHaveCount(3);
 		await page.reload();
 		await expect(cards).toHaveCount(3);

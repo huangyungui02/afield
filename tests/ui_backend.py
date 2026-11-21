@@ -8,7 +8,7 @@ from unittest.mock import patch
 import anyio
 from dbos import DBOS
 from pg_database import pg_database
-from pydantic_ai import Agent, RunContext, ToolOutput
+from pydantic_ai import Agent, ToolOutput
 from pydantic_ai.durable_exec.dbos import DBOSDurability
 from pydantic_ai.messages import (
     ModelResponse,
@@ -18,13 +18,11 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
-from test_arrangements import ITINERARY, MULTI_ITINERARY
 
-from app.agents.tools import present_arrangements, present_products, save_day_itinerary
+from app.agents.tools import present_products, save_day_itinerary
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.main import create_app as create_backend
-from app.models.arrangements import TravelArrangements
 from app.models.questions import Questions
 from app.settings import Settings
 
@@ -137,11 +135,7 @@ async def stream(messages, info):
                 search_replies.pop(str(prompt), None)
             yield {
                 4: DeltaToolCall(
-                    name="present_arrangements",
-                    json_args=TravelArrangements.model_validate(
-                        ITINERARY
-                    ).model_dump_json(),
-                    tool_call_id="search-proposal",
+                    name="current_time", json_args="{}", tool_call_id="search-clock"
                 )
             }
             return
@@ -157,44 +151,14 @@ async def stream(messages, info):
             await anyio.sleep(2)
             yield "接下来一起确定出发日期。"
             return
-        if str(prompt) in (
-            "展示方案",
-            "换酒店",
-            "多城市方案",
-            "自驾轮渡方案",
-            "打车轮渡方案",
-        ):
-            plan = TravelArrangements.model_validate(
-                MULTI_ITINERARY if prompt == "多城市方案" else ITINERARY
-            )
-            if prompt in ("自驾轮渡方案", "打车轮渡方案"):
-                plan.transports[0].type = (
-                    "taxi" if prompt == "打车轮渡方案" else "drive"
-                )
-                plan.transports[0].number = None
-                plan.transports[0].purchase_url = None
-                plan.transports[1].type = "ferry"
-                plan.transports[1].number = None
-            if prompt == "换酒店":
-                plan.stays[0].hotel = "新的测试酒店"
-            yield {
-                0: DeltaToolCall(
-                    name="present_arrangements",
-                    json_args=plan.model_dump_json(),
-                    tool_call_id="proposal-new"
-                    if prompt == "换酒店"
-                    else "proposal-first",
-                )
-            }
+        if prompt == "展示交通住宿":
+            yield "建议乘 G123 到杭州，入住测试酒店。请在聊天中确认。"
             return
-        if prompt == "确认方案":
-            yield {
-                0: DeltaToolCall(
-                    name="confirm_arrangements",
-                    json_args="{}",
-                    tool_call_id="confirm-test",
-                )
-            }
+        if prompt == "确认交通住宿":
+            yield "好的，接下来安排每日行程。"
+            return
+        if prompt == "换酒店":
+            yield "已更新酒店建议，请在聊天中确认。"
             return
     if prompt in ("每日行程测试", "修改当天行程"):
         yield "可以继续告诉我想调整的内容。"
@@ -202,8 +166,8 @@ async def stream(messages, info):
     if prompt == "商品卡片测试":
         yield "你更倾向这家酒店，还是希望再比较一下？"
         return
-    if "已确认卡片" in str(prompt) or prompt == "确认方案":
-        yield "交通住宿已确认，现在开始每日行程规划。"
+    if str(prompt).startswith("搜索恢复测试"):
+        yield "回程班车已核实，请确认交通和住宿。"
         return
     if isinstance(messages[-1].parts[-1], UserPromptPart):
         yield {
@@ -230,7 +194,6 @@ agent = Agent(
     deps_type=TravelStore,
     output_type=[
         str,
-        ToolOutput(present_arrangements, name="present_arrangements"),
         ToolOutput(Questions, name="ask_question"),
     ],
     end_strategy="early",
@@ -247,18 +210,6 @@ agent = Agent(
 
 agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
-
-
-@agent.tool
-@DBOS.step()
-async def confirm_arrangements(ctx: RunContext[TravelStore]) -> dict:
-    """浏览器测试的确认入口；使用真实 PostgreSQL 确认逻辑。"""
-    assert ctx.conversation_id is not None
-    return {
-        "arrangements": (
-            await ctx.deps.arrangements.confirm(ctx.conversation_id)
-        ).model_dump(mode="json")
-    }
 
 
 @agent.tool_plain

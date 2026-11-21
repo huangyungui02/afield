@@ -1,4 +1,4 @@
-"""业务存储表；完整方案和商品由 Pydantic 模型校验并序列化为 JSON。"""
+"""业务存储表；业务数据由 Pydantic 模型校验并序列化为 JSON。"""
 
 from datetime import date as CalendarDate
 from datetime import datetime
@@ -11,18 +11,6 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Base(DeclarativeBase):
     pass
-
-
-class Arrangement(Base):
-    """数据库记录；交通住宿安排仍由 TravelArrangements 校验并序列化为 JSON。"""
-
-    __tablename__ = "arrangements"
-
-    conversation_id: Mapped[str] = mapped_column(primary_key=True)
-    data: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
-    pending_data: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
-    pending_id: Mapped[str | None]
-    confirmed_id: Mapped[str | None]
 
 
 class Product(Base):

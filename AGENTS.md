@@ -3,7 +3,7 @@
 ## 项目范围
 
 - 保持单 Agent，支持国内多目的地串联、火车、飞机、大巴、自驾、打车或轮渡各段交通（含换乘，支持单程、往返或异地结束），以及酒店住宿。
-- 咨询顺序：了解需求与已有预订 → 推荐并选定交通和住宿 → 用户确认、工具校验并保存 → 每日行程规划。修改基础安排后重新确认。
+- 咨询顺序：了解需求与已有预订 → 推荐并选定交通和住宿 → 在聊天中向用户核实并确认安排 → 每日行程规划。修改基础安排后重新确认。
 - 确认采用方案与实际购买分别记录。用户通过真实预订链接自行购买；不实现代下单、支付或乘客证件存储。
 
 ## 实现原则
@@ -11,7 +11,7 @@
 - 保持代码简洁，优先官方示例、API 和集成，避免重复实现框架已有能力。使用前核对已安装版本；[PydanticAI 官方参考](https://pydantic.dev/docs/ai/llms.txt)。
 - 不为测试方便牺牲正式代码的简洁性，不添加仅供测试使用的可选参数、注入入口、分支或抽象。测试替身与依赖替换放在测试侧，优先使用 pytest fixture、monkeypatch、框架原生测试机制和官方测试模型；正式代码的扩展点必须有实际业务需求。
 - 前端位于 frontend，使用 Svelte 5 + TypeScript + SvelteKit，样式使用 Tailwind CSS 和 shadcn-svelte，使用静态 SPA 构建与客户端路由；聊天使用官方 AI SDK，不自行实现流协议。后端位于 `app/`，使用 FastAPI 与官方 `VercelAIAdapter`，只提供 API，不挂载网页；生产前端由 Caddy 托管静态 SPA，也可打包为个人 iOS App，本地开发默认使用 `docker compose up --build` 统一运行 PostgreSQL、后端和 Vite 前端，支持热更新，不分别启动前后端。业务 API 使用 PyJWT 签发的 JWT 令牌对和数据库登录会话，按用户隔离，模型及旅游服务密钥只留在后端。
-- 历史由后端 PostgreSQL 管理，基于官方 `pydantic_ai.conversation_store.ConversationStore`，使用 SQLAlchemy AsyncSession / psycopg 3 实现异步会话存储，与 `ArrangementStore`、`ProductStore` 统一由 `TravelStore` 持有，待确认和已确认的 TravelArrangements 通过 SQLAlchemy 定义存储表并同库保存，业务模型保留 Pydantic；浏览器提交的历史不能替代服务端记录。
+- 历史由后端 PostgreSQL 管理，基于官方 `pydantic_ai.conversation_store.ConversationStore`，使用 SQLAlchemy AsyncSession / psycopg 3 实现异步会话存储，与 `ItineraryStore`、`ProductStore`、`PlaceStore` 统一由 `TravelStore` 持有；浏览器提交的历史不能替代服务端记录。
 - MCP 使用官方 `MCP` capability；高德 MCP 仅挂载到地图 Agent，通过工具白名单开放地点搜索、周边搜索、ID 详情和路线规划。飞猪查询使用 Harness `Skills` 及其内置的 `read_skill_file` 读取随应用发布的上游 Skill 和参考文档，由专用工具 `call_flyai` 统一执行 CLI。
 - 回复使用 DBOS 工作流和官方 `DBOSDurability` capability，队列控制并发与会话去重，原生持久流保存事件；当前保持单节点、单进程和 PostgreSQL，不维护内存运行注册表。
 - 不自建 Agent 调度器、Skill 加载器、MCP 客户端、checkpoint 框架或通用工具抽象。

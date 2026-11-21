@@ -14,7 +14,6 @@ from pydantic import Field, StringConstraints
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.travel import TravelStore
-from app.models.arrangements import TravelArrangements
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 from app.models.products import Product
 from app.models.questions import Questions
@@ -39,25 +38,6 @@ async def present_products(
 
 
 @DBOS.step()
-async def present_arrangements(
-    ctx: RunContext[TravelStore], arrangements: TravelArrangements
-) -> TravelArrangements:
-    """提交选定的完整的各段交通和住宿，以卡片展示并结束本轮，等待用户确认。
-
-    提交前核实各段路线衔接、酒店位置和全部日期。
-    预计抵达时间需有依据并提前向用户说明；购买状态以用户陈述为准。
-    校验失败时修正方案后重新提交，成功后等待用户确认或提出修改。
-    """
-    if issues := arrangements.issues():
-        raise ModelRetry("；".join(issues))
-    assert ctx.conversation_id is not None and ctx.tool_call_id is not None
-    await ctx.deps.arrangements.present(
-        ctx.conversation_id, arrangements, ctx.tool_call_id
-    )
-    return arrangements
-
-
-@DBOS.step()
 async def save_day_itinerary(
     ctx: RunContext[TravelStore], itinerary: DayItinerary
 ) -> SavedDayItinerary:
@@ -68,16 +48,13 @@ async def save_day_itinerary(
     修改某天时重新提交该天完整内容，覆盖当天而保留其他日期；卡片展示后正文不重复时间线。
     """
     assert ctx.conversation_id is not None and ctx.tool_call_id is not None
-    try:
-        return await ctx.deps.itineraries.save(
-            ctx.conversation_id, itinerary, ctx.tool_call_id
-        )
-    except ValueError as error:
-        raise ModelRetry(str(error)) from error
+    return await ctx.deps.itineraries.save(
+        ctx.conversation_id, itinerary, ctx.tool_call_id
+    )
 
 
 def register_tools(
-    agent: Agent[TravelStore, str | TravelArrangements | Questions],
+    agent: Agent[TravelStore, str | Questions],
     map_agent: Agent[TravelStore, str],
     settings: Settings,
 ) -> None:
@@ -233,22 +210,3 @@ def register_tools(
             }
         except (HTTPError, InvalidURL, KeyError, TypeError, ValueError):
             return {"message": "暂时无法取得和风天气预报，请稍后再查。"}
-
-    @agent.tool
-    @DBOS.step(name="create_agent.<locals>.confirm_arrangements")
-    async def confirm_arrangements(ctx: RunContext[TravelStore]) -> dict:
-        """用户明确同意当前展示的方案后，确认并保存交通和住宿，再继续每日规划。
-
-        自动读取当前会话的待确认方案，无需重新填写旅行数据。
-        用户提出修改时先查询并用 present_arrangements 提交新方案，等待重新确认。
-        """
-        assert ctx.conversation_id is not None
-        try:
-            arrangements = await ctx.deps.arrangements.confirm(ctx.conversation_id)
-        except ValueError as error:
-            return {"success": False, "issues": [str(error)]}
-        return {
-            "success": True,
-            "message": "交通和住宿已确认，可以开始每日行程规划。",
-            "arrangements": arrangements.model_dump(mode="json"),
-        }

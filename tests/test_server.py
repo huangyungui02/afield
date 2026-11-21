@@ -4,13 +4,11 @@ import pytest
 from pg_database import pg_database
 from pydantic_ai.direct import model_request
 from pydantic_ai.messages import ModelResponse, TextPart, UserPromptPart
-from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+from pydantic_ai.models.function import FunctionModel
 from starlette.testclient import TestClient
 from test_app import configured as configured  # noqa: PLC0414 — 导出 pytest fixture。
-from test_arrangements import itinerary as itinerary  # noqa: PLC0414 — 导出 pytest fixture。
 
 from app.agents import main as agent_module
-from app.models.arrangements import TravelArrangements
 from app.settings import Settings
 
 
@@ -134,87 +132,6 @@ def test_history_restart_and_server_owned_context(app_factory, configured, tmp_p
             assert client.get(f"/api/conversations/{cid}").status_code == 404
 
 
-@pytest.mark.anyio
-async def test_confirmed_arrangements_persists_and_deletes(
-    app_factory, configured, tmp_path, itinerary, store_factory
-):
-    settings = Settings(database_url=pg_database(tmp_path / "travel.db"))
-    agent = agent_module.create_agent()
-    count = 0
-
-    async def model(messages, info):
-        nonlocal count
-        count += 1
-        if count == 1:
-            import json
-
-            yield {
-                0: DeltaToolCall(
-                    name="present_arrangements",
-                    json_args=json.dumps(itinerary),
-                    tool_call_id="proposal-1",
-                )
-            }
-        else:
-            yield "交通住宿已确认。"
-
-    with agent.override(model=FunctionModel(stream_function=model)):
-        with TestClient(app_factory(settings, agent)) as client:
-            cid = client.post("/api/conversations").json()["id"]
-            response = client.post(
-                f"/api/conversations/{cid}/chat", json=request("确认安排")
-            )
-            assert "present_arrangements" in response.text
-            pending = client.get(f"/api/conversations/{cid}").json()
-            assert pending["arrangements"] is None
-            assert (
-                pending["pending_arrangements"]["transports"][0]["arrival_station"]
-                == "杭州东"
-            )
-            assert (
-                client.post(
-                    f"/api/conversations/{cid}/proposals/old/confirm"
-                ).status_code
-                == 409
-            )
-            assert (
-                client.post(
-                    f"/api/conversations/{cid}/proposals/proposal-1/confirm"
-                ).status_code
-                == 200
-            )
-            assert (
-                client.post(
-                    f"/api/conversations/{cid}/proposals/proposal-1/confirm"
-                ).status_code
-                == 200
-            )
-            response = client.post(
-                f"/api/conversations/{cid}/chat", json=request("继续规划")
-            )
-            assert "交通住宿已确认" in response.text
-            data = client.get(f"/api/conversations/{cid}").json()
-            assert data["arrangements"]["transports"][0]["number"] == "G123"
-            assert "present_arrangements" in str(data["messages"])
-        assert (
-            await (
-                await store_factory(database=settings.database_url.get_secret_value())
-            ).arrangements.get(cid)
-        ) == TravelArrangements.model_validate(itinerary)
-
-        with TestClient(app_factory(settings, agent)) as client:
-            restored = client.get(f"/api/conversations/{cid}").json()
-            assert restored["arrangements"] == data["arrangements"]
-            assert restored["summary"]["outcome"] == "completed"
-            assert "交通住宿已确认" in str(restored["messages"])
-            client.delete(f"/api/conversations/{cid}")
-        assert (
-            await (
-                await store_factory(database=settings.database_url.get_secret_value())
-            ).arrangements.get(cid)
-        ) is None
-
-
 def test_failed_run_retains_question_and_marks_interrupted(
     app_factory, configured, tmp_path
 ):
@@ -283,7 +200,6 @@ async def test_legacy_interrupted_conversation_can_continue(
         ("patch", "", {"title": "杭州"}),
         ("delete", "", None),
         ("delete", "/products/missing", None),
-        ("post", "/proposals/missing/confirm", None),
         ("get", "/chat/stream", None),
         ("post", "/chat/stop", None),
         ("post", "/chat", request("去杭州")),

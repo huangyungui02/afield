@@ -1,15 +1,14 @@
-"""旅行咨询的业务存储入口，会话、交通住宿与商品共用 PostgreSQL 数据库。"""
+"""旅行咨询的业务存储入口，会话、行程、地点与商品共用 PostgreSQL 数据库。"""
 
 from sqlalchemy import delete
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.db.arrangements import ArrangementStore
 from app.db.conversations import ConversationStore
 from app.db.itineraries import ItineraryStore
 from app.db.places import PlaceStore
 from app.db.products import ProductStore
-from app.db.tables import Arrangement, Base, Conversation, Itinerary, Place, Product
+from app.db.tables import Base, Conversation, Itinerary, Place, Product
 
 
 class TravelStore:
@@ -24,7 +23,6 @@ class TravelStore:
             hide_parameters=True,
         )
         self.conversations = ConversationStore(self.engine)
-        self.arrangements = ArrangementStore(self.engine)
         self.products = ProductStore(self.engine)
         self.places = PlaceStore(self.engine)
         self.itineraries = ItineraryStore(self.engine)
@@ -41,7 +39,6 @@ class TravelStore:
         async with AsyncSession(self.engine) as session, session.begin():
             for table, column in (
                 (Conversation, Conversation.id),
-                (Arrangement, Arrangement.conversation_id),
                 (Product, Product.conversation_id),
                 (Itinerary, Itinerary.conversation_id),
                 (Place, Place.conversation_id),

@@ -82,10 +82,6 @@ def test_disconnect_replay_and_stop(app_factory, tmp_path, stop):
             == 409
         )
         assert client.delete(f"/api/conversations/{cid}").status_code == 409
-        assert (
-            client.post(f"/api/conversations/{cid}/proposals/old/confirm").status_code
-            == 409
-        )
         if stop:
             assert client.post(f"/api/conversations/{cid}/chat/stop").status_code == 204
         else:

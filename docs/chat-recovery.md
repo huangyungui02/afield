@@ -23,7 +23,7 @@ FastAPI 只提供 API，本地 Compose 启动 Vite 与后端；独立的 `compos
 
 `Replies` 是 DBOS 官方 `DBOSConfiguredInstance`，仅持有 Agent 和 TravelStore 两项运行资源，不维护任务、运行集合、锁、取消令牌或内存游标。
 
-发送回复、确认方案和删除会话进入同一个 DBOS 队列，`deduplication_id` 为会话 ID。活动操作尚未结束时，相同会话的操作返回 409。队列的 `global_concurrency` 来自 `MAX_CONCURRENT_RUNS`，默认 4；容量满时持久排队，不返回原来的 429。确认和删除是短工作流，同样受队列控制。重复确认同一份已确认方案返回已有结果；已有新方案时拒绝确认旧方案。
+发送回复和删除会话进入同一个 DBOS 队列，`deduplication_id` 为会话 ID。活动操作尚未结束时，相同会话的操作返回 409。队列的 `global_concurrency` 来自 `MAX_CONCURRENT_RUNS`，默认 4；容量满时持久排队，不返回原来的 429。删除是短工作流，同样受队列控制。
 
 每轮回复的父工作流负责读服务端历史、保存本轮输入、启动生成子工作流、保存完整或部分结果。生成子工作流使用官方 `DBOSDurability` capability；模型、MCP 和工作区操作由官方集成分步持久化。自定义业务工具、飞猪 CLI、时间查询和标题生成具有明确的 DBOS step 边界。不能把整个 Agent 运行包装成一个 step，否则中断后会重跑整轮。
 

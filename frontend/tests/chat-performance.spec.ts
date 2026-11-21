@@ -36,11 +36,7 @@ test('长会话恢复保留完整预览，上滑阅读不被重放拉回底部',
 	const detail = {
 		summary,
 		messages: [...base, { id: 'current-run', role: 'assistant', parts: [{ type: 'text', text }] }],
-		recovery: { run_id: 'current-run', cursor: '1002', messages: base },
-		arrangements: null,
-		pending_arrangements: null,
-		pending_id: null,
-		confirmed_id: null
+		recovery: { run_id: 'current-run', cursor: '1002', messages: base }
 	};
 	const chunks = [
 		{ type: 'start', messageId: 'current-run' },

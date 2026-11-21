@@ -1,4 +1,4 @@
-"""会话、商品备选和交通住宿确认接口。"""
+"""会话和商品备选接口。"""
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -13,7 +13,6 @@ from app.dependencies import (
     get_store,
     require_conversation,
 )
-from app.models.arrangements import TravelArrangements
 from app.models.conversations import ConversationSummary, ConversationTitle
 
 router = APIRouter(
@@ -63,7 +62,6 @@ async def get_conversation(
     conversation = await conversations.load(conversation_id)
     if conversation is None:
         raise HTTPException(404, "会话不存在")
-    state = await store.arrangements.get_state(conversation_id)
     checkpoint = await replies.recovery(conversation_id)
     record.outcome = await replies.outcome(conversation_id, record.outcome)
     return {
@@ -72,12 +70,6 @@ async def get_conversation(
         "recovery": checkpoint,
         "summary": ConversationSummary.model_validate(record),
         "messages": replies.ui_messages(conversation.messages),
-        **{
-            key: value.model_dump(mode="json")
-            if isinstance(value, TravelArrangements)
-            else value
-            for key, value in state.items()
-        },
     }
 
 
@@ -93,22 +85,6 @@ async def remove_product(
 ):
     if not await store.products.remove(conversation_id, product_id):
         raise HTTPException(404, "备选商品不存在")
-
-
-@router.post(
-    "/{conversation_id}/proposals/{proposal_id}/confirm",
-    dependencies=[Depends(require_conversation)],
-)
-async def confirm_proposal(
-    conversation_id: str,
-    proposal_id: str,
-    replies: Replies = Depends(get_replies),
-):
-    handle = await replies.submit(conversation_id, "confirm", proposal_id)
-    result = await handle.get_result()
-    if "error" in result:
-        raise HTTPException(409, result["error"])
-    return result
 
 
 @router.delete(

@@ -1,10 +1,8 @@
-"""每日行程逐日保存、确认前置检查及删除；全部使用离线数据。"""
+"""每日行程逐日保存、更新和删除；全部使用离线数据。"""
 
 import pytest
 from pydantic import ValidationError
-from test_arrangements import ITINERARY
 
-from app.models.arrangements import TravelArrangements
 from app.models.itineraries import DayItinerary
 
 DAY = {
@@ -48,13 +46,6 @@ def test_optional_end_time():
 async def test_daily_save_and_delete(tmp_path, store_factory):
     store = await store_factory(tmp_path / "itineraries")
     day = DayItinerary.model_validate(DAY)
-    with pytest.raises(ValueError, match="先确认"):
-        await store.itineraries.save("chat", day, "day-first")
-    plan = TravelArrangements.model_validate(ITINERARY)
-    await store.arrangements.present("chat", plan, "proposal-first")
-    with pytest.raises(ValueError, match="先确认"):
-        await store.itineraries.save("chat", day, "day-first")
-    await store.arrangements.confirm("chat")
     await store.itineraries.save("chat", day, "day-first")
     second = day.model_copy(update={"date": day.date.replace(day=5), "title": "第二天"})
     await store.itineraries.save("chat", second, "day-second")
@@ -65,15 +56,5 @@ async def test_daily_save_and_delete(tmp_path, store_factory):
     assert [d.title for d in saved] == ["下午改为休息", "第二天"]
     assert saved[0].id == "day-update"
     assert await store.itineraries.list("other") == []
-    with pytest.raises(ValueError, match="日期"):
-        await store.itineraries.save(
-            "chat", day.model_copy(update={"date": day.date.replace(day=7)}), "outside"
-        )
-    await store.arrangements.present("chat", plan, "proposal-new")
-    with pytest.raises(ValueError, match="先确认"):
-        await store.itineraries.save("chat", day, "pending")
-    await store.arrangements.confirm("chat")
-    assert (await store.itineraries.list("chat"))[0].title == "下午改为休息"
-    await store.itineraries.save("chat", day, "refreshed")
     await store.delete_conversation("chat")
     assert await store.itineraries.list("chat") == []

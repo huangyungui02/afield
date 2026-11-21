@@ -277,90 +277,6 @@ test('手机空白会话直接发送想法，刷新恢复原文并继续探索',
 	await page.screenshot({ path: '/private/tmp/outset-mobile.png', fullPage: true });
 });
 
-for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}方案卡片支持修改、确认和刷新恢复`, async ({ page }) => {
-		if (mobile) await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto('/');
-		const send = async (text: string) => {
-			await page.getByRole('textbox', { name: '旅行需求' }).fill(text);
-			await page.getByRole('button', { name: '发送', exact: true }).click();
-		};
-		await send('展示方案');
-		const cards = page.getByRole('region', { name: '交通与住宿方案' });
-		await expect(cards).toHaveCount(1);
-		await expect(cards.first().getByRole('button', { name: '确认方案' })).toBeEnabled();
-		await expect(cards.first().getByText('G123', { exact: true })).toBeVisible();
-		await expect(cards.first().getByRole('link', { name: '点击预订' })).toHaveAttribute(
-			'href',
-			'https://example.com/train'
-		);
-		await expect(page.getByRole('complementary', { name: '旅行基础安排' })).toHaveCount(0);
-		await expect(page.getByRole('button', { name: '旅行安排', exact: true })).toHaveCount(0);
-		await page.reload();
-		await expect(cards.first().getByText('待确认', { exact: true })).toBeVisible();
-		await send('换酒店');
-		await expect(cards).toHaveCount(2);
-		await expect(cards.first().getByText('已更新', { exact: true })).toBeVisible();
-		await expect(cards.first().getByRole('button', { name: '确认方案' })).toHaveCount(0);
-		await expect(cards.last().getByText('新的测试酒店', { exact: true })).toBeVisible();
-		await expect(cards.last().getByRole('button', { name: '确认方案' })).toBeEnabled();
-		await cards.last().getByRole('button', { name: '确认方案' }).click();
-		await expect(
-			page.getByText('交通住宿已确认，现在开始每日行程规划。', { exact: true })
-		).toBeVisible();
-		await expect(cards.last().getByText('已确认方案', { exact: true })).toBeVisible();
-		await page.reload();
-		await expect(cards.last().getByText('已确认方案', { exact: true })).toBeVisible();
-		expect(
-			await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-		).toBe(true);
-		await page.screenshot({
-			path: `/private/tmp/outset-proposal-${mobile ? 'mobile' : 'desktop'}.png`,
-			fullPage: true
-		});
-	});
-}
-
-test('历史方案卡片兼容包装格式的工具参数', async ({ page }) => {
-	await page.goto('/');
-	await page.getByRole('textbox', { name: '旅行需求' }).fill('展示方案');
-	await page.getByRole('button', { name: '发送', exact: true }).click();
-	const card = page.getByRole('region', { name: '交通与住宿方案' });
-	await expect(card.getByRole('button', { name: '确认方案' })).toBeEnabled();
-	await page.route('**/api/conversations/*', async (route) => {
-		const response = await route.fetch();
-		const detail = await response.json();
-		detail.recovery = null;
-		for (const message of detail.messages) {
-			for (const part of message.parts) {
-				if (part.type === 'tool-present_arrangements' || part.toolName === 'present_arrangements') {
-					part.input = { arrangements: part.input };
-				}
-			}
-		}
-		await route.fulfill({ response, json: detail });
-	});
-	await page.reload();
-	await expect(card.getByText('共 2 段交通。', { exact: false })).toBeVisible();
-	await expect(card.getByText('G123', { exact: true })).toBeVisible();
-	await expect(card.getByRole('button', { name: '确认方案' })).toBeEnabled();
-});
-
-test('用户发送文字也能确认待确认方案', async ({ page }) => {
-	await page.goto('/');
-	await page.getByRole('textbox', { name: '旅行需求' }).fill('展示方案');
-	await page.getByRole('button', { name: '发送', exact: true }).click();
-	const card = page.getByRole('region', { name: '交通与住宿方案' });
-	await expect(card.getByRole('button', { name: '确认方案' })).toBeEnabled();
-	await page.getByRole('textbox', { name: '旅行需求' }).fill('确认方案');
-	await page.getByRole('button', { name: '发送', exact: true }).click();
-	await expect(
-		page.getByText('交通住宿已确认，现在开始每日行程规划。', { exact: true })
-	).toBeVisible();
-	await expect(card.getByText('已确认方案', { exact: true })).toBeVisible();
-	await expect(card.getByRole('button', { name: '确认方案' })).toHaveCount(0);
-});
-
 test('连续工具记录自动滚动到底部且不提供结果详情', async ({ page }) => {
 	await page.goto('/');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('工具滚动测试');
@@ -473,12 +389,7 @@ for (const mobile of [false, true]) {
 		).toBeLessThan(1);
 		await button.click();
 		await expect(button).toBeHidden();
-		for (const text of [
-			'出走 · 旅行手札',
-			'山水有信 · 出走相伴',
-			'基础安排 · 行囊',
-			'确认方案不代表已经购买。请前往预订页面自行核对并支付。'
-		]) {
+		for (const text of ['出走 · 旅行手札', '山水有信 · 出走相伴', '基础安排 · 行囊']) {
 			await expect(page.getByText(text, { exact: true })).toHaveCount(0);
 		}
 	});
@@ -659,7 +570,9 @@ for (const stopped of [false, true]) {
 				`/api/__test/finish-search?prompt=${encodeURIComponent(prompt)}`
 			);
 			expect(finished.ok()).toBe(true);
-			await expect(page.getByRole('region', { name: '交通与住宿方案' })).toBeVisible();
+			await expect(
+				page.getByText('回程班车已核实，请确认交通和住宿。', { exact: true })
+			).toBeVisible();
 		}
 		await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
 		await page.reload();
@@ -714,7 +627,7 @@ test('IndexedDB 先显示完整预览，慢速同步后接续后台结果', asyn
 	await expect(page.getByText('正在同步最新进度…', { exact: true })).toHaveCount(0);
 	await page.request.post(`/api/__test/finish-search?prompt=${encodeURIComponent(prompt)}`);
 	release();
-	await expect(page.getByRole('region', { name: '交通与住宿方案' })).toBeVisible();
+	await expect(page.getByText('回程班车已核实，请确认交通和住宿。', { exact: true })).toBeVisible();
 	await expect(page.getByText('正在同步最新进度…', { exact: true })).toHaveCount(0);
 	await expect(page.getByText(text, { exact: true })).toHaveCount(1);
 	await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
@@ -854,7 +767,7 @@ test('网络恢复后重新订阅后台运行，工具与文字不重复', async
 	await expect.poll(() => subscriptions).toBeGreaterThan(0);
 	await expect(page.getByText(text, { exact: true })).toBeVisible();
 	await page.request.post(`/api/__test/finish-search?prompt=${encodeURIComponent(prompt)}`);
-	await expect(page.getByRole('region', { name: '交通与住宿方案' })).toBeVisible();
+	await expect(page.getByText('回程班车已核实，请确认交通和住宿。', { exact: true })).toBeVisible();
 	await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
 	await expect(page.getByText(text, { exact: true })).toHaveCount(1);
 	expect(submissions).toBe(0);
@@ -931,7 +844,7 @@ test('健康连接重新可见时不重连，回复完成后只读取一次详�
 	await page.request.post(`/api/__test/finish-search?prompt=${encodeURIComponent(prompt)}`);
 	await Promise.all([list, detail]);
 	await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('region', { name: '交通与住宿方案' })).toBeVisible();
+	await expect(page.getByText('回程班车已核实，请确认交通和住宿。', { exact: true })).toBeVisible();
 	expect(details).toBe(1);
 	expect(subscriptions).toBe(0);
 });
@@ -982,7 +895,7 @@ test('新会话在后台断流后重新可见时自动恢复', async ({ page }) 
 	await expect(page.getByText(text, { exact: true })).toHaveCount(1);
 	await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
 	await page.request.post(`/api/__test/finish-search?prompt=${encodeURIComponent(prompt)}`);
-	await expect(page.getByRole('region', { name: '交通与住宿方案' })).toBeVisible();
+	await expect(page.getByText('回程班车已核实，请确认交通和住宿。', { exact: true })).toBeVisible();
 	expect(submissions).toBe(0);
 });
 
@@ -1213,88 +1126,6 @@ test('手机商品标题和价格单行省略，介绍最多四行', async ({ pa
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('多城市方案展示全部交通段和酒店并支持确认与刷新', async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
-	await page.getByRole('textbox', { name: '旅行需求' }).fill('多城市方案');
-	await page.getByRole('button', { name: '发送', exact: true }).click();
-	const card = page.getByRole('region', { name: '交通与住宿方案' });
-	await expect(card.getByText(/共 3 段交通/)).toBeVisible();
-	await expect(
-		card
-			.getByRole('table', { name: '交通安排' })
-			.getByRole('row')
-			.nth(3)
-			.getByText('飞机', { exact: true })
-	).toBeVisible();
-	await expect(card.getByText('G456', { exact: true })).toBeVisible();
-	await expect(card.getByText('南京测试酒店', { exact: true })).toBeVisible();
-	const transportTable = card.getByRole('table', { name: '交通安排' });
-	await expect(transportTable.getByRole('columnheader')).toHaveText([
-		'日期',
-		'时间',
-		'方式',
-		'出发地点',
-		'到达地点',
-		'车次',
-		'预订状态'
-	]);
-	const scrolling = await transportTable.evaluate((table) => {
-		const container = table.parentElement!;
-		container.scrollLeft = container.scrollWidth;
-		return {
-			overflows: container.scrollWidth > container.clientWidth,
-			moved: container.scrollLeft > 0
-		};
-	});
-	expect(scrolling).toEqual({ overflows: true, moved: true });
-	await page.screenshot({
-		path: '/private/tmp/travel-arrangements-table-mobile.png',
-		fullPage: true
-	});
-
-	await card.getByRole('button', { name: '确认方案' }).click();
-	await expect(card.getByText('已确认方案', { exact: true })).toBeVisible();
-	await page.reload();
-	await expect(card.getByText('已确认方案', { exact: true })).toBeVisible();
-	await expect(card.getByText('G456', { exact: true })).toBeVisible();
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-		true
-	);
-});
-
-for (const mode of ['自驾', '打车']) {
-	test(`${mode}与轮渡无车次时隐藏车次列并支持确认`, async ({ page }) => {
-		await page.goto('/');
-		await page.getByRole('textbox', { name: '旅行需求' }).fill(`${mode}轮渡方案`);
-		await page.getByRole('button', { name: '发送', exact: true }).click();
-		const card = page.getByRole('region', { name: '交通与住宿方案' });
-		await expect(
-			card.getByRole('table', { name: '交通安排' }).getByText(mode, { exact: true })
-		).toBeVisible();
-		await expect(
-			card.getByRole('table', { name: '交通安排' }).getByRole('row').nth(1).getByRole('cell').last()
-		).toBeEmpty();
-		await expect(card.getByRole('link', { name: '点击预订' })).toHaveCount(0);
-		await expect(card.getByRole('columnheader', { name: '车次', exact: true })).toHaveCount(0);
-		await expect(
-			card.getByRole('table', { name: '交通安排' }).getByRole('row').nth(1).getByRole('cell')
-		).toHaveCount(6);
-		await expect(
-			card.getByRole('table', { name: '交通安排' }).getByText('轮渡', { exact: true })
-		).toBeVisible();
-		await expect(
-			card.getByRole('table', { name: '交通安排' }).getByText('已预订', { exact: true })
-		).toHaveCount(1);
-		await card.getByRole('button', { name: '确认方案' }).click();
-		await expect(card.getByText('已确认方案', { exact: true })).toBeVisible();
-		await page.reload();
-		await expect(
-			card.getByRole('table', { name: '交通安排' }).getByRole('row').nth(1).getByRole('cell').last()
-		).toBeEmpty();
-	});
-}
-
 test('持久步骤重试时自动重新同步并替换旧的部分回复', async ({ page }) => {
 	const user = { id: 'question', role: 'user', parts: [{ type: 'text', text: '恢复旅行建议' }] };
 	const answer = {
@@ -1342,13 +1173,7 @@ test('持久步骤重试时自动重新同步并替换旧的部分回复', async
 					: {
 							summary,
 							messages: completed ? [user, answer] : [user],
-							recovery: completed
-								? null
-								: { run_id: 'durable-run', cursor: null, messages: [user] },
-							arrangements: null,
-							pending_arrangements: null,
-							pending_id: null,
-							confirmed_id: null
+							recovery: completed ? null : { run_id: 'durable-run', cursor: null, messages: [user] }
 						}
 		});
 	});
