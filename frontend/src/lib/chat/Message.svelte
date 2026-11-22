@@ -4,7 +4,7 @@
 	import ToolActivity from './ToolActivity.svelte';
 	import Markdown from './Markdown.svelte';
 	import DayItineraryCard from './DayItineraryCard.svelte';
-	import PlaceCard, { type PlaceRecommendation } from './PlaceCard.svelte';
+	import PoiCard, { type PoiRecommendation } from './PoiCard.svelte';
 	import ProductCard, { type Product } from './ProductCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
@@ -27,7 +27,7 @@
 	type Group =
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'products'; products: Product[] }
-		| { key: string; type: 'places'; places: PlaceRecommendation[] }
+		| { key: string; type: 'pois'; pois: PoiRecommendation[] }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
 		| { key: string; type: 'tools'; tools: Tool[] };
@@ -50,11 +50,14 @@
 						type: 'products',
 						products: part.output as Product[]
 					});
-				} else if (name === 'display_places' && part.state === 'output-available') {
+				} else if (
+					(name === 'display_pois' || name === 'display_places') &&
+					part.state === 'output-available'
+				) {
 					result.push({
 						key: part.toolCallId,
-						type: 'places',
-						places: part.output as PlaceRecommendation[]
+						type: 'pois',
+						pois: part.output as PoiRecommendation[]
 					});
 				} else if (
 					part.state === 'output-available' &&
@@ -113,10 +116,10 @@
 							<ProductCard {product} />
 						{/each}
 					</section>
-				{:else if group.type === 'places'}
+				{:else if group.type === 'pois'}
 					<section aria-label="推荐景点" class="my-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-						{#each group.places as place, i (i)}
-							<PlaceCard {place} />
+						{#each group.pois as poi (poi.poi_id ?? poi)}
+							<PoiCard {poi} conversationId={detail.summary.id} />
 						{/each}
 					</section>
 				{:else if group.type === 'transport'}

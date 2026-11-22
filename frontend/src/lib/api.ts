@@ -53,6 +53,18 @@ export interface SavedProduct extends Product {
 	updated_at: string;
 }
 
+export interface SavedPoi {
+	poi_id: string;
+	name: string;
+	image_url: string | null;
+	category: string | null;
+	address: string | null;
+	description: string | null;
+	booking_url: string | null;
+	ticket: { name: string | null; price: string | null; price_date: string | null } | null;
+	fetched_at: string;
+}
+
 export class ApiError extends Error {
 	constructor(
 		public status: number,

@@ -14,7 +14,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.travel import TravelStore
 from app.models.itineraries import DayItinerary, SavedDayItinerary
-from app.models.places import PlaceRecommendation
+from app.models.pois import PoiCard, PoiRecommendation
 from app.models.products import Product
 from app.models.questions import Questions
 from app.models.transport import Flights, Trains
@@ -39,14 +39,32 @@ async def present_products(
 
 
 @DBOS.step()
-async def display_places(
-    places: Annotated[list[PlaceRecommendation], Field(min_length=1)],
-) -> list[PlaceRecommendation]:
+async def display_pois(
+    ctx: RunContext[TravelStore],
+    pois: Annotated[list[PoiRecommendation], Field(min_length=1)],
+) -> list[PoiCard]:
     """向用户推荐具体景点时，在当前正文位置展示一组卡片。
 
-    先用简短文字引出候选，再展示各景点的封面、名称和推荐理由。展示后可说明主要取舍或询问用户偏好。
+    先用飞猪 search-poi 查到与推荐地点匹配的记录，再传入原始 id 和本次推荐理由。
+    卡片会自动展示景点名称、可用封面和详情入口。没有匹配记录时，用正文介绍该景点。
     """
-    return places
+    assert ctx.conversation_id is not None
+    recommendations = {poi.poi_id: poi for poi in pois}
+    details = await ctx.deps.pois.get_many(ctx.conversation_id, list(recommendations))
+    if missing := recommendations.keys() - details.keys():
+        ids = "、".join(sorted(missing))
+        raise ModelRetry(
+            f"本次旅行没有找到这些飞猪 POI：{ids}。请核对查询结果中的 id。"
+        )
+    return [
+        PoiCard(
+            poi_id=poi_id,
+            name=details[poi_id].name,
+            image_url=details[poi_id].image_url,
+            reason=poi.reason,
+        )
+        for poi_id, poi in recommendations.items()
+    ]
 
 
 @DBOS.step()
@@ -91,7 +109,7 @@ def register_tools(
     """将业务工具注册到旅行 Agent。"""
     agent.tool(sequential=True)(present_products)
     agent.tool(sequential=True)(save_day_itinerary)
-    agent.tool_plain(display_places)
+    agent.tool(sequential=True)(display_pois)
     agent.tool_plain(display_trains)
     agent.tool_plain(display_flights)
 
@@ -118,14 +136,15 @@ def register_tools(
         return result.output
 
     # 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
-    @agent.tool_plain
+    @agent.tool(sequential=True)
     @DBOS.step(name="create_agent.<locals>.call_flyai")
-    async def call_flyai(args: list[str]) -> dict:
+    async def call_flyai(ctx: RunContext[TravelStore], args: list[str]) -> dict:
         """根据飞猪 Skill 执行旅行查询，成功时直接返回飞猪的 JSON 对象。
 
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
         不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
         "--destination", "杭州", "--dep-date", "2026-12-01"]。
+        search-poi 查到的景点可用结果中的 id 交给 display_pois 展示。
         失败时根据返回的 error 和 message 说明查询情况。
         """
         commands = {
@@ -192,6 +211,14 @@ def register_tools(
                 "message": "飞猪服务未能完成查询。",
                 "status": status,
             }
+        if (
+            args[0] == "search-poi"
+            and isinstance(data := response.get("data"), dict)
+            and isinstance(items := data.get("itemList"), list)
+            and items
+        ):
+            assert ctx.conversation_id is not None
+            await ctx.deps.pois.save(ctx.conversation_id, items)
         return response
 
     @agent.tool

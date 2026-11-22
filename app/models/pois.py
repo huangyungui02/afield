@@ -1,0 +1,59 @@
+"""飞猪 POI 详情及推荐工具的输入和输出。"""
+
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+)
+
+
+def _optional_field(value: object, handler: ValidatorFunctionWrapHandler):
+    try:
+        return handler(value)
+    except ValidationError:
+        return None
+
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+OptionalText = Annotated[Text | None, WrapValidator(_optional_field)]
+OptionalUrl = Annotated[HttpUrl | None, WrapValidator(_optional_field)]
+
+
+class PoiRecommendation(BaseModel):
+    poi_id: str = Field(min_length=1, description="飞猪 search-poi 查询返回的景点 id")
+    reason: Text = Field(description="用一两句话说明能体验什么，以及为什么适合这次旅行")
+
+
+class PoiCard(PoiRecommendation):
+    name: str
+    image_url: HttpUrl | None
+
+
+class PoiTicket(BaseModel):
+    name: OptionalText = Field(default=None, validation_alias="ticketName")
+    price: OptionalText = None
+    price_date: OptionalText = Field(default=None, validation_alias="priceDate")
+
+
+class PoiDetails(BaseModel):
+    poi_id: str = Field(min_length=1, validation_alias="id")
+    name: Text
+    image_url: OptionalUrl = Field(default=None, validation_alias="mainPic")
+    category: OptionalText = None
+    address: OptionalText = None
+    description: OptionalText = None
+    booking_url: OptionalUrl = Field(default=None, validation_alias="jumpUrl")
+    ticket: Annotated[PoiTicket | None, WrapValidator(_optional_field)] = Field(
+        default=None, validation_alias="ticketInfo"
+    )
+
+
+class SavedPoi(PoiDetails):
+    fetched_at: datetime

@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
+from auth_helpers import authenticate
 from pg_database import pg_database
 from pydantic_ai.messages import (
     CompactionPart,
@@ -531,6 +532,120 @@ def test_web_endpoints(app_factory, configured, tmp_path):
         assert response.json() == []
 
 
+def test_flyai_poi_search_cards_and_details(
+    app_factory, configured, monkeypatch, tmp_path
+):
+    result = {
+        "status": 0,
+        "data": {
+            "itemList": [
+                {"id": "00123", "name": "待更新名称"},
+                {
+                    "id": "00123",
+                    "name": "四姑娘山长坪沟景区",
+                    "mainPic": "https://example.com/changping.jpg",
+                    "description": "沿木栈道走进峡谷。",
+                    "ticketInfo": {"price": "¥90", "commissionMoneyYuan": "0.00"},
+                },
+                {"name": "没有 ID 的结果"},
+            ]
+        },
+    }
+
+    def execute(command, **kwargs):
+        assert command[:2] == ["flyai", "search-poi"]
+        return subprocess.CompletedProcess(command, 0, json.dumps(result), "")
+
+    monkeypatch.setattr(tools.subprocess, "run", execute)
+    received = []
+
+    async def stream_model(messages, info):
+        received[:] = [
+            part.content
+            for message in messages
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not received:
+            yield {
+                0: DeltaToolCall(
+                    name="call_flyai",
+                    json_args='{"args":["search-poi","--city-name","阿坝州","--keyword","长坪沟"]}',
+                    tool_call_id="query",
+                )
+            }
+        elif len(received) == 1:
+            yield {
+                0: DeltaToolCall(
+                    name="display_pois",
+                    json_args='{"pois":[{"poi_id":"00123","reason":"适合想看雪山的人"}]}',
+                    tool_call_id="recommend",
+                )
+            }
+        else:
+            yield "推荐完成"
+
+    agent = agent_module.create_agent()
+    with (
+        agent.override(model=FunctionModel(stream_function=stream_model)),
+        TestClient(
+            app_factory(
+                Settings(database_url=pg_database(tmp_path / "test.db")), agent
+            ),
+            base_url="http://127.0.0.1",
+        ) as client,
+    ):
+        conversation_id = client.post("/api/conversations").json()["id"]
+        response = client.post(
+            f"/api/conversations/{conversation_id}/chat",
+            json={
+                "id": conversation_id,
+                "trigger": "submit-message",
+                "messages": [
+                    {
+                        "id": "user-poi",
+                        "role": "user",
+                        "parts": [{"type": "text", "text": "推荐长坪沟"}],
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 200
+        assert "推荐完成" in response.text
+        assert received[0] == result
+        cards = next(
+            event["output"]
+            for line in response.text.splitlines()
+            if line.startswith("data: ")
+            and line != "data: [DONE]"
+            and (event := json.loads(line[6:])).get("type") == "tool-output-available"
+            and event.get("toolCallId") == "recommend"
+        )
+        assert cards == [
+            {
+                "poi_id": "00123",
+                "name": "四姑娘山长坪沟景区",
+                "image_url": "https://example.com/changping.jpg",
+                "reason": "适合想看雪山的人",
+            }
+        ]
+        details = client.get(f"/api/conversations/{conversation_id}/pois/00123")
+        assert details.status_code == 200
+        assert details.json()["description"] == "沿木栈道走进峡谷。"
+        assert details.json()["ticket"] == {
+            "name": None,
+            "price": "¥90",
+            "price_date": None,
+        }
+        other = client.post("/api/conversations").json()["id"]
+        assert client.get(f"/api/conversations/{other}/pois/00123").status_code == 404
+        authenticate(client, "another-traveler")
+        assert (
+            client.get(f"/api/conversations/{conversation_id}/pois/00123").status_code
+            == 404
+        )
+
+
 def test_ios_cors(app_factory, configured, tmp_path):
     settings = Settings(
         database_url=pg_database(tmp_path / "test.db"),
@@ -578,8 +693,21 @@ def test_web_allows_more_than_50_model_requests(app_factory, configured, tmp_pat
         if requests <= 50:
             yield {
                 0: DeltaToolCall(
-                    name="display_places",
-                    json_args='{"places":[{"name":"西湖","reason":"适合湖边散步"}]}',
+                    name="display_trains",
+                    json_args=json.dumps(
+                        {
+                            "departure_date": "2026-12-01",
+                            "options": [
+                                {
+                                    "train_number": "G100",
+                                    "departure_station": "成都东",
+                                    "departure_at": "2026-12-01T09:00:00",
+                                    "arrival_station": "重庆北",
+                                    "arrival_at": "2026-12-01T10:30:00",
+                                }
+                            ],
+                        }
+                    ),
                     tool_call_id=f"call-{requests}",
                 )
             }

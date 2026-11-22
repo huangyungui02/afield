@@ -1,4 +1,4 @@
-"""会话和商品备选接口。"""
+"""会话、景点详情和商品备选接口。"""
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -14,6 +14,7 @@ from app.dependencies import (
     require_conversation,
 )
 from app.models.conversations import ConversationSummary, ConversationTitle
+from app.models.pois import SavedPoi
 
 router = APIRouter(
     prefix="/api/conversations", dependencies=[Depends(get_current_user)]
@@ -71,6 +72,22 @@ async def get_conversation(
         "summary": ConversationSummary.model_validate(record),
         "messages": replies.ui_messages(conversation.messages),
     }
+
+
+@router.get(
+    "/{conversation_id}/pois/{poi_id}",
+    response_model=SavedPoi,
+    dependencies=[Depends(require_conversation)],
+)
+async def get_poi(
+    conversation_id: str,
+    poi_id: str,
+    store: TravelStore = Depends(get_store),
+):
+    poi = await store.pois.get(conversation_id, poi_id)
+    if poi is None:
+        raise HTTPException(404, "未找到此景点")
+    return poi
 
 
 @router.delete(

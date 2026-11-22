@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 
-test('景点推荐显示封面和理由，刷新后保留卡片', async ({ page }) => {
+test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.route('https://example.com/village.svg', (route) =>
 		route.fulfill({
@@ -18,10 +18,26 @@ test('景点推荐显示封面和理由，刷新后保留卡片', async ({ page 
 	await expect(recommendations.getByText('沿着石巷看碉楼，适合慢慢逛。')).toBeVisible();
 	await expect(recommendations.getByText('小鱼洞', { exact: true })).toBeVisible();
 	await expect(recommendations.getByText('暂无封面')).toBeVisible();
-	await expect(recommendations.getByRole('link')).toHaveCount(0);
+	await expect(recommendations.getByRole('link')).toHaveCount(2);
 	await expect(page.getByRole('button', { name: '发送', exact: true })).toBeVisible();
 
 	await page.reload();
 	await expect(recommendations.getByRole('img', { name: '桃坪羌寨' })).toBeVisible();
 	await expect(recommendations.getByText('适合沿溪谷散步。')).toBeVisible();
+
+	await recommendations.getByRole('link', { name: '查看桃坪羌寨详情' }).click();
+	await expect(page).toHaveURL(/\/chat\/[^/]+\/pois\/14901$/);
+	await expect(page.getByRole('heading', { name: '桃坪羌寨', exact: true })).toBeVisible();
+	await expect(page.getByRole('img', { name: '桃坪羌寨' })).toBeVisible();
+	await expect(page.getByText('四川省阿坝州理县桃坪镇')).toBeVisible();
+	await expect(page.getByText('沿着石巷，可以看见羌族碉楼。')).toBeVisible();
+	await expect(page.getByText('参考票价 ¥60')).toBeVisible();
+	await expect(page.getByRole('link', { name: '去飞猪查看' })).toHaveAttribute(
+		'href',
+		'https://example.com/booking'
+	);
+	await page.reload();
+	await expect(page.getByRole('heading', { name: '桃坪羌寨', exact: true })).toBeVisible();
+	await page.getByRole('link', { name: '返回对话' }).click();
+	await expect(recommendations.getByRole('link', { name: '查看桃坪羌寨详情' })).toBeVisible();
 });

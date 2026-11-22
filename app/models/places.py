@@ -1,16 +1,6 @@
-"""地点详情与景点推荐卡片。"""
+"""高德地点详情。"""
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
-
-
-class PlaceRecommendation(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
-
-    name: str = Field(description="景点名称，有歧义时注明所在地区")
-    image_url: HttpUrl | None = Field(
-        default=None, description="查询结果中与该景点对应的封面图片，无可靠图片时留空"
-    )
-    reason: str = Field(description="用一两句话说明能体验什么，以及为什么适合这次旅行")
+from pydantic import BaseModel, Field, field_validator
 
 
 class PlaceDetails(BaseModel):

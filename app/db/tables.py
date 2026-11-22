@@ -97,3 +97,14 @@ class Place(Base):
     type: Mapped[str | None]
     raw_data: Mapped[dict] = mapped_column(JSONB)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Poi(Base):
+    """会话中查询过的飞猪景点。"""
+
+    __tablename__ = "pois"
+
+    conversation_id: Mapped[str] = mapped_column(primary_key=True)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    raw_data: Mapped[dict] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -8,7 +8,7 @@ from unittest.mock import patch
 import anyio
 from dbos import DBOS
 from pg_database import pg_database
-from pydantic_ai import Agent, ToolOutput
+from pydantic_ai import Agent, RunContext, ToolOutput
 from pydantic_ai.durable_exec.dbos import DBOSDurability
 from pydantic_ai.messages import (
     ModelResponse,
@@ -22,7 +22,7 @@ from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, Functi
 
 from app.agents.tools import (
     display_flights,
-    display_places,
+    display_pois,
     display_trains,
     present_products,
     save_day_itinerary,
@@ -109,32 +109,40 @@ async def stream(messages, info):
         else:
             yield "你更想坐哪一种？"
         return
-    if isinstance(messages[-1].parts[-1], UserPromptPart):
-        if prompt == "景点卡片测试":
+    if prompt == "景点卡片测试":
+        last = messages[-1].parts[-1]
+        if isinstance(last, UserPromptPart):
             yield "这两个景点适合不同的玩法。"
             yield {
                 0: DeltaToolCall(
-                    name="display_places",
+                    name="search_test_pois", json_args="{}", tool_call_id="search-pois"
+                )
+            }
+        elif isinstance(last, ToolReturnPart) and last.tool_name == "search_test_pois":
+            yield {
+                0: DeltaToolCall(
+                    name="display_pois",
                     json_args=json.dumps(
                         {
-                            "places": [
+                            "pois": [
                                 {
-                                    "name": "桃坪羌寨",
-                                    "image_url": "https://example.com/village.svg",
+                                    "poi_id": "14901",
                                     "reason": "沿着石巷看碉楼，适合慢慢逛。",
                                 },
                                 {
-                                    "name": "小鱼洞",
-                                    "image_url": "https://example.com/missing.jpg",
+                                    "poi_id": "14902",
                                     "reason": "适合沿溪谷散步。",
                                 },
                             ]
                         }
                     ),
-                    tool_call_id="places-test",
+                    tool_call_id="pois-test",
                 )
             }
-            return
+        else:
+            yield "你更想看碉楼还是沿溪谷散步？"
+        return
+    if isinstance(messages[-1].parts[-1], UserPromptPart):
         if prompt == "问题卡测试":
             yield "先聊聊你想怎样度过这趟旅行。"
             yield {
@@ -308,9 +316,36 @@ agent = Agent(
 
 agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
-agent.tool_plain(display_places)
+agent.tool(display_pois)
 agent.tool_plain(display_trains)
 agent.tool_plain(display_flights)
+
+
+@agent.tool
+@DBOS.step()
+async def search_test_pois(ctx: RunContext[TravelStore]) -> list[str]:
+    assert ctx.conversation_id is not None
+    await ctx.deps.pois.save(
+        ctx.conversation_id,
+        [
+            {
+                "id": "14901",
+                "name": "桃坪羌寨",
+                "mainPic": "https://example.com/village.svg",
+                "category": "古镇古村",
+                "address": "四川省阿坝州理县桃坪镇",
+                "description": "沿着石巷，可以看见羌族碉楼。",
+                "ticketInfo": {"ticketName": "成人票", "price": "¥60"},
+                "jumpUrl": "https://example.com/booking",
+            },
+            {
+                "id": "14902",
+                "name": "小鱼洞",
+                "mainPic": "https://example.com/missing.jpg",
+            },
+        ],
+    )
+    return ["14901", "14902"]
 
 
 @agent.tool_plain
