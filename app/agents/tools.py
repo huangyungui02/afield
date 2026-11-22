@@ -1,12 +1,11 @@
 """旅行安排、地图委派、飞猪查询和天气工具。"""
 
 import asyncio
+import json
 import os
 import subprocess
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated
-from zoneinfo import ZoneInfo
 
 from dbos import DBOS
 from httpx2 import AsyncClient, HTTPError, InvalidURL
@@ -122,12 +121,12 @@ def register_tools(
     @agent.tool_plain
     @DBOS.step(name="create_agent.<locals>.call_flyai")
     async def call_flyai(args: list[str]) -> dict:
-        """根据飞猪 Skill 执行旅行查询，返回退出码、原始标准输出和标准错误。
+        """根据飞猪 Skill 执行旅行查询，成功时直接返回飞猪的 JSON 对象。
 
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
         不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
         "--destination", "杭州", "--dep-date", "2026-12-01"]。
-        需要核对用法时传入 --help。查询失败或结果缺失时据实说明。
+        失败时根据返回的 error 和 message 说明查询情况。
         """
         commands = {
             "keyword-search",
@@ -138,12 +137,9 @@ def register_tools(
             "search-poi",
             "search-marriott-hotel",
             "search-marriott-package",
-            "--help",
         }
         if not args or args[0] not in commands:
-            raise ModelRetry(
-                "请按飞猪 Skill 传入查询子命令及参数，或使用 --help 查看帮助。"
-            )
+            raise ModelRetry("请阅读飞猪 Skill 的对应命令参考，传入查询子命令及参数。")
         env = os.environ.copy()
         if key := settings.flyai_api_key.get_secret_value():
             env["FLYAI_API_KEY"] = key
@@ -160,30 +156,43 @@ def register_tools(
             )
         except subprocess.TimeoutExpired:
             return {
-                "returncode": None,
-                "stdout": "",
-                "stderr": "飞猪查询超过 60 秒，尚未取得结果。",
+                "error": "timeout",
+                "message": "飞猪查询超过 60 秒，尚未取得结果。",
             }
         except FileNotFoundError:
             return {
-                "returncode": None,
-                "stdout": "",
-                "stderr": "未找到 flyai CLI，请先安装 @fly-ai/flyai-cli。",
+                "error": "cli_not_found",
+                "message": "未找到 flyai CLI，请先安装 @fly-ai/flyai-cli。",
             }
-        return {
-            "returncode": result.returncode,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-        }
+        except OSError:
+            return {"error": "cli_unavailable", "message": "暂时无法运行 flyai CLI。"}
 
-    @agent.tool_plain
-    @DBOS.step(name="create_agent.<locals>.current_time")
-    async def current_time() -> str:
-        """了解今天的北京时间。用户提到“下周”等相对日期、需要核对出行日期或注明查询时间时使用。
+        if result.returncode:
+            message = result.stderr.strip() or "飞猪查询失败。"
+            if key := env.get("FLYAI_API_KEY"):
+                message = message.replace(key, "[REDACTED]")
+            return {
+                "error": "command_failed",
+                "message": message,
+                "returncode": result.returncode,
+            }
 
-        返回日期、星期和时间，同一轮咨询可复用。
-        """
-        return f"当前北京时间：{datetime.now(ZoneInfo('Asia/Shanghai')):%Y-%m-%d %A %H:%M}。"
+        try:
+            response = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            response = None
+        if not isinstance(response, dict):
+            return {
+                "error": "invalid_response",
+                "message": "飞猪未返回有效的 JSON 对象。",
+            }
+        if isinstance(status := response.get("status"), int) and status != 0:
+            return {
+                "error": "query_failed",
+                "message": "飞猪服务未能完成查询。",
+                "status": status,
+            }
+        return response
 
     @agent.tool
     @DBOS.step(name="get_weather_forecast")

@@ -57,15 +57,15 @@ All commands output **single-line JSON** to `stdout`; errors and hints go to `st
 
 In this application, execute CLI commands through `call_flyai(args=[...])`,
 passing the subcommand and arguments without the leading `flyai`.
-Only query and help commands are available; installation and configuration are
-completed by the user outside the conversation. Use `current_time` for the current date.
+For this tool, use only query commands and follow the corresponding command reference
+for arguments. Setup in Quick Start is for the local terminal.
+Use the travel dates established in the conversation for date-specific queries.
 
 ## Quick Start
 
 1. **Install CLI**：`npm i -g @fly-ai/flyai-cli`
 2. **Verify setup**: run `flyai keyword-search --query "what to do in Sanya"` and confirm JSON output.
-3. **List commands**: run `flyai --help`.
-4. **Read command details BEFORE calling**: each command has its own schema — always check the corresponding file in `references/` for exact required parameters. Do NOT guess or reuse formats from other commands.
+3. **Read command details BEFORE calling**: each command has its own schema — always check the corresponding file in `references/` for exact required parameters. Do NOT guess or reuse formats from other commands.
 
 ## Configuration
 The tool can make trial without any API keys. For enhanced results, configure optional APIs:

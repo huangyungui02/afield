@@ -279,7 +279,7 @@ async def test_skill_reference_cli_and_maps(
     assert "loaded" in str(results[0].content)
     assert "FlyAI — Travel" in repr(result.all_messages())
     assert "--origin" in str(results[1].content)
-    assert '"status":0' in str(results[2].content)
+    assert results[2].content == {"data": {"itemList": []}, "status": 0}
     assert "30 分钟" in str(results[3].content)
     assert len(configured) == 2
     map_request, instructions = configured[0]
@@ -451,16 +451,33 @@ def test_tool_constraints(configured, tool, args):
         assert agent.run_sync("检查工具限制").output == "已拒绝"
 
 
-@pytest.mark.parametrize("outcome", ["failure", "timeout", "missing"])
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        "command_failed",
+        "timeout",
+        "cli_not_found",
+        "invalid_json",
+        "json_list",
+        "query_failed",
+    ],
+)
 def test_flyai_execution_errors(configured, monkeypatch, outcome):
     def execute(command, **kwargs):
         assert command == ["flyai", "search-hotel", "--query", "杭州; echo unexpected"]
         assert kwargs["timeout"] == 60
         if outcome == "timeout":
             raise subprocess.TimeoutExpired(command, 60)
-        if outcome == "missing":
+        if outcome == "cli_not_found":
             raise FileNotFoundError("flyai")
-        return subprocess.CompletedProcess(command, 2, "原始输出", "查询失败")
+        if outcome == "command_failed":
+            return subprocess.CompletedProcess(command, 2, "原始输出", "查询失败")
+        stdout = {
+            "invalid_json": "原始输出",
+            "json_list": "[]",
+            "query_failed": '{"status": 1, "message": "error"}',
+        }[outcome]
+        return subprocess.CompletedProcess(command, 0, stdout, "")
 
     monkeypatch.setattr(tools.subprocess, "run", execute)
     requests = 0
@@ -483,15 +500,20 @@ def test_flyai_execution_errors(configured, monkeypatch, outcome):
             for part in messages[-1].parts
             if isinstance(part, ToolReturnPart)
         )
-        if outcome == "failure":
+        assert result["message"]
+        assert not {"stdout", "stderr"}.intersection(result)
+        if outcome == "command_failed":
             assert result == {
+                "error": "command_failed",
                 "returncode": 2,
-                "stdout": "原始输出",
-                "stderr": "查询失败",
+                "message": "查询失败",
             }
+        elif outcome in {"invalid_json", "json_list"}:
+            assert result["error"] == "invalid_response"
         else:
-            assert result["returncode"] is None
-            assert result["stderr"]
+            assert result["error"] == outcome
+        if outcome == "query_failed":
+            assert result["status"] == 1
         return ModelResponse(parts=[TextPart("已说明查询失败")])
 
     agent = agent_module.create_agent()
@@ -556,7 +578,9 @@ def test_web_allows_more_than_50_model_requests(app_factory, configured, tmp_pat
         if requests <= 50:
             yield {
                 0: DeltaToolCall(
-                    name="current_time", json_args="{}", tool_call_id=f"call-{requests}"
+                    name="display_places",
+                    json_args='{"places":[{"name":"西湖","reason":"适合湖边散步"}]}',
+                    tool_call_id=f"call-{requests}",
                 )
             }
         else:
@@ -715,10 +739,10 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "read_skill_file",
         "call_flyai",
         "consult_map",
-        "current_time",
         "get_weather_forecast",
         "ask_question",
     }
+    assert all(tool.get("name") != "current_time" for tool in body["tools"])
     assert "x-anthropic-billing-header" not in str(body)
 
 
