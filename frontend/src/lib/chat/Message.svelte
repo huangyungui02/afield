@@ -4,6 +4,7 @@
 	import ToolActivity from './ToolActivity.svelte';
 	import Markdown from './Markdown.svelte';
 	import DayItineraryCard from './DayItineraryCard.svelte';
+	import PlaceCard, { type PlaceRecommendation } from './PlaceCard.svelte';
 	import ProductCard, { type Product } from './ProductCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
@@ -26,6 +27,7 @@
 	type Group =
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'products'; products: Product[] }
+		| { key: string; type: 'places'; places: PlaceRecommendation[] }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
 		| { key: string; type: 'tools'; tools: Tool[] };
@@ -47,6 +49,12 @@
 						key: part.toolCallId,
 						type: 'products',
 						products: part.output as Product[]
+					});
+				} else if (name === 'display_places' && part.state === 'output-available') {
+					result.push({
+						key: part.toolCallId,
+						type: 'places',
+						places: part.output as PlaceRecommendation[]
 					});
 				} else if (
 					part.state === 'output-available' &&
@@ -103,6 +111,12 @@
 					<section aria-label="推荐商品">
 						{#each group.products as product, i (i)}
 							<ProductCard {product} />
+						{/each}
+					</section>
+				{:else if group.type === 'places'}
+					<section aria-label="推荐景点" class="my-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+						{#each group.places as place, i (i)}
+							<PlaceCard {place} />
 						{/each}
 					</section>
 				{:else if group.type === 'transport'}

@@ -22,6 +22,7 @@ from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, Functi
 
 from app.agents.tools import (
     display_flights,
+    display_places,
     display_trains,
     present_products,
     save_day_itinerary,
@@ -109,6 +110,31 @@ async def stream(messages, info):
             yield "你更想坐哪一种？"
         return
     if isinstance(messages[-1].parts[-1], UserPromptPart):
+        if prompt == "景点卡片测试":
+            yield "这两个景点适合不同的玩法。"
+            yield {
+                0: DeltaToolCall(
+                    name="display_places",
+                    json_args=json.dumps(
+                        {
+                            "places": [
+                                {
+                                    "name": "桃坪羌寨",
+                                    "image_url": "https://example.com/village.svg",
+                                    "reason": "沿着石巷看碉楼，适合慢慢逛。",
+                                },
+                                {
+                                    "name": "小鱼洞",
+                                    "image_url": "https://example.com/missing.jpg",
+                                    "reason": "适合沿溪谷散步。",
+                                },
+                            ]
+                        }
+                    ),
+                    tool_call_id="places-test",
+                )
+            }
+            return
         if prompt == "问题卡测试":
             yield "先聊聊你想怎样度过这趟旅行。"
             yield {
@@ -282,6 +308,7 @@ agent = Agent(
 
 agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
+agent.tool_plain(display_places)
 agent.tool_plain(display_trains)
 agent.tool_plain(display_flights)
 

@@ -7,6 +7,7 @@
 		current_time: '核对北京时间',
 		save_day_itinerary: '整理每日行程',
 		present_products: '展示推荐商品',
+		display_places: '展示推荐景点',
 		display_trains: '展示火车车次',
 		display_flights: '展示航班',
 		load_capability: '准备旅行查询',

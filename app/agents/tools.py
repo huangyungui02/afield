@@ -15,6 +15,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.travel import TravelStore
 from app.models.itineraries import DayItinerary, SavedDayItinerary
+from app.models.places import PlaceRecommendation
 from app.models.products import Product
 from app.models.questions import Questions
 from app.models.transport import Flights, Trains
@@ -36,6 +37,17 @@ async def present_products(
     assert ctx.conversation_id is not None
     await ctx.deps.products.save(ctx.conversation_id, products)
     return products
+
+
+@DBOS.step()
+async def display_places(
+    places: Annotated[list[PlaceRecommendation], Field(min_length=1)],
+) -> list[PlaceRecommendation]:
+    """向用户推荐具体景点时，在当前正文位置展示一组卡片。
+
+    先用简短文字引出候选，再展示各景点的封面、名称和推荐理由。展示后可说明主要取舍或询问用户偏好。
+    """
+    return places
 
 
 @DBOS.step()
@@ -80,6 +92,7 @@ def register_tools(
     """将业务工具注册到旅行 Agent。"""
     agent.tool(sequential=True)(present_products)
     agent.tool(sequential=True)(save_day_itinerary)
+    agent.tool_plain(display_places)
     agent.tool_plain(display_trains)
     agent.tool_plain(display_flights)
 
