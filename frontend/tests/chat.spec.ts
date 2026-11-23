@@ -123,6 +123,49 @@ test('手机可以刷新后回答部分问题，提交后隐藏提问区', async
 	await expect(card).toHaveCount(0);
 });
 
+test('自定义选项保存后自动选中，并与其他答案一起提交', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	await page.getByRole('textbox', { name: '旅行需求' }).fill('问题卡测试');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	const card = page.getByRole('form', { name: '旅行问题' });
+	const question = card.getByRole('group', { name: '这次想怎么过？' });
+	const add = question.getByRole('button', { name: '添加选项' });
+	const input = question.getByPlaceholder('输入回答');
+	const save = question.getByRole('button', { name: '确认添加' });
+	await question.getByRole('radio', { name: '山里散步' }).check();
+	await card.getByRole('radio', { name: '和朋友' }).check();
+
+	await add.click();
+	await expect(input).toBeFocused();
+	await expect(question.locator('input').first()).toHaveAttribute('placeholder', '输入回答');
+	await input.fill('   ');
+	await expect(save).toBeDisabled();
+	await input.fill('看日出');
+	await question.getByRole('button', { name: '取消添加' }).click();
+	await expect(add).toBeFocused();
+	await expect(question.getByRole('radio', { name: '看日出' })).toHaveCount(0);
+
+	await add.click();
+	await input.fill('  海边骑行  ');
+	await save.click();
+	await expect(question.getByRole('radio', { name: '海边骑行' })).toBeChecked();
+	await expect(question.getByRole('radio').first()).toHaveAccessibleName('海边骑行');
+	await expect(question.getByRole('radio', { name: '山里散步' })).not.toBeChecked();
+	await expect(card.getByRole('radio', { name: '和朋友' })).toBeChecked();
+
+	await add.click();
+	await input.fill('海边骑行');
+	await input.press('Enter');
+	await expect(question.getByRole('radio', { name: '海边骑行' })).toHaveCount(1);
+	await expect(question.getByRole('radio', { name: '海边骑行' })).toBeChecked();
+	await card.getByRole('button', { name: '提交回答' }).click();
+	await expect(
+		page.locator('article').filter({ hasText: '旅行偏好：海边骑行' }).first()
+	).toContainText('同行人：和朋友');
+	await expect(card).toHaveCount(0);
+});
+
 test('直接打字回答后隐藏提问区', async ({ page }) => {
 	await page.goto('/');
 	const composer = page.getByRole('textbox', { name: '旅行需求' });
