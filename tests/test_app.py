@@ -545,6 +545,8 @@ def test_flyai_poi_search_cards_and_details(
                     "name": "四姑娘山长坪沟景区",
                     "mainPic": "https://example.com/changping.jpg",
                     "description": "沿木栈道走进峡谷。",
+                    "longitude": "102.859271",
+                    "latitude": "31.012171",
                     "ticketInfo": {"price": "¥90", "commissionMoneyYuan": "0.00"},
                 },
                 {"name": "没有 ID 的结果"},
@@ -632,6 +634,8 @@ def test_flyai_poi_search_cards_and_details(
         details = client.get(f"/api/conversations/{conversation_id}/pois/00123")
         assert details.status_code == 200
         assert details.json()["description"] == "沿木栈道走进峡谷。"
+        assert details.json()["longitude"] == 102.859271
+        assert details.json()["latitude"] == 31.012171
         assert details.json()["ticket"] == {
             "name": None,
             "price": "¥90",

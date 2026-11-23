@@ -48,6 +48,12 @@ class PoiDetails(BaseModel):
     image_url: OptionalUrl = Field(default=None, validation_alias="mainPic")
     category: OptionalText = None
     address: OptionalText = None
+    longitude: Annotated[
+        float | None, Field(ge=-180, le=180), WrapValidator(_optional_field)
+    ] = None
+    latitude: Annotated[
+        float | None, Field(ge=-90, le=90), WrapValidator(_optional_field)
+    ] = None
     description: OptionalText = None
     booking_url: OptionalUrl = Field(default=None, validation_alias="jumpUrl")
     ticket: Annotated[PoiTicket | None, WrapValidator(_optional_field)] = Field(

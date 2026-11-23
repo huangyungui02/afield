@@ -334,6 +334,8 @@ async def search_test_pois(ctx: RunContext[TravelStore]) -> list[str]:
                 "mainPic": "https://example.com/village.svg",
                 "category": "古镇古村",
                 "address": "四川省阿坝州理县桃坪镇",
+                "longitude": "103.442845",
+                "latitude": "31.564535",
                 "description": "沿着石巷，可以看见羌族碉楼。",
                 "ticketInfo": {"ticketName": "成人票", "price": "¥60"},
                 "jumpUrl": "https://example.com/booking",

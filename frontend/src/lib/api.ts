@@ -59,6 +59,8 @@ export interface SavedPoi {
 	image_url: string | null;
 	category: string | null;
 	address: string | null;
+	longitude: number | null;
+	latitude: number | null;
 	description: string | null;
 	booking_url: string | null;
 	ticket: { name: string | null; price: string | null; price_date: string | null } | null;

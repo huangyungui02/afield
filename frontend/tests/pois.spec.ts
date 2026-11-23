@@ -9,6 +9,9 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 		})
 	);
 	await page.route('https://example.com/missing.jpg', (route) => route.fulfill({ status: 404 }));
+	await page.route(/^https:\/\/www\.amap\.com\/ssr\/embed\/place\?/, (route) =>
+		route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<p>高德地图占位</p>' })
+	);
 	await page.goto('/');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('景点卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -31,6 +34,18 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 	await expect(page.getByRole('img', { name: '桃坪羌寨' })).toBeVisible();
 	await expect(page.getByText('四川省阿坝州理县桃坪镇')).toBeVisible();
 	await expect(page.getByText('沿着石巷，可以看见羌族碉楼。')).toBeVisible();
+	const location = page.getByRole('region', { name: '地理位置' });
+	const map = location.getByTitle('桃坪羌寨的高德地图');
+	await map.scrollIntoViewIfNeeded();
+	await expect(map).toHaveAttribute(
+		'src',
+		/^https:\/\/www\.amap\.com\/ssr\/embed\/place\?lng=103\.442845&lat=31\.564535&/
+	);
+	await expect(map.contentFrame().getByText('高德地图占位')).toBeVisible();
+	await expect(location.getByRole('link', { name: '在高德地图中打开' })).toHaveAttribute(
+		'href',
+		/^https:\/\/uri\.amap\.com\/marker\?position=103\.442845%2C31\.564535&/
+	);
 	await expect(page.getByText('参考票价 ¥60')).toBeVisible();
 	await expect(page.getByRole('link', { name: '去飞猪查看' })).toHaveAttribute(
 		'href',
@@ -40,4 +55,7 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 	await expect(page.getByRole('heading', { name: '桃坪羌寨', exact: true })).toBeVisible();
 	await page.getByRole('link', { name: '返回对话' }).click();
 	await expect(recommendations.getByRole('link', { name: '查看桃坪羌寨详情' })).toBeVisible();
+	await recommendations.getByRole('link', { name: '查看小鱼洞详情' }).click();
+	await expect(page.getByRole('heading', { name: '小鱼洞', exact: true })).toBeVisible();
+	await expect(location).toHaveCount(0);
 });
