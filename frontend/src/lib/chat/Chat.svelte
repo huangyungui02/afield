@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import { LoaderCircle } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { Conversation } from '#lib/chat/conversation.svelte.js';
 	import type { LoadedConversation } from '#lib/chat/cache.js';
@@ -95,12 +94,10 @@
 				{message}
 				detail={conversation.detail}
 				busy={running}
+				thinking={i === messages.length - 1 && thinking}
 				pendingQuestion={i === messages.length - 1 ? pendingQuestion : undefined}
 				onanswer={send}
 			/>{/each}
-		{#if thinking}<p role="status" class="flex items-center gap-2 text-xs text-muted-foreground">
-				<LoaderCircle class="size-3 animate-spin" />正在思考…
-			</p>{/if}
 		{#if conversation.chat.error || actionError}
 			<Alert.Root variant="destructive"
 				><Alert.Description

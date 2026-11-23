@@ -67,8 +67,10 @@ test('模型思考时显示动画并隐藏思考内容，正式输出时立即�
 	await page.goto('/');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('思考测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
-	const activity = page.getByRole('status').filter({ hasText: '正在思考…' });
+	const records = page.getByRole('region', { name: '行程查询记录' });
+	const activity = records.getByRole('status').filter({ hasText: '正在思考' });
 	await expect(activity).toBeVisible();
+	await expect(activity).toHaveText('正在思考');
 	// reasoning 事件已到达并进入 streaming 状态，仍然保留提示。
 	await expect(page.locator('article')).toHaveCount(2);
 	await expect(activity).toBeVisible();
@@ -281,7 +283,7 @@ test('停止生成后仍能读取已保存记录并继续聊天', async ({ page 
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByText('正在安排这次旅行…')).toBeVisible();
 	await page.getByRole('button', { name: '停止' }).click();
-	await expect(page.getByText('正在思考…', { exact: true })).toHaveCount(0);
+	await expect(page.getByText('正在思考', { exact: true })).toHaveCount(0);
 	await page.reload();
 	await expect(page.getByText('停止测试', { exact: true }).last()).toBeVisible();
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('继续聊杭州');
@@ -350,6 +352,12 @@ test('连续工具记录自动滚动到底部且不提供结果详情', async ({
 	await page.reload();
 	const records = page.getByRole('region', { name: '行程查询记录' });
 	await expect(records.getByText('核对北京时间')).toHaveCount(20);
+	expect(
+		await records.evaluate((element) => {
+			const rows = [...element.children].map((row) => row.getBoundingClientRect());
+			return Math.abs(element.clientHeight - (rows[2].bottom - rows[0].top));
+		})
+	).toBeLessThan(1);
 	await expect(page.getByText('行程查询记录', { exact: true })).toHaveCount(0);
 	await expect(records.getByText(/^\d+ 项$/)).toHaveCount(0);
 	await expect
@@ -581,7 +589,8 @@ for (const stopped of [false, true]) {
 		await page.getByRole('button', { name: '发送', exact: true }).click();
 		const reply = '好的，继续。最后核实回程班车的班次，确认后即可锁定方案。';
 		const search = page.getByText('搜索旅行资讯', { exact: true });
-		const thinking = page.getByRole('status').filter({ hasText: '正在思考…' });
+		const records = page.getByRole('region', { name: '行程查询记录' }).filter({ has: search });
+		const thinking = records.getByRole('status').filter({ hasText: '正在思考' });
 		await expect(page.getByText(reply, { exact: true })).toBeVisible();
 		await expect(search).toHaveCount(1);
 		await expect(thinking).toBeVisible();
@@ -716,7 +725,7 @@ for (const mode of ['清空 IndexedDB', 'IndexedDB 不可用', 'IndexedDB 写入
 		await page.reload();
 		await expect(page.getByText(text, { exact: true })).toBeVisible();
 		await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
-		await expect(page.getByRole('status').filter({ hasText: '正在思考…' })).toBeVisible();
+		await expect(page.getByRole('status').filter({ hasText: '正在思考' })).toBeVisible();
 		await page.getByRole('button', { name: '停止', exact: true }).click();
 		await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
 	});
@@ -786,7 +795,7 @@ test('旧运行缓存只作为预览，同步后以新运行完整进度为准�
 	await page.goto(url);
 	await expect(page.getByText(text, { exact: true })).toBeVisible();
 	await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
-	await expect(page.getByRole('status').filter({ hasText: '正在思考…' })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: '正在思考' })).toBeVisible();
 	expect(submissions).toBe(0);
 	await page.getByRole('button', { name: '停止', exact: true }).click();
 	await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
@@ -863,7 +872,7 @@ test('健康连接重新可见时不重连，回复完成后只读取一次详�
 	await page.goto('/');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
 	await page.getByRole('button', { name: '发送', exact: true }).click();
-	await expect(page.getByRole('status').filter({ hasText: '正在思考…' })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: '正在思考' })).toBeVisible();
 	const id = new URL(page.url()).pathname.split('/').at(-1)!;
 	let subscriptions = 0;
 	let details = 0;
@@ -918,7 +927,7 @@ test('新会话在后台断流后重新可见时自动恢复', async ({ page }) 
 	await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	const text = '好的，继续。最后核实回程班车的班次，确认后即可锁定方案。';
-	await expect(page.getByRole('status').filter({ hasText: '正在思考…' })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: '正在思考' })).toBeVisible();
 	let submissions = 0;
 	page.on('request', (request) => {
 		if (request.method() === 'POST' && request.url().endsWith('/chat')) submissions++;

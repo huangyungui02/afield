@@ -13,12 +13,14 @@
 		message,
 		detail,
 		busy,
+		thinking = false,
 		pendingQuestion,
 		onanswer
 	}: {
 		message: UIMessage;
 		detail: Detail;
 		busy: boolean;
+		thinking?: boolean;
 		pendingQuestion?: ReturnType<typeof questionCard>;
 		onanswer: (text: string) => void;
 	} = $props();
@@ -82,7 +84,7 @@
 
 <article
 	class={message.role === 'user' ? 'flex justify-end' : ''}
-	hidden={message.role !== 'user' && !groups.length && !pendingQuestion}
+	hidden={message.role !== 'user' && !groups.length && !pendingQuestion && !thinking}
 >
 	{#if message.role === 'user'}
 		<div class="max-w-[92%] sm:max-w-[78%]">
@@ -125,9 +127,12 @@
 				{:else if group.type === 'transport'}
 					<TransportCards name={group.name} transport={group.transport} />
 				{:else}
-					<ToolActivity tools={group.tools} />
+					<ToolActivity tools={group.tools} thinking={thinking && group === groups.at(-1)} />
 				{/if}
 			{/each}
+			{#if thinking && groups.at(-1)?.type !== 'tools'}
+				<ToolActivity thinking />
+			{/if}
 			{#if pendingQuestion}
 				{@const { id, questions } = pendingQuestion}
 				{#key id}
