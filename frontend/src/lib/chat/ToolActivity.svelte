@@ -20,6 +20,12 @@
 		web_search: '搜索旅行资讯',
 		run_command: '查询交通与酒店'
 	};
+	const flyaiNames = new Map([
+		['search-flight', '查询飞猪航班'],
+		['search-hotel', '查询飞猪住宿'],
+		['search-train', '查询飞猪火车票'],
+		['search-poi', '查询飞猪景点']
+	]);
 	function scroll(node: HTMLElement) {
 		if (count > 3) node.scrollTop = node.scrollHeight;
 	}
@@ -65,10 +71,10 @@
 		{#each tools as part (part.toolCallId)}
 			{@const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5)}
 			{@const args = (part.input as { args?: string[] } | undefined)?.args}
+			{@const command = name === 'call_flyai' ? args?.[0] : undefined}
+			{@const flyaiName = command === undefined ? undefined : flyaiNames.get(command)}
 			{@render activity(
-				name === 'call_flyai' && args?.[0] === 'search-poi'
-					? '查询飞猪景点'
-					: (names[name] ?? (name.startsWith('amap') ? '查询地点与路线' : name)),
+				flyaiName ?? names[name] ?? (name.startsWith('amap') ? '查询地点与路线' : name),
 				part.state
 			)}
 		{/each}

@@ -81,7 +81,7 @@ def create_map_agent(
         model,
         name="地图助手",
         deps_type=TravelStore,
-        model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="medium"),
+        model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="none"),
         instructions=Path(__file__)
         .with_name("prompts")
         .joinpath("map_instructions.md")
