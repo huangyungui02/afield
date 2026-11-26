@@ -24,7 +24,7 @@ def create_app() -> FastAPI:
     store = TravelStore(settings.database_url.get_secret_value())
     DBOS(
         config={
-            "name": "outset",
+            "name": "afield",
             "system_database_url": (
                 settings.dbos_database_url or settings.database_url
             ).get_secret_value(),
@@ -83,7 +83,7 @@ def create_app() -> FastAPI:
             local=True,
             token=token,
             send_to_logfire=True,
-            service_name="outset",
+            service_name="afield",
             environment=settings.logfire_environment,
             console=False,
         )

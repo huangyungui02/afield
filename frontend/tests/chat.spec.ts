@@ -191,7 +191,7 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	page.on('pageerror', (error) => errors.push(error.message));
 	await page.goto('/');
 	await page.screenshot({
-		path: '/private/tmp/outset-welcome.png',
+		path: '/private/tmp/afield-welcome.png',
 		fullPage: true
 	});
 	await expect(page.getByRole('button', { name: '开始一段旅行' })).toBeDisabled();
@@ -228,7 +228,7 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	await expect(page).toHaveURL(firstUrl);
 	await expect(page.getByText(`收到你的旅行想法：${prompt}。`)).toBeVisible();
 	await page.screenshot({
-		path: '/private/tmp/outset-desktop.png',
+		path: '/private/tmp/afield-desktop.png',
 		fullPage: true
 	});
 	await expect(page.getByRole('button', { name: `删除 ${prompt}` })).toHaveCount(0);
@@ -269,7 +269,7 @@ test('手机界面可输入、发送和读取历史，页面没有横向溢出',
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeHidden();
 	await page.screenshot({
-		path: '/private/tmp/outset-mobile.png',
+		path: '/private/tmp/afield-mobile.png',
 		fullPage: true
 	});
 });
@@ -319,7 +319,7 @@ test('手机空白会话直接发送想法，刷新恢复原文并继续探索',
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
 	);
-	await page.screenshot({ path: '/private/tmp/outset-mobile.png', fullPage: true });
+	await page.screenshot({ path: '/private/tmp/afield-mobile.png', fullPage: true });
 });
 
 test('连续工具记录自动滚动到底部且不提供结果详情', async ({ page }) => {
@@ -489,7 +489,7 @@ for (const mobile of [false, true]) {
 				await composer.press('Enter');
 			} else {
 				await page.screenshot({
-					path: `/private/tmp/outset-new-${mobile ? 'mobile' : 'desktop'}.png`,
+					path: `/private/tmp/afield-new-${mobile ? 'mobile' : 'desktop'}.png`,
 					fullPage: true
 				});
 				await page.getByRole('button', { name: '发送', exact: true }).click();
@@ -638,7 +638,7 @@ async function cachedConversation(page: Page, id: string) {
 	return page.evaluate(async (id) => {
 		const db = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open(
-				`outset-${JSON.parse(localStorage.getItem('outset.auth')!).userId}`,
+				`afield-${JSON.parse(localStorage.getItem('afield.auth')!).userId}`,
 				1
 			);
 			request.onsuccess = () => resolve(request.result);
@@ -711,7 +711,7 @@ for (const mode of ['清空 IndexedDB', 'IndexedDB 不可用', 'IndexedDB 写入
 			// reload 的新文档在路由加载前清空缓存，覆盖无预览的完整服务端恢复路径。
 			await page.addInitScript(() => {
 				const request = indexedDB.open(
-					`outset-${JSON.parse(localStorage.getItem('outset.auth')!).userId}`,
+					`afield-${JSON.parse(localStorage.getItem('afield.auth')!).userId}`,
 					1
 				);
 				request.onsuccess = () => {
@@ -772,7 +772,7 @@ test('旧运行缓存只作为预览，同步后以新运行完整进度为准�
 	await page.evaluate(async (old) => {
 		const db = await new Promise<IDBDatabase>((resolve) => {
 			const request = indexedDB.open(
-				`outset-${JSON.parse(localStorage.getItem('outset.auth')!).userId}`,
+				`afield-${JSON.parse(localStorage.getItem('afield.auth')!).userId}`,
 				1
 			);
 			request.onsuccess = () => resolve(request.result);
@@ -969,7 +969,7 @@ for (const mobile of [false, true]) {
 		await expect(dialog.getByRole('textbox', { name: '会话标题' })).toBeFocused();
 		if (mobile)
 			await page.screenshot({
-				path: '/private/tmp/outset-rename-theme.png',
+				path: '/private/tmp/afield-rename-theme.png',
 				animations: 'disabled'
 			});
 		await expect(page.getByRole('textbox', { name: '会话标题' })).toHaveValue(conversation.title);

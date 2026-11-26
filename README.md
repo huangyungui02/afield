@@ -57,7 +57,7 @@ Vite 将 `/api` 代理到后端；前端通过用户名和密码登录，不包�
 
 启动时会自动创建 `.env` 中 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 配置的账号，直接使用该账号登录即可。已有同名账号时保留原密码；页面改密后，重启不会重置密码。暂不提供公开注册。
 
-停止本地服务使用 `docker compose down`。本地项目名为 `outset-dev`，数据库与生产数据卷分开。
+停止本地服务使用 `docker compose down`。本地项目名为 `afield-dev`，数据库与生产数据卷分开。
 
 ## Docker 生产部署
 
@@ -75,7 +75,7 @@ Caddy 自动申请和续期证书，证书状态保存在持久卷中。后端 7
 访问 `https://你的域名/api/health` 检查服务；业务 API 需要 `Authorization: Bearer <access_token>`，令牌通过 `/api/auth/login` 获取。
 iOS App 使用账号密码登录，聊天和行程按用户隔离。
 
-两份 Compose **不要叠加使用**。生产项目名为 `outset`，与本地开发使用不同的数据卷。
+两份 Compose **不要叠加使用**。生产项目名为 `afield`，与本地开发使用不同的数据卷。
 生产容器配置了退出重启和日志轮转，仍需自行监控磁盘并定期备份。
 
 更新前等待当前回复结束，再执行同一条 `up -d --build` 命令。配置变更也使用 `up` 重新创建容器，不能只执行 `restart`。
@@ -98,15 +98,15 @@ DBOS 默认同时执行 4 个会话；已结束的执行记录保留 7 天并每
 备份数据库，并将备份保存到服务器之外：
 
 ```bash
-docker compose -f compose.prod.yml exec -T postgres pg_dump -U postgres -d postgres -Fc > outset.dump
+docker compose -f compose.prod.yml exec -T postgres pg_dump -U postgres -d postgres -Fc > afield.dump
 ```
 
 恢复时先停止后端，将备份恢复到空数据库，再启动后端：
 
 ```bash
-docker compose -f compose.prod.yml stop outset
-docker compose -f compose.prod.yml exec -T postgres pg_restore -U postgres -d postgres --no-owner < outset.dump
-docker compose -f compose.prod.yml start outset
+docker compose -f compose.prod.yml stop afield
+docker compose -f compose.prod.yml exec -T postgres pg_restore -U postgres -d postgres --no-owner < afield.dump
+docker compose -f compose.prod.yml start afield
 ```
 
 ## iOS 个人客户端
@@ -120,7 +120,7 @@ docker compose -f compose.prod.yml start outset
 可选接入 [Logfire](https://pydantic.dev/docs/ai/integrations/logfire/)，查看 API 请求、
 Agent 运行、模型调用和工具调用（包括 `call_flyai`）的链路、耗时、异常和 Token 用量。
 在 Logfire 创建项目并取得 **Write Token**，将其填入本地 `.env` 的 `LOGFIRE_TOKEN`，
-再执行 `docker compose -f compose.prod.yml up -d --build`。发送一条旅行咨询后，在对应项目查看 `outset` 服务。
+再执行 `docker compose -f compose.prod.yml up -d --build`。发送一条旅行咨询后，在对应项目查看 `afield` 服务。
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -198,7 +198,7 @@ pnpm --dir frontend install --frozen-lockfile
 运行离线测试（需本地 PostgreSQL，测试角色具有 CREATE DATABASE 权限）。可在另一终端启动临时测试库：
 
 ```bash
-docker run --rm --name outset-test-postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:18-bookworm
+docker run --rm --name afield-test-postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:18-bookworm
 ```
 
 该测试库仅监听本机，不设置密码；正式部署使用上面的 Compose 配置。然后运行：

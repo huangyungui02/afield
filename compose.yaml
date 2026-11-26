@@ -1,4 +1,4 @@
-name: outset-dev
+name: afield-dev
 
 services:
   postgres:
@@ -18,7 +18,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  outset:
+  afield:
     build: .
     ports:
       - "127.0.0.1:7932:7932"
@@ -43,7 +43,7 @@ services:
     ports:
       - "127.0.0.1:5173:5173"
     environment:
-      API_PROXY_TARGET: http://outset:7932
+      API_PROXY_TARGET: http://afield:7932
       VITE_API_BASE_URL: ""
       CHOKIDAR_USEPOLLING: "true"
       CHOKIDAR_INTERVAL: "1000"
@@ -52,7 +52,7 @@ services:
       - frontend-modules:/app/node_modules
       - frontend-kit:/app/.svelte-kit
     depends_on:
-      outset:
+      afield:
         condition: service_healthy
     init: true
 

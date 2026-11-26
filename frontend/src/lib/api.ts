@@ -100,7 +100,7 @@ interface LoginState {
 	refreshToken: string;
 	userId: string;
 }
-const storageKey = 'outset.auth';
+const storageKey = 'afield.auth';
 let accessToken: string | null = null;
 let identity: LoginState | null = null;
 let refreshing: Promise<void> | null = null;

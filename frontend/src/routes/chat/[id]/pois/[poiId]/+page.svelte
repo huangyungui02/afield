@@ -18,7 +18,7 @@
 			...(address ? { address } : {}),
 			zoom: '15',
 			platform: 'pc',
-			src: 'outset'
+			src: 'afield'
 		}).toString();
 
 		const marker = new URL('https://uri.amap.com/marker');
@@ -26,7 +26,7 @@
 			position: `${longitude},${latitude}`,
 			name,
 			coordinate: 'gaode',
-			src: 'outset',
+			src: 'afield',
 			callnative: '1'
 		}).toString();
 

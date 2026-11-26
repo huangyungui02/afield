@@ -1,4 +1,4 @@
-name: outset
+name: afield
 
 services:
   postgres:
@@ -16,7 +16,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  outset:
+  afield:
     build: .
     env_file:
       - .env
@@ -48,7 +48,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      outset:
+      afield:
         condition: service_healthy
     restart: unless-stopped
     init: true

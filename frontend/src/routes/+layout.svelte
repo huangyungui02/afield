@@ -63,7 +63,7 @@
 <svelte:head>
 	<title>出走 Afield</title>
 	<meta name="description" content="出走是从旅行开始的 AI 探索伙伴，陪你发现世界更多的可能。" />
-	<link rel="icon" type="image/png" href={asset('outset-icon.png')} />
+	<link rel="icon" type="image/png" href={asset('afield-icon.png')} />
 </svelte:head>
 {#snippet sidebar()}
 	<div class="flex h-full flex-col gap-4 p-4 md:px-5 md:pt-7">
@@ -72,7 +72,7 @@
 			aria-label="出走首页"
 			class="flex items-center gap-3 rounded-xl px-1 py-1"
 		>
-			<img src={asset('outset-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
+			<img src={asset('afield-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
 			<span class="flex flex-col gap-0.5">
 				<span class="font-serif text-xl leading-tight">出走</span>
 				<span class="text-xs leading-tight tracking-wide text-muted-foreground">Afield</span>

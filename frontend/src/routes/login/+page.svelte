@@ -33,7 +33,7 @@
 			class="relative isolate flex min-h-40 items-end overflow-hidden bg-sand p-5 md:min-h-120 md:px-8 md:py-7"
 		>
 			<img
-				src={asset('outset-landscape.webp')}
+				src={asset('afield-landscape.webp')}
 				alt=""
 				width="768"
 				height="768"
@@ -52,7 +52,7 @@
 			onsubmit={submit}
 		>
 			<div class="flex items-center gap-3">
-				<img src={asset('outset-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
+				<img src={asset('afield-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
 				<div>
 					<h1 class="font-serif text-2xl leading-tight text-primary">登录出走</h1>
 					<p class="text-xs tracking-wide text-muted-foreground">Afield</p>
