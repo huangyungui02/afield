@@ -61,7 +61,7 @@
 </script>
 
 <svelte:head>
-	<title>出走 Outset</title>
+	<title>出走 Afield</title>
 	<meta name="description" content="出走是从旅行开始的 AI 探索伙伴，陪你发现世界更多的可能。" />
 	<link rel="icon" type="image/png" href={asset('outset-icon.png')} />
 </svelte:head>
@@ -75,7 +75,7 @@
 			<img src={asset('outset-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
 			<span class="flex flex-col gap-0.5">
 				<span class="font-serif text-xl leading-tight">出走</span>
-				<span class="text-xs leading-tight tracking-wide text-muted-foreground">Outset</span>
+				<span class="text-xs leading-tight tracking-wide text-muted-foreground">Afield</span>
 			</span>
 		</a>
 		<Button

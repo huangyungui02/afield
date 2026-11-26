@@ -67,7 +67,7 @@ def create_app() -> FastAPI:
             finally:
                 await asyncio.to_thread(DBOS.destroy)
 
-    api = FastAPI(title="出走 Outset", lifespan=lifespan)
+    api = FastAPI(title="出走 Afield", lifespan=lifespan)
     api.state.settings = settings
     api.state.auth = Authentication(settings)
     api.add_middleware(

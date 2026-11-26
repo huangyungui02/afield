@@ -55,7 +55,7 @@
 				<img src={asset('outset-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
 				<div>
 					<h1 class="font-serif text-2xl leading-tight text-primary">登录出走</h1>
-					<p class="text-xs tracking-wide text-muted-foreground">Outset</p>
+					<p class="text-xs tracking-wide text-muted-foreground">Afield</p>
 				</div>
 			</div>
 			<Field.Group>

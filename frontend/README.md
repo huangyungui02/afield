@@ -1,4 +1,4 @@
-# 出走 Outset Web
+# 出走 Afield Web
 
 Svelte 5 + SvelteKit 静态 SPA，通过官方 `@ai-sdk/svelte` 连接 FastAPI。
 

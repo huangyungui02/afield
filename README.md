@@ -1,4 +1,4 @@
-# 出走 Outset
+# 出走 Afield
 
 **Go Somewhere. Find Yourself.**
 

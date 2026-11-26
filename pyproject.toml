@@ -1,5 +1,5 @@
 [project]
-name = "outset"
+name = "afield"
 version = "0.1.0"
 description = "国内旅行规划：PydanticAI + 高德 MCP + 飞猪 Skill"
 requires-python = ">=3.12"
