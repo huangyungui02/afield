@@ -22,7 +22,7 @@ from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, Functi
 
 from app.agents.tools import (
     display_flights,
-    display_pois,
+    display_poi,
     display_trains,
     present_products,
     save_day_itinerary,
@@ -39,6 +39,8 @@ TRANSPORT_OPTIONS = [
     (
         "先看火车车次。",
         "display_trains",
+        "成都",
+        "重庆",
         [
             {
                 "train_number": "G100",
@@ -53,9 +55,9 @@ TRANSPORT_OPTIONS = [
             },
             {
                 "train_number": "D200",
-                "departure_station": "重庆北",
+                "departure_station": "成都南",
                 "departure_at": "2026-12-01T11:30:00",
-                "arrival_station": "垫江",
+                "arrival_station": "重庆西",
                 "arrival_at": "2026-12-01T12:20:00",
                 "recommended": True,
             },
@@ -64,6 +66,8 @@ TRANSPORT_OPTIONS = [
     (
         "再比较一个航班。",
         "display_flights",
+        "成都",
+        "上海",
         [
             {
                 "flight_number": "CA1883",
@@ -95,13 +99,20 @@ async def stream(messages, info):
             for part in message.parts
         )
         if displayed < len(TRANSPORT_OPTIONS):
-            intro, tool, options = TRANSPORT_OPTIONS[displayed]
+            intro, tool, departure_city, arrival_city, options = TRANSPORT_OPTIONS[
+                displayed
+            ]
             yield intro
             yield {
                 0: DeltaToolCall(
                     name=tool,
                     json_args=json.dumps(
-                        {"departure_date": "2026-12-01", "options": options}
+                        {
+                            "departure_city": departure_city,
+                            "arrival_city": arrival_city,
+                            "departure_date": "2026-12-01",
+                            "options": options,
+                        }
                     ),
                     tool_call_id=tool,
                 )
@@ -119,24 +130,30 @@ async def stream(messages, info):
                 )
             }
         elif isinstance(last, ToolReturnPart) and last.tool_name == "search_test_pois":
+            yield "第一处适合逛古村。"
             yield {
                 0: DeltaToolCall(
-                    name="display_pois",
+                    name="display_poi",
                     json_args=json.dumps(
                         {
-                            "pois": [
-                                {
-                                    "poi_id": "14901",
-                                    "reason": "沿着石巷看碉楼，适合慢慢逛。",
-                                },
-                                {
-                                    "poi_id": "14902",
-                                    "reason": "适合沿溪谷散步。",
-                                },
-                            ]
+                            "poi": {
+                                "poi_id": "14901",
+                                "reason": "沿着石巷看碉楼，适合慢慢逛。",
+                            }
                         }
                     ),
-                    tool_call_id="pois-test",
+                    tool_call_id="village",
+                )
+            }
+        elif isinstance(last, ToolReturnPart) and last.tool_call_id == "village":
+            yield "第二处适合走溪边。"
+            yield {
+                0: DeltaToolCall(
+                    name="display_poi",
+                    json_args=json.dumps(
+                        {"poi": {"poi_id": "14902", "reason": "适合沿溪谷散步。"}}
+                    ),
+                    tool_call_id="creek",
                 )
             }
         else:
@@ -316,7 +333,7 @@ agent = Agent(
 
 agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
-agent.tool(display_pois)
+agent.tool(display_poi)
 agent.tool_plain(display_trains)
 agent.tool_plain(display_flights)
 

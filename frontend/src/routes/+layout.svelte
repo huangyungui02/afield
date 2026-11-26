@@ -178,6 +178,7 @@
 		</aside>
 		<div class="relative flex min-w-0 flex-1 flex-col overflow-hidden">
 			<header
+				hidden={Boolean(page.params.poiId)}
 				class="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-4 pt-4 md:hidden"
 			>
 				<Button

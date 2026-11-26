@@ -24,18 +24,20 @@
 		cabin_class?: string | null;
 	};
 	export type TransportCards = {
+		departure_city: string;
+		arrival_city: string;
 		departure_date: string;
 		options: (Train | Flight)[];
 	};
 </script>
 
 <script lang="ts">
-	import { Plane, TrainFront } from '@lucide/svelte';
+	import { ArrowRight, Plane, TrainFront } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 
 	const modes = {
-		display_trains: { title: '火车车次', Icon: TrainFront, departure: '出发', arrival: '到达' },
+		display_trains: { title: '火车', Icon: TrainFront, departure: '出发', arrival: '到达' },
 		display_flights: { title: '航班', Icon: Plane, departure: '起飞', arrival: '抵达' }
 	};
 	const rowLayout =
@@ -80,16 +82,25 @@
 	</div>
 {/snippet}
 
-<section aria-label={mode.title} class="@container my-2 min-w-0">
+<section
+	aria-label={`${mode.title} ${transport.departure_city} 到 ${transport.arrival_city}`}
+	class="@container my-2 min-w-0"
+>
 	<Card.Root size="sm" class="gap-0 py-0">
 		<Card.Header
-			class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 border-b border-border/70 bg-muted/20 px-3 py-2 @lg:px-4"
+			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/70 bg-muted/20 px-3 py-2 @lg:px-4"
 		>
-			<h3 class="flex items-center gap-2 text-sm font-semibold">
-				<mode.Icon aria-hidden="true" class="size-4 text-primary" />
-				{mode.title}
+			<h3 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
+				<mode.Icon aria-hidden="true" class="size-4 shrink-0 text-primary" />
+				<span>{transport.departure_city}</span>
+				<ArrowRight aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
+				<span class="sr-only">到</span>
+				<span>{transport.arrival_city}</span>
 			</h3>
-			<time datetime={transport.departure_date} class="text-xs text-muted-foreground tabular-nums">
+			<time
+				datetime={transport.departure_date}
+				class="shrink-0 text-[13px] font-medium text-muted-foreground tabular-nums"
+			>
 				{transport.departure_date}
 			</time>
 		</Card.Header>
@@ -121,7 +132,7 @@
 						</div>
 
 						<div
-							class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1 @lg:gap-2"
+							class="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(max-content,0.7fr)_minmax(0,1fr)] items-start gap-1 @lg:gap-2"
 						>
 							{#if 'train_number' in option}
 								{@render stop(mode.departure, option.departure_station, option.departure_at)}
@@ -133,11 +144,12 @@
 									option.departure_terminal
 								)}
 							{/if}
-							<span
-								class="w-15 self-center text-center text-[11px] leading-tight whitespace-nowrap text-muted-foreground tabular-nums @lg:w-16"
+							<div
+								class="flex flex-col items-center gap-0.5 self-center text-[11px] leading-tight whitespace-nowrap text-muted-foreground tabular-nums"
 							>
-								{#if duration}<span class="sr-only">耗时</span>{duration}{/if}
-							</span>
+								{#if duration}<span><span class="sr-only">耗时</span>{duration}</span>{/if}
+								<span aria-hidden="true" class="duration-arrow"></span>
+							</div>
 							{#if 'train_number' in option}
 								{@render stop(mode.arrival, option.arrival_station, option.arrival_at)}
 							{:else}
@@ -179,3 +191,33 @@
 		</Card.Content>
 	</Card.Root>
 </section>
+
+<style>
+	.duration-arrow {
+		position: relative;
+		width: 100%;
+		min-width: 0.75rem;
+		height: 0.75rem;
+	}
+
+	.duration-arrow::before,
+	.duration-arrow::after {
+		position: absolute;
+		top: 50%;
+		content: '';
+	}
+
+	.duration-arrow::before {
+		inset-inline: 0 1px;
+		border-top: 1px solid currentColor;
+	}
+
+	.duration-arrow::after {
+		right: 1px;
+		width: 0.375rem;
+		height: 0.375rem;
+		border-top: 1px solid currentColor;
+		border-right: 1px solid currentColor;
+		transform: translateY(calc(-50% + 0.5px)) rotate(45deg);
+	}
+</style>

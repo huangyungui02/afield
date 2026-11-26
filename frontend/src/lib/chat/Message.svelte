@@ -29,6 +29,7 @@
 	type Group =
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'products'; products: Product[] }
+		| { key: string; type: 'poi'; poi: PoiRecommendation }
 		| { key: string; type: 'pois'; pois: PoiRecommendation[] }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
@@ -51,6 +52,12 @@
 						key: part.toolCallId,
 						type: 'products',
 						products: part.output as Product[]
+					});
+				} else if (name === 'display_poi' && part.state === 'output-available') {
+					result.push({
+						key: part.toolCallId,
+						type: 'poi',
+						poi: part.output as PoiRecommendation
 					});
 				} else if (
 					(name === 'display_pois' || name === 'display_places') &&
@@ -117,6 +124,10 @@
 						{#each group.products as product, i (i)}
 							<ProductCard {product} />
 						{/each}
+					</section>
+				{:else if group.type === 'poi'}
+					<section aria-label="推荐景点" class="my-2 min-w-0">
+						<PoiCard poi={group.poi} conversationId={detail.summary.id} horizontal />
 					</section>
 				{:else if group.type === 'pois'}
 					<section aria-label="推荐景点" class="my-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

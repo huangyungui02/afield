@@ -579,8 +579,8 @@ def test_flyai_poi_search_cards_and_details(
         elif len(received) == 1:
             yield {
                 0: DeltaToolCall(
-                    name="display_pois",
-                    json_args='{"pois":[{"poi_id":"00123","reason":"适合想看雪山的人"}]}',
+                    name="display_poi",
+                    json_args='{"poi":{"poi_id":"00123","reason":"适合想看雪山的人"}}',
                     tool_call_id="recommend",
                 )
             }
@@ -615,7 +615,7 @@ def test_flyai_poi_search_cards_and_details(
         assert response.status_code == 200
         assert "推荐完成" in response.text
         assert received[0] == result
-        cards = next(
+        card = next(
             event["output"]
             for line in response.text.splitlines()
             if line.startswith("data: ")
@@ -623,14 +623,12 @@ def test_flyai_poi_search_cards_and_details(
             and (event := json.loads(line[6:])).get("type") == "tool-output-available"
             and event.get("toolCallId") == "recommend"
         )
-        assert cards == [
-            {
-                "poi_id": "00123",
-                "name": "四姑娘山长坪沟景区",
-                "image_url": "https://example.com/changping.jpg",
-                "reason": "适合想看雪山的人",
-            }
-        ]
+        assert card == {
+            "poi_id": "00123",
+            "name": "四姑娘山长坪沟景区",
+            "image_url": "https://example.com/changping.jpg",
+            "reason": "适合想看雪山的人",
+        }
         details = client.get(f"/api/conversations/{conversation_id}/pois/00123")
         assert details.status_code == 200
         assert details.json()["description"] == "沿木栈道走进峡谷。"
@@ -700,6 +698,8 @@ def test_web_allows_more_than_50_model_requests(app_factory, configured, tmp_pat
                     name="display_trains",
                     json_args=json.dumps(
                         {
+                            "departure_city": "成都",
+                            "arrival_city": "重庆",
                             "departure_date": "2026-12-01",
                             "options": [
                                 {

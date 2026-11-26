@@ -3,7 +3,6 @@
 from datetime import UTC, datetime
 
 from pydantic import ValidationError
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -48,17 +47,6 @@ class PoiStore:
         async with AsyncSession(self.engine) as session:
             record = await session.get(Poi, (conversation_id, poi_id))
             return self._to_saved_poi(record) if record is not None else None
-
-    async def get_many(
-        self, conversation_id: str, poi_ids: list[str]
-    ) -> dict[str, SavedPoi]:
-        async with AsyncSession(self.engine) as session:
-            records = await session.scalars(
-                select(Poi).where(
-                    Poi.conversation_id == conversation_id, Poi.id.in_(poi_ids)
-                )
-            )
-            return {record.id: self._to_saved_poi(record) for record in records}
 
     @staticmethod
     def _to_saved_poi(record: Poi) -> SavedPoi:

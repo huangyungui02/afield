@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, ArrowUpRight, MapPin } from '@lucide/svelte';
+	import { ArrowLeft, ArrowUpRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageProps } from './$types';
@@ -43,25 +43,20 @@
 	<title>{poi.name} · 出走</title>
 </svelte:head>
 
-<div class="min-h-0 flex-1 overflow-y-auto pt-20 md:pt-8">
-	<article
-		class="mx-auto max-w-5xl px-5 pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-8 lg:px-12"
-	>
-		<Button variant="ghost" size="sm" href={resolve('/chat/[id]', { id: data.conversationId })}>
-			<ArrowLeft data-icon="inline-start" /> 返回对话
-		</Button>
+<Button
+	variant="ghost"
+	size="icon"
+	class="liquid-glass absolute top-4 left-4 z-10 size-11 rounded-full"
+	href={resolve('/chat/[id]', { id: data.conversationId })}
+	aria-label="返回对话"
+>
+	<ArrowLeft aria-hidden="true" />
+</Button>
 
-		<header class="mt-6 flex flex-col gap-3 border-l-4 border-primary pl-4 sm:mt-8 sm:pl-6">
-			{#if poi.category}
-				<p class="text-xs font-semibold tracking-widest text-primary">{poi.category}</p>
-			{/if}
+<div class="min-h-0 flex-1 overflow-y-auto px-5 pt-20 sm:px-8 lg:px-12">
+	<article class="mx-auto max-w-prose pb-[max(3rem,env(safe-area-inset-bottom))]">
+		<header class="border-l-4 border-primary pl-4 sm:pl-6">
 			<h1 class="font-serif text-4xl leading-tight font-semibold sm:text-6xl">{poi.name}</h1>
-			{#if poi.address}
-				<p class="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
-					<MapPin class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-					{poi.address}
-				</p>
-			{/if}
 		</header>
 
 		{#if poi.image_url && poi.image_url !== failedImage}
@@ -74,7 +69,7 @@
 			/>
 		{/if}
 
-		<div class="mx-auto mt-8 flex max-w-prose flex-col gap-7 sm:mt-10">
+		<div class="mt-8 flex flex-col gap-7 sm:mt-10">
 			{#if poi.description}
 				<p class="text-base leading-loose whitespace-pre-line sm:text-lg">{poi.description}</p>
 			{/if}

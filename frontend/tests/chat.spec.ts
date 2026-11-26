@@ -1127,8 +1127,8 @@ test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票�
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('交通卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 
-	const trains = page.getByRole('region', { name: '火车车次' });
-	const flights = page.getByRole('region', { name: '航班' });
+	const trains = page.getByRole('region', { name: '火车 成都 到 重庆' });
+	const flights = page.getByRole('region', { name: '航班 成都 到 上海' });
 	const closing = page.getByText('你更想坐哪一种？', { exact: true });
 	await expect(closing).toBeVisible();
 	for (const [first, second] of [
@@ -1146,7 +1146,23 @@ test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票�
 		).toBe(true);
 	}
 	await expect(trains.getByRole('img', { name: '推荐' })).toHaveCount(2);
-	await expect(trains.getByText('垫江', { exact: true })).toBeVisible();
+	const trainArrow = trains
+		.getByText('耗时1h30m', { exact: true })
+		.locator('+ [aria-hidden="true"]');
+	for (const [card, destination] of [
+		[trains, '重庆'],
+		[flights, '上海']
+	] as const) {
+		await expect(card.getByRole('heading', { name: `成都 到 ${destination}` })).toBeVisible();
+		await expect(card.locator('time[datetime="2026-12-01"]')).toHaveText('2026-12-01');
+		for (const row of await card.getByRole('listitem').all()) {
+			const duration = row.getByText(/^耗时\d/);
+			const arrow = duration.locator('+ [aria-hidden="true"]');
+			await expect(arrow).toBeVisible();
+			expect((await arrow.boundingBox())!.y).toBeGreaterThan((await duration.boundingBox())!.y);
+		}
+	}
+	await expect(trains.getByText('重庆西', { exact: true })).toBeVisible();
 	await expect(trains.getByText('耗时1h30m', { exact: true })).toBeVisible();
 	await expect(trains.getByText('¥100.5', { exact: true })).toBeVisible();
 	const purchase = trains.getByRole('link', { name: '点击购票' });
@@ -1162,10 +1178,12 @@ test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票�
 	await expect(flights.getByText('耗时2h40m', { exact: true })).toBeVisible();
 	await expect(flights.getByText('T2', { exact: true })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	const mobileArrowWidth = (await trainArrow.boundingBox())!.width;
 
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.reload();
 	await expect(trains.getByText('G100', { exact: true })).toBeVisible();
+	expect((await trainArrow.boundingBox())!.width).toBeGreaterThan(mobileArrowWidth);
 	const rows = trains.getByRole('listitem');
 	await expect(rows).toHaveCount(2);
 	const [firstRow, secondRow] = await Promise.all([

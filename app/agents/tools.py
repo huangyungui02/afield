@@ -28,9 +28,10 @@ async def present_products(
 ) -> list[Product]:
     """在当前叙述位置展示已查到的酒店、门票等商品，并保存到本次旅行的备选清单。
 
+    住宿只展示用户已选定的停留地内的候选。
     先查询并核实商品，使用真实预订链接和对应图片，无可靠图片或价格时留空。
     同一旅行内相同预订链接更新已有备选，日期、房型和班次等信息保留在介绍或价格说明中。
-    展示前用简短文字引出推荐，之后继续比较或询问偏好，正文不再重复图片和链接。
+    同一批候选集中展示一次，后续比较或询问偏好时直接引用已展示的商品。
     保存备选不代表用户已选定、确认或购买，不结束本轮咨询。
     """
     assert ctx.conversation_id is not None
@@ -39,38 +40,31 @@ async def present_products(
 
 
 @DBOS.step()
-async def display_pois(
-    ctx: RunContext[TravelStore],
-    pois: Annotated[list[PoiRecommendation], Field(min_length=1)],
-) -> list[PoiCard]:
-    """向用户推荐具体景点时，在当前正文位置展示一组卡片。
+async def display_poi(ctx: RunContext[TravelStore], poi: PoiRecommendation) -> PoiCard:
+    """在对应的正文介绍之后展示一张景点卡片。
 
     先用飞猪 search-poi 查到与推荐地点匹配的记录，再传入原始 id 和本次推荐理由。
     卡片会自动展示景点名称、可用封面和详情入口。没有匹配记录时，用正文介绍该景点。
     """
     assert ctx.conversation_id is not None
-    recommendations = {poi.poi_id: poi for poi in pois}
-    details = await ctx.deps.pois.get_many(ctx.conversation_id, list(recommendations))
-    if missing := recommendations.keys() - details.keys():
-        ids = "、".join(sorted(missing))
+    details = await ctx.deps.pois.get(ctx.conversation_id, poi.poi_id)
+    if details is None:
         raise ModelRetry(
-            f"本次旅行没有找到这些飞猪 POI：{ids}。请核对查询结果中的 id。"
+            f"本次旅行没有找到飞猪 POI {poi.poi_id}，请核对查询结果中的 id。"
         )
-    return [
-        PoiCard(
-            poi_id=poi_id,
-            name=details[poi_id].name,
-            image_url=details[poi_id].image_url,
-            reason=poi.reason,
-        )
-        for poi_id, poi in recommendations.items()
-    ]
+    return PoiCard(
+        poi_id=poi.poi_id,
+        name=details.name,
+        image_url=details.image_url,
+        reason=poi.reason,
+    )
 
 
 @DBOS.step()
 async def display_trains(trains: Trains) -> Trains:
-    """在当前正文位置展示已查到的火车或高铁车次。每趟车一条，接续车次也逐条列出。
+    """在当前正文位置展示已查到的火车或高铁车次。去程、返程和换乘各段分别展示。
 
+    同一轮内每段集中展示一次，汇总时引用已有班次。
     用实际乘车站和日期时间，标记推荐车次。优先展示已核实可购买的车次，只填写查询返回的票价和购票链接。
     """
     return trains
@@ -78,8 +72,9 @@ async def display_trains(trains: Trains) -> Trains:
 
 @DBOS.step()
 async def display_flights(flights: Flights) -> Flights:
-    """在当前正文位置展示已查到的航班。每个航班一条，中转换乘的航班也逐条列出。
+    """在当前正文位置展示已查到的航班。去程、返程和中转各段分别展示。
 
+    同一轮内每段集中展示一次，汇总时引用已有航班。
     用实际机场和起降日期时间，标记推荐航班。优先展示已核实可购买的航班，只填写查询返回的票价和购票链接。
     """
     return flights
@@ -109,7 +104,7 @@ def register_tools(
     """将业务工具注册到旅行 Agent。"""
     agent.tool(sequential=True)(present_products)
     agent.tool(sequential=True)(save_day_itinerary)
-    agent.tool(sequential=True)(display_pois)
+    agent.tool(sequential=True)(display_poi)
     agent.tool_plain(display_trains)
     agent.tool_plain(display_flights)
 
@@ -142,7 +137,8 @@ def register_tools(
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
         不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
         "--destination", "杭州", "--dep-date", "2026-12-01"]。
-        search-poi 查到的景点可用结果中的 id 交给 display_pois 展示。
+        search-poi 查到的景点可用结果中的 id 交给 display_poi 展示。
+        查询酒店或民宿前，等用户选定目的地，并将查询范围限定在已选定的停留地。
         失败时根据返回的 error 和 message 说明查询情况。
         """
         commands = {

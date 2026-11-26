@@ -31,12 +31,19 @@ class Train(_Transport):
     seat_class: str | None = Field(default=None, description="查询结果对应的席别。")
 
 
-class Trains(BaseModel):
-    departure_date: date = Field(description="本次出行的出发日期，使用北京时间。")
+class _TransportRoute(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
+
+    departure_city: str = Field(description="本段出发地的城市名，例如成都。")
+    arrival_city: str = Field(description="本段到达地的城市名，例如重庆。")
+    departure_date: date = Field(description="本段的出发日期，使用北京时间。")
+
+
+class Trains(_TransportRoute):
     options: list[Train] = Field(
         min_length=1,
         max_length=3,
-        description="逐条列出各段的候选车次，优先展示已核实可购买的车次。",
+        description="同一方向、同一出发日期的候选车次，优先展示已核实可购买的车次。",
     )
 
 
@@ -54,10 +61,9 @@ class Flight(_Transport):
     cabin_class: str | None = Field(default=None, description="查询结果对应的舱等。")
 
 
-class Flights(BaseModel):
-    departure_date: date = Field(description="本次出行的出发日期，使用北京时间。")
+class Flights(_TransportRoute):
     options: list[Flight] = Field(
         min_length=1,
         max_length=3,
-        description="逐条列出各段的候选航班，优先展示已核实可购买的航班。",
+        description="同一方向、同一出发日期的候选航班，优先展示已核实可购买的航班。",
     )
