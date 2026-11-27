@@ -13,6 +13,7 @@ from pydantic import Field, StringConstraints
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.travel import TravelStore
+from app.models.hotels import HotelCard, HotelRecommendation
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 from app.models.pois import PoiCard, PoiRecommendation
 from app.models.products import Product
@@ -26,13 +27,11 @@ async def present_products(
     ctx: RunContext[TravelStore],
     products: Annotated[list[Product], Field(min_length=1)],
 ) -> list[Product]:
-    """在当前叙述位置展示已查到的酒店、门票等商品，并保存到本次旅行的备选清单。
+    """展示查到的景点门票、大巴票、轮渡票等商品，并保存到本次旅行的备选清单。
 
-    住宿只展示用户已选定的停留地内的候选。
-    先查询并核实商品，使用真实预订链接和对应图片，无可靠图片或价格时留空。
-    同一旅行内相同预订链接更新已有备选，日期、房型和班次等信息保留在介绍或价格说明中。
-    同一批候选集中展示一次，后续比较或询问偏好时直接引用已展示的商品。
-    保存备选不代表用户已选定、确认或购买，不结束本轮咨询。
+    介绍当天行程时展示对应的景点门票。住宿候选用 display_hotels 展示。
+    使用查询返回的真实预订链接和对应图片，在介绍或价格说明中保留适用日期、场次和票种。
+    图片或价格缺失时留空。同一批商品集中展示一次，后续讨论时引用已展示的商品。
     """
     assert ctx.conversation_id is not None
     await ctx.deps.products.save(ctx.conversation_id, products)
@@ -58,6 +57,28 @@ async def display_poi(ctx: RunContext[TravelStore], poi: PoiRecommendation) -> P
         image_url=details.image_url,
         reason=poi.reason,
     )
+
+
+@DBOS.step()
+async def display_hotels(
+    ctx: RunContext[TravelStore],
+    hotels: Annotated[list[HotelRecommendation], Field(min_length=1)],
+) -> list[HotelCard]:
+    """在当前正文位置集中展示本次住宿的酒店或民宿候选。
+
+    先对用户选定的停留地和日期用飞猪 search-hotel 查询，再传入各候选的原始 shId
+    和本次推荐理由。卡片从查询记录读取名称、地址、图片、价格和预订入口。
+    """
+    assert ctx.conversation_id is not None
+    cards = []
+    for hotel in hotels:
+        details = await ctx.deps.hotels.get(ctx.conversation_id, hotel.hotel_id)
+        if details is None:
+            raise ModelRetry(
+                f"本次旅行没有找到飞猪住宿 {hotel.hotel_id}，请核对查询结果中的 shId。"
+            )
+        cards.append(HotelCard(**details.model_dump(), description=hotel.reason))
+    return cards
 
 
 @DBOS.step()
@@ -105,6 +126,7 @@ def register_tools(
     agent.tool(sequential=True)(present_products)
     agent.tool(sequential=True)(save_day_itinerary)
     agent.tool(sequential=True)(display_poi)
+    agent.tool(sequential=True)(display_hotels)
     agent.tool_plain(display_trains)
     agent.tool_plain(display_flights)
 
@@ -138,7 +160,7 @@ def register_tools(
         不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
         "--destination", "杭州", "--dep-date", "2026-12-01"]。
         search-poi 查到的景点可用结果中的 id 交给 display_poi 展示。
-        查询酒店或民宿前，等用户选定目的地，并将查询范围限定在已选定的停留地。
+        用户选定停留地后，用 search-hotel 查询酒店或民宿，将结果中的 shId 交给 display_hotels 展示。
         失败时根据返回的 error 和 message 说明查询情况。
         """
         commands = {
@@ -206,13 +228,16 @@ def register_tools(
                 "status": status,
             }
         if (
-            args[0] == "search-poi"
+            args[0] in {"search-poi", "search-hotel"}
             and isinstance(data := response.get("data"), dict)
             and isinstance(items := data.get("itemList"), list)
             and items
         ):
             assert ctx.conversation_id is not None
-            await ctx.deps.pois.save(ctx.conversation_id, items)
+            if args[0] == "search-poi":
+                await ctx.deps.pois.save(ctx.conversation_id, items)
+            else:
+                await ctx.deps.hotels.save(ctx.conversation_id, items)
         return response
 
     @agent.tool

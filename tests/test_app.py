@@ -993,3 +993,86 @@ async def test_present_products_continues_conversation(
             1 if invalid is None else 0
         )
     assert requests == 2
+
+
+@pytest.mark.anyio
+async def test_flyai_hotel_search_persists_cards(
+    configured, monkeypatch, tmp_path, store_factory
+):
+    store = await store_factory(tmp_path / "hotels.db")
+    response = {
+        "status": 0,
+        "data": {
+            "itemList": [
+                {"shId": "001", "name": "旧名称"},
+                {
+                    "shId": "001",
+                    "name": "测试民宿",
+                    "address": "西湖区",
+                    "brandName": None,
+                    "price": "¥513",
+                    "rate": "0",
+                    "mainPic": "https://example.com/hotel.jpg",
+                    "detailUrl": "https://example.com/hotel?shId=001",
+                },
+                {"name": "缺少 ID"},
+                {"shId": "002", "name": "测试酒店", "detailUrl": ""},
+            ]
+        },
+    }
+
+    def execute(command, **kwargs):
+        assert command[:2] == ["flyai", "search-hotel"]
+        return subprocess.CompletedProcess(command, 0, json.dumps(response), "")
+
+    monkeypatch.setattr(tools.subprocess, "run", execute)
+
+    def model(messages, info):
+        tool_names = {tool.name for tool in info.function_tools}
+        assert "display_hotels" in tool_names
+        assert "present_products" in tool_names
+        returned = [
+            part.content
+            for message in messages
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not returned:
+            part = ToolCallPart(
+                "call_flyai", {"args": ["search-hotel", "--dest-name", "杭州"]}
+            )
+        elif len(returned) == 1:
+            assert returned[0] == response
+            part = ToolCallPart(
+                "display_hotels",
+                {
+                    "hotels": [
+                        {"hotel_id": "001", "reason": "适合到西湖散步"},
+                        {"hotel_id": "002", "reason": "另一个住宿选择"},
+                    ]
+                },
+            )
+        else:
+            first, second = returned[1]
+            assert first.model_dump(mode="json") == {
+                "hotel_id": "001",
+                "name": "测试民宿",
+                "description": "适合到西湖散步",
+                "address": "西湖区",
+                "image_url": "https://example.com/hotel.jpg",
+                "purchase_url": "https://example.com/hotel?shId=001",
+                "price": "¥513",
+            }
+            assert second.purchase_url is None
+            part = TextPart("推荐完成")
+        return ModelResponse(parts=[part])
+
+    agent = agent_module.create_agent()
+    with agent.override(model=FunctionModel(model)):
+        result = await agent.run(
+            "推荐西湖附近的住宿", deps=store, conversation_id="hotel-test"
+        )
+    assert result.output == "推荐完成"
+    assert await store.hotels.get("other-trip", "001") is None
+    await store.delete_conversation("hotel-test")
+    assert await store.hotels.get("hotel-test", "001") is None

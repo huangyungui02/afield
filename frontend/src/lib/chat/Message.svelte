@@ -26,9 +26,15 @@
 	} = $props();
 	type Tool = Extract<UIMessage['parts'][number], { toolCallId: string }>;
 	type TransportTool = 'display_trains' | 'display_flights';
+	type Hotel = Omit<Product, 'purchase_url'> & {
+		hotel_id: string;
+		purchase_url: string | null;
+		address: string | null;
+	};
 	type Group =
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'products'; products: Product[] }
+		| { key: string; type: 'hotels'; hotels: Hotel[] }
 		| { key: string; type: 'poi'; poi: PoiRecommendation }
 		| { key: string; type: 'pois'; pois: PoiRecommendation[] }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
@@ -52,6 +58,12 @@
 						key: part.toolCallId,
 						type: 'products',
 						products: part.output as Product[]
+					});
+				} else if (name === 'display_hotels' && part.state === 'output-available') {
+					result.push({
+						key: part.toolCallId,
+						type: 'hotels',
+						hotels: part.output as Hotel[]
 					});
 				} else if (name === 'display_poi' && part.state === 'output-available') {
 					result.push({
@@ -123,6 +135,12 @@
 					<section aria-label="推荐商品">
 						{#each group.products as product, i (i)}
 							<ProductCard {product} />
+						{/each}
+					</section>
+				{:else if group.type === 'hotels'}
+					<section aria-label="推荐住宿">
+						{#each group.hotels as hotel (hotel)}
+							<ProductCard product={hotel} />
 						{/each}
 					</section>
 				{:else if group.type === 'poi'}

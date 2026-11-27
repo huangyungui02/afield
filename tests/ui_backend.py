@@ -22,6 +22,7 @@ from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, Functi
 
 from app.agents.tools import (
     display_flights,
+    display_hotels,
     display_poi,
     display_trains,
     present_products,
@@ -158,6 +159,38 @@ async def stream(messages, info):
             }
         else:
             yield "你更想看碉楼还是沿溪谷散步？"
+        return
+    if prompt == "住宿卡片测试":
+        last = messages[-1].parts[-1]
+        if isinstance(last, UserPromptPart):
+            yield "先查杭州西湖附近的住宿。"
+            yield {
+                0: DeltaToolCall(
+                    name="search_test_hotels",
+                    json_args="{}",
+                    tool_call_id="find-hotels",
+                )
+            }
+        elif (
+            isinstance(last, ToolReturnPart) and last.tool_name == "search_test_hotels"
+        ):
+            yield "这两家到西湖都方便。"
+            yield {
+                0: DeltaToolCall(
+                    name="display_hotels",
+                    json_args=json.dumps(
+                        {
+                            "hotels": [
+                                {"hotel_id": "001", "reason": "适合沿湖散步。"},
+                                {"hotel_id": "002", "reason": "适合想住得安静的人。"},
+                            ]
+                        }
+                    ),
+                    tool_call_id="hotels-test",
+                )
+            }
+        else:
+            yield "你更喜欢哪一家？"
         return
     if isinstance(messages[-1].parts[-1], UserPromptPart):
         if prompt == "问题卡测试":
@@ -334,6 +367,7 @@ agent = Agent(
 agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
 agent.tool(display_poi)
+agent.tool(display_hotels)
 agent.tool_plain(display_trains)
 agent.tool_plain(display_flights)
 
@@ -372,6 +406,27 @@ async def search_test_pois(ctx: RunContext[TravelStore]) -> list[str]:
 def current_time() -> str:
     """浏览器测试的本地时间工具。"""
     return "2026-11-06 10:00"
+
+
+@agent.tool
+@DBOS.step()
+async def search_test_hotels(ctx: RunContext[TravelStore]) -> list[str]:
+    assert ctx.conversation_id is not None
+    await ctx.deps.hotels.save(
+        ctx.conversation_id,
+        [
+            {
+                "shId": "001",
+                "name": "西湖测试酒店",
+                "address": "杭州西湖区测试路1号",
+                "price": "¥513",
+                "detailUrl": "https://example.com/hotel?hotelId=001",
+                "mainPic": "https://example.com/hotel.png",
+            },
+            {"shId": "002", "name": "西湖测试民宿"},
+        ],
+    )
+    return ["001", "002"]
 
 
 def create_app():

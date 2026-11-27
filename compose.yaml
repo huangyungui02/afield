@@ -37,9 +37,9 @@ services:
     init: true
 
   frontend:
-    image: node:22-bookworm-slim
-    working_dir: /app
-    command: ["sh", "-c", "corepack pnpm install --frozen-lockfile && corepack pnpm dev --host 0.0.0.0"]
+    build:
+      context: ./frontend
+      target: development
     ports:
       - "127.0.0.1:5173:5173"
     environment:
@@ -48,9 +48,8 @@ services:
       CHOKIDAR_USEPOLLING: "true"
       CHOKIDAR_INTERVAL: "1000"
     volumes:
-      - ./frontend:/app
-      - frontend-modules:/app/node_modules
-      - frontend-kit:/app/.svelte-kit
+      - ./frontend/src:/app/src:ro
+      - ./frontend/static:/app/static:ro
     depends_on:
       afield:
         condition: service_healthy
@@ -58,5 +57,3 @@ services:
 
 volumes:
   postgres-data:
-  frontend-modules:
-  frontend-kit:

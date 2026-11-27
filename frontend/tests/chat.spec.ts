@@ -992,6 +992,33 @@ for (const mobile of [false, true]) {
 	});
 }
 
+test('住宿卡片使用查询数据并在刷新后恢复', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('https://example.com/hotel.png', (route) => route.abort());
+	await page.goto('/');
+	await page.getByRole('textbox', { name: '旅行需求' }).fill('住宿卡片测试');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	for (const reload of [false, true]) {
+		if (reload) await page.reload();
+		await expect(page.getByText('你更喜欢哪一家？')).toBeVisible();
+		const hotels = page.getByRole('region', { name: '推荐住宿' });
+		await expect(hotels.getByText('西湖测试酒店', { exact: true })).toBeVisible();
+		await expect(hotels.getByText('西湖测试民宿', { exact: true })).toBeVisible();
+		await expect(hotels.getByText('杭州西湖区测试路1号')).toBeVisible();
+		await expect(hotels.getByText('¥513', { exact: true })).toBeVisible();
+		await expect(hotels.getByText('适合沿湖散步。')).toBeVisible();
+		await expect(hotels.getByRole('link')).toHaveCount(1);
+		await expect(hotels.getByRole('link', { name: '点击预订' })).toHaveAttribute(
+			'href',
+			'https://example.com/hotel?hotelId=001'
+		);
+		await expect(hotels.getByText('暂无图片')).toHaveCount(2);
+		const order = await page.locator('article').last().innerText();
+		expect(order.indexOf('这两家到西湖都方便')).toBeLessThan(order.indexOf('西湖测试酒店'));
+		expect(order.indexOf('西湖测试民宿')).toBeLessThan(order.indexOf('你更喜欢哪一家'));
+	}
+});
+
 for (const mobile of [false, true]) {
 	test(`${mobile ? '手机' : '桌面'}商品卡片穿插正文并在刷新后恢复`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });

@@ -53,7 +53,8 @@ docker compose up --build
 打开 **http://127.0.0.1:5173**。本地 Compose 启动 Vite 前端和 FastAPI 后端，支持前后端代码热更新。
 Vite 将 `/api` 代理到后端；前端通过用户名和密码登录，不包含服务端密钥。
 后端 API 在 `http://127.0.0.1:7932`，不挂载网页；`/docs` 可通过 Authorize 输入令牌调试。
-首次启动需要下载镜像及依赖，修改依赖后需重新构建或重启对应服务。
+首次构建需要下载镜像和依赖。前端的 pnpm 和依赖在构建镜像时安装。
+修改 `frontend/src` 或 `frontend/static` 会热更新，修改前端依赖或 Vite 配置后运行 `docker compose up --build`。
 
 启动时会自动创建 `.env` 中 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 配置的账号，直接使用该账号登录即可。已有同名账号时保留原密码；页面改密后，重启不会重置密码。暂不提供公开注册。
 

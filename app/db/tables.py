@@ -108,3 +108,14 @@ class Poi(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     raw_data: Mapped[dict] = mapped_column(JSONB)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Hotel(Base):
+    """会话中查询过的飞猪酒店和民宿。"""
+
+    __tablename__ = "hotels"
+
+    conversation_id: Mapped[str] = mapped_column(primary_key=True)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    raw_data: Mapped[dict] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

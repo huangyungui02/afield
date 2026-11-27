@@ -8,6 +8,7 @@
 		current_time: '核对北京时间',
 		save_day_itinerary: '整理每日行程',
 		present_products: '展示推荐商品',
+		display_hotels: '展示推荐住宿',
 		display_places: '展示推荐景点',
 		display_poi: '展示推荐景点',
 		display_pois: '展示推荐景点',

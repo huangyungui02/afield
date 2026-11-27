@@ -7,7 +7,11 @@
 	import type { Product } from '#lib/api.js';
 	import { ImageOff } from '@lucide/svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
-	let { product, header }: { product: Product; header?: Snippet } = $props();
+	type CardProduct = Omit<Product, 'purchase_url'> & {
+		purchase_url: string | null;
+		address?: string | null;
+	};
+	let { product, header }: { product: CardProduct; header?: Snippet } = $props();
 	let failedImage = $state<string | null>(null);
 </script>
 
@@ -46,6 +50,9 @@
 				<Card.Description class="text-sm leading-6 break-words max-sm:line-clamp-4"
 					>{product.description}</Card.Description
 				>
+				{#if product.address}
+					<p class="text-xs break-words text-muted-foreground">{product.address}</p>
+				{/if}
 			</Card.Header>
 		</div>
 		<Card.Footer
@@ -59,13 +66,15 @@
 				</p>
 			{:else}<p class="text-xs text-muted-foreground">价格以预订页面为准</p>{/if}
 
-			<a
-				href={product.purchase_url}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm text-sm font-medium text-primary underline underline-offset-4 hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-				>点击预订</a
-			>
+			{#if product.purchase_url}
+				<a
+					href={product.purchase_url}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm text-sm font-medium text-primary underline underline-offset-4 hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>点击预订</a
+				>
+			{/if}
 		</Card.Footer>
 	</div>
 </Card.Root>

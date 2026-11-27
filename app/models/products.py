@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 class Product(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
 
-    name: str = Field(description="真实商品名称，不包含火车票或机票")
+    name: str = Field(description="真实商品名称，例如景点门票、大巴票或轮渡票")
     description: str = Field(description="简短介绍或推荐理由，保留必要的平台提示")
     purchase_url: HttpUrl = Field(description="查询结果中的真实预订链接")
     image_url: HttpUrl | None = Field(
