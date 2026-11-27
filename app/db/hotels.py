@@ -7,16 +7,27 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db.tables import Hotel
-from app.models.hotels import HotelDetails
+from app.models.hotels import HotelDetails, HotelStay, SavedHotel
+
+
+def hotel_snapshot_id(search_id: str, hotel_id: str) -> str:
+    return f"{search_id}:{hotel_id}"
 
 
 class HotelStore:
     def __init__(self, engine: AsyncEngine):
         self.engine = engine
 
-    async def save(self, conversation_id: str, items: list[object]) -> None:
+    async def save(
+        self,
+        conversation_id: str,
+        search_id: str,
+        stay: HotelStay | None,
+        items: list[object],
+    ) -> None:
         records = {}
         fetched_at = datetime.now(UTC)
+        stay_data = stay.model_dump(mode="json") if stay else None
         for item in items:
             try:
                 details = HotelDetails.model_validate(item)
@@ -24,8 +35,8 @@ class HotelStore:
                 continue
             records[details.hotel_id] = {
                 "conversation_id": conversation_id,
-                "id": details.hotel_id,
-                "raw_data": item,
+                "id": hotel_snapshot_id(search_id, details.hotel_id),
+                "raw_data": {"item": item, "stay": stay_data},
                 "fetched_at": fetched_at,
             }
         if not records:
@@ -43,7 +54,15 @@ class HotelStore:
                 )
             )
 
-    async def get(self, conversation_id: str, hotel_id: str) -> HotelDetails | None:
+    async def get(self, conversation_id: str, snapshot_id: str) -> SavedHotel | None:
         async with AsyncSession(self.engine) as session:
-            record = await session.get(Hotel, (conversation_id, hotel_id))
-            return HotelDetails.model_validate(record.raw_data) if record else None
+            record = await session.get(Hotel, (conversation_id, snapshot_id))
+            if record is None:
+                return None
+            return SavedHotel.model_validate(
+                {
+                    **record.raw_data.get("item", record.raw_data),
+                    "stay": record.raw_data.get("stay"),
+                    "fetched_at": record.fetched_at,
+                }
+            )

@@ -67,6 +67,26 @@ export interface SavedPoi {
 	fetched_at: string;
 }
 
+export interface HotelStay {
+	destination: string;
+	check_in: string;
+	check_out: string;
+}
+
+export interface SavedHotel {
+	hotel_id: string;
+	name: string;
+	image_url: string | null;
+	address: string | null;
+	longitude: number | null;
+	latitude: number | null;
+	rating: number | null;
+	price: string | null;
+	purchase_url: string | null;
+	stay: HotelStay | null;
+	fetched_at: string;
+}
+
 export class ApiError extends Error {
 	constructor(
 		public status: number,

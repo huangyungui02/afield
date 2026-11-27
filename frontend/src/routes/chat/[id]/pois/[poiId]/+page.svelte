@@ -2,36 +2,11 @@
 	import { ArrowLeft, ArrowUpRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import PlaceLocation from '#lib/components/PlaceLocation.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	let poi = $derived(data.poi);
-	let location = $derived.by(() => {
-		const { longitude, latitude, name, address } = poi;
-		if (longitude == null || latitude == null) return null;
-
-		const embed = new URL('https://www.amap.com/ssr/embed/place');
-		embed.search = new URLSearchParams({
-			lng: String(longitude),
-			lat: String(latitude),
-			name,
-			...(address ? { address } : {}),
-			zoom: '15',
-			platform: 'pc',
-			src: 'afield'
-		}).toString();
-
-		const marker = new URL('https://uri.amap.com/marker');
-		marker.search = new URLSearchParams({
-			position: `${longitude},${latitude}`,
-			name,
-			coordinate: 'gaode',
-			src: 'afield',
-			callnative: '1'
-		}).toString();
-
-		return { embed: embed.href, marker: marker.href };
-	});
 	let failedImage = $state<string>();
 	const dateFormat = new Intl.DateTimeFormat('zh-CN', {
 		dateStyle: 'long',
@@ -73,33 +48,7 @@
 			{#if poi.description}
 				<p class="text-base leading-loose whitespace-pre-line sm:text-lg">{poi.description}</p>
 			{/if}
-			{#if location}
-				<section
-					aria-labelledby="location-title"
-					class="flex flex-col gap-3 border-t border-border pt-5"
-				>
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<h2 id="location-title" class="font-serif text-xl font-semibold">地理位置</h2>
-						<Button
-							href={location.marker}
-							target="_blank"
-							rel="noopener noreferrer"
-							variant="outline"
-							size="sm"
-						>
-							在高德地图中打开 <ArrowUpRight data-icon="inline-end" />
-						</Button>
-					</div>
-					<iframe
-						src={location.embed}
-						title={`${poi.name}的高德地图`}
-						class="h-72 w-full rounded-xl border border-border bg-muted sm:h-96"
-						loading="lazy"
-						referrerpolicy="strict-origin-when-cross-origin"
-						allowfullscreen
-					></iframe>
-				</section>
-			{/if}
+			<PlaceLocation place={poi} />
 			{#if poi.ticket?.name || poi.ticket?.price || poi.booking_url}
 				<section
 					aria-labelledby="ticket-title"

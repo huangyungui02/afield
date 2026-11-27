@@ -9,11 +9,12 @@ from typing import Annotated
 
 from dbos import DBOS
 from httpx2 import AsyncClient, HTTPError, InvalidURL
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, ValidationError
 from pydantic_ai import Agent, ModelRetry, RunContext
 
+from app.db.hotels import hotel_snapshot_id
 from app.db.travel import TravelStore
-from app.models.hotels import HotelCard, HotelRecommendation
+from app.models.hotels import HotelCard, HotelCards, HotelRecommendation, HotelStay
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 from app.models.pois import PoiCard, PoiRecommendation
 from app.models.products import Product
@@ -62,23 +63,43 @@ async def display_poi(ctx: RunContext[TravelStore], poi: PoiRecommendation) -> P
 @DBOS.step()
 async def display_hotels(
     ctx: RunContext[TravelStore],
+    search_id: Annotated[
+        str, Field(min_length=1, description="call_flyai 查询返回的 search_id")
+    ],
     hotels: Annotated[list[HotelRecommendation], Field(min_length=1)],
-) -> list[HotelCard]:
-    """在当前正文位置集中展示本次住宿的酒店或民宿候选。
+) -> HotelCards:
+    """在当前正文位置展示同一停留地、同一入住与退房时段的住宿候选。
 
-    先对用户选定的停留地和日期用飞猪 search-hotel 查询，再传入各候选的原始 shId
-    和本次推荐理由。卡片从查询记录读取名称、地址、图片、价格和预订入口。
+    先用飞猪 search-hotel 查询目的地和入住、退房日期，再传入该次查询的 search_id
+    和各候选的原始 shId。每家只写一句针对用户需求的推荐理由，评分、价格和地址由查询结果提供。
+    换停留地或换住宿时段时，按该段的日期重新查询并单独展示。
     """
     assert ctx.conversation_id is not None
     cards = []
+    stay = None
     for hotel in hotels:
-        details = await ctx.deps.hotels.get(ctx.conversation_id, hotel.hotel_id)
+        snapshot_id = hotel_snapshot_id(search_id, hotel.hotel_id)
+        details = await ctx.deps.hotels.get(ctx.conversation_id, snapshot_id)
         if details is None:
             raise ModelRetry(
-                f"本次旅行没有找到飞猪住宿 {hotel.hotel_id}，请核对查询结果中的 shId。"
+                f"该次飞猪查询没有找到住宿 {hotel.hotel_id}，请核对 search_id 和 shId。"
             )
-        cards.append(HotelCard(**details.model_dump(), description=hotel.reason))
-    return cards
+        stay = details.stay
+        if stay is None:
+            raise ModelRetry("请使用带入住和退房日期的飞猪查询结果展示住宿。")
+        cards.append(
+            HotelCard(
+                snapshot_id=snapshot_id,
+                name=details.name,
+                reason=hotel.reason,
+                image_url=details.image_url,
+                purchase_url=details.purchase_url,
+                price=details.price,
+                rating=details.rating,
+            )
+        )
+    assert stay is not None
+    return HotelCards(**stay.model_dump(), options=cards)
 
 
 @DBOS.step()
@@ -154,13 +175,14 @@ def register_tools(
     @agent.tool(sequential=True)
     @DBOS.step(name="create_agent.<locals>.call_flyai")
     async def call_flyai(ctx: RunContext[TravelStore], args: list[str]) -> dict:
-        """根据飞猪 Skill 执行旅行查询，成功时直接返回飞猪的 JSON 对象。
+        """根据飞猪 Skill 执行旅行查询，成功时返回飞猪的 JSON 对象。
 
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
         不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
         "--destination", "杭州", "--dep-date", "2026-12-01"]。
         search-poi 查到的景点可用结果中的 id 交给 display_poi 展示。
-        用户选定停留地后，用 search-hotel 查询酒店或民宿，将结果中的 shId 交给 display_hotels 展示。
+        用户选定停留地后，用 search-hotel 按入住、退房日期查询酒店或民宿。返回结果会附上
+        search_id，将它和候选的 shId 交给 display_hotels。
         失败时根据返回的 error 和 message 说明查询情况。
         """
         commands = {
@@ -237,7 +259,25 @@ def register_tools(
             if args[0] == "search-poi":
                 await ctx.deps.pois.save(ctx.conversation_id, items)
             else:
-                await ctx.deps.hotels.save(ctx.conversation_id, items)
+                assert ctx.tool_call_id is not None
+                flags = {
+                    "--dest-name": "destination",
+                    "--check-in-date": "check_in",
+                    "--check-out-date": "check_out",
+                }
+                stay_args = {}
+                for arg, next_arg in zip(args, [*args[1:], ""]):
+                    flag, separator, value = arg.partition("=")
+                    if flag in flags:
+                        stay_args[flags[flag]] = value if separator else next_arg
+                try:
+                    stay = HotelStay.model_validate(stay_args)
+                except ValidationError:
+                    stay = None
+                await ctx.deps.hotels.save(
+                    ctx.conversation_id, ctx.tool_call_id, stay, items
+                )
+                response["search_id"] = ctx.tool_call_id
         return response
 
     @agent.tool

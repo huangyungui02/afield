@@ -31,6 +31,7 @@ from app.agents.tools import (
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
 from app.main import create_app as create_backend
+from app.models.hotels import HotelStay
 from app.models.questions import Questions
 from app.settings import Settings
 
@@ -180,13 +181,23 @@ async def stream(messages, info):
                     name="display_hotels",
                     json_args=json.dumps(
                         {
+                            "search_id": "west-lake",
                             "hotels": [
                                 {"hotel_id": "001", "reason": "适合沿湖散步。"},
                                 {"hotel_id": "002", "reason": "适合想住得安静的人。"},
-                            ]
+                            ],
                         }
                     ),
                     tool_call_id="hotels-test",
+                )
+            }
+        elif isinstance(last, ToolReturnPart) and last.tool_call_id == "hotels-test":
+            yield "下一段住宿在临安。"
+            yield {
+                0: DeltaToolCall(
+                    name="display_hotels",
+                    json_args='{"search_id":"linan","hotels":[{"hotel_id":"003","reason":"方便去青山湖。"}]}',
+                    tool_call_id="linan-hotels-test",
                 )
             }
         else:
@@ -414,19 +425,32 @@ async def search_test_hotels(ctx: RunContext[TravelStore]) -> list[str]:
     assert ctx.conversation_id is not None
     await ctx.deps.hotels.save(
         ctx.conversation_id,
+        "west-lake",
+        HotelStay(
+            destination="杭州西湖", check_in="2026-12-01", check_out="2026-12-03"
+        ),
         [
             {
                 "shId": "001",
                 "name": "西湖测试酒店",
                 "address": "杭州西湖区测试路1号",
+                "latitude": "30.224256",
+                "longitude": "120.137519",
+                "rate": "4.6",
                 "price": "¥513",
                 "detailUrl": "https://example.com/hotel?hotelId=001",
                 "mainPic": "https://example.com/hotel.png",
             },
-            {"shId": "002", "name": "西湖测试民宿"},
+            {"shId": "002", "name": "西湖测试民宿", "rate": "0"},
         ],
     )
-    return ["001", "002"]
+    await ctx.deps.hotels.save(
+        ctx.conversation_id,
+        "linan",
+        HotelStay(destination="临安", check_in="2026-12-03", check_out="2026-12-04"),
+        [{"shId": "003", "name": "临安测试民宿"}],
+    )
+    return ["west-lake", "linan"]
 
 
 def create_app():

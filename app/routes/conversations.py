@@ -1,4 +1,4 @@
-"""会话、景点详情和商品备选接口。"""
+"""会话、景点与住宿详情和商品备选接口。"""
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -14,6 +14,7 @@ from app.dependencies import (
     require_conversation,
 )
 from app.models.conversations import ConversationSummary, ConversationTitle
+from app.models.hotels import SavedHotel
 from app.models.pois import SavedPoi
 
 router = APIRouter(
@@ -88,6 +89,22 @@ async def get_poi(
     if poi is None:
         raise HTTPException(404, "未找到此景点")
     return poi
+
+
+@router.get(
+    "/{conversation_id}/hotels/{snapshot_id}",
+    response_model=SavedHotel,
+    dependencies=[Depends(require_conversation)],
+)
+async def get_hotel(
+    conversation_id: str,
+    snapshot_id: str,
+    store: TravelStore = Depends(get_store),
+):
+    hotel = await store.hotels.get(conversation_id, snapshot_id)
+    if hotel is None:
+        raise HTTPException(404, "未找到此住宿")
+    return hotel
 
 
 @router.delete(

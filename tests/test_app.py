@@ -24,6 +24,7 @@ from starlette.testclient import TestClient
 
 from app.agents import main as agent_module
 from app.agents import maps, tools
+from app.models.hotels import HotelStay
 from app.settings import Settings
 
 
@@ -1011,12 +1012,14 @@ async def test_flyai_hotel_search_persists_cards(
                     "address": "西湖区",
                     "brandName": None,
                     "price": "¥513",
-                    "rate": "0",
+                    "rate": "4.6",
+                    "longitude": "120.137519",
+                    "latitude": "30.224256",
                     "mainPic": "https://example.com/hotel.jpg",
                     "detailUrl": "https://example.com/hotel?shId=001",
                 },
                 {"name": "缺少 ID"},
-                {"shId": "002", "name": "测试酒店", "detailUrl": ""},
+                {"shId": "002", "name": "测试酒店", "detailUrl": "", "rate": "0"},
             ]
         },
     }
@@ -1039,31 +1042,48 @@ async def test_flyai_hotel_search_persists_cards(
         ]
         if not returned:
             part = ToolCallPart(
-                "call_flyai", {"args": ["search-hotel", "--dest-name", "杭州"]}
+                "call_flyai",
+                {
+                    "args": [
+                        "search-hotel",
+                        "--dest-name",
+                        "杭州",
+                        "--check-in-date",
+                        "2026-12-04",
+                        "--check-out-date=2026-12-06",
+                    ]
+                },
+                tool_call_id="find-hotels",
             )
         elif len(returned) == 1:
-            assert returned[0] == response
+            assert returned[0] == {**response, "search_id": "find-hotels"}
             part = ToolCallPart(
                 "display_hotels",
                 {
+                    "search_id": "find-hotels",
                     "hotels": [
                         {"hotel_id": "001", "reason": "适合到西湖散步"},
                         {"hotel_id": "002", "reason": "另一个住宿选择"},
-                    ]
+                    ],
                 },
             )
         else:
-            first, second = returned[1]
-            assert first.model_dump(mode="json") == {
-                "hotel_id": "001",
+            group = returned[1].model_dump(mode="json")
+            assert group["destination"] == "杭州"
+            assert group["check_in"] == "2026-12-04"
+            assert group["check_out"] == "2026-12-06"
+            first, second = group["options"]
+            assert first == {
+                "snapshot_id": "find-hotels:001",
                 "name": "测试民宿",
-                "description": "适合到西湖散步",
-                "address": "西湖区",
+                "reason": "适合到西湖散步",
                 "image_url": "https://example.com/hotel.jpg",
                 "purchase_url": "https://example.com/hotel?shId=001",
                 "price": "¥513",
+                "rating": 4.6,
             }
-            assert second.purchase_url is None
+            assert second["purchase_url"] is None
+            assert second["rating"] is None
             part = TextPart("推荐完成")
         return ModelResponse(parts=[part])
 
@@ -1073,6 +1093,18 @@ async def test_flyai_hotel_search_persists_cards(
             "推荐西湖附近的住宿", deps=store, conversation_id="hotel-test"
         )
     assert result.output == "推荐完成"
-    assert await store.hotels.get("other-trip", "001") is None
+    hotel = await store.hotels.get("hotel-test", "find-hotels:001")
+    assert hotel is not None
+    assert hotel.address == "西湖区"
+    assert (hotel.longitude, hotel.latitude) == (120.137519, 30.224256)
+    await store.hotels.save(
+        "hotel-test",
+        "later-hotels",
+        HotelStay(destination="杭州", check_in="2026-12-08", check_out="2026-12-09"),
+        [{"shId": "001", "name": "测试民宿", "price": "¥680"}],
+    )
+    assert (await store.hotels.get("hotel-test", "find-hotels:001")).price == "¥513"
+    assert (await store.hotels.get("hotel-test", "later-hotels:001")).price == "¥680"
+    assert await store.hotels.get("other-trip", "find-hotels:001") is None
     await store.delete_conversation("hotel-test")
-    assert await store.hotels.get("hotel-test", "001") is None
+    assert await store.hotels.get("hotel-test", "find-hotels:001") is None

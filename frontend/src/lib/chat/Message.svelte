@@ -8,6 +8,7 @@
 	import ProductCard, { type Product } from './ProductCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
+	import HotelCards, { type HotelCards as HotelOptions } from './HotelCards.svelte';
 	import type { questionCard } from './questions.js';
 	let {
 		message,
@@ -26,15 +27,10 @@
 	} = $props();
 	type Tool = Extract<UIMessage['parts'][number], { toolCallId: string }>;
 	type TransportTool = 'display_trains' | 'display_flights';
-	type Hotel = Omit<Product, 'purchase_url'> & {
-		hotel_id: string;
-		purchase_url: string | null;
-		address: string | null;
-	};
 	type Group =
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'products'; products: Product[] }
-		| { key: string; type: 'hotels'; hotels: Hotel[] }
+		| { key: string; type: 'hotels'; hotels: HotelOptions }
 		| { key: string; type: 'poi'; poi: PoiRecommendation }
 		| { key: string; type: 'pois'; pois: PoiRecommendation[] }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
@@ -63,7 +59,7 @@
 					result.push({
 						key: part.toolCallId,
 						type: 'hotels',
-						hotels: part.output as Hotel[]
+						hotels: part.output as HotelOptions
 					});
 				} else if (name === 'display_poi' && part.state === 'output-available') {
 					result.push({
@@ -138,11 +134,7 @@
 						{/each}
 					</section>
 				{:else if group.type === 'hotels'}
-					<section aria-label="推荐住宿">
-						{#each group.hotels as hotel (hotel)}
-							<ProductCard product={hotel} />
-						{/each}
-					</section>
+					<HotelCards hotels={group.hotels} conversationId={detail.summary.id} />
 				{:else if group.type === 'poi'}
 					<section aria-label="推荐景点" class="my-2 min-w-0">
 						<PoiCard poi={group.poi} conversationId={detail.summary.id} horizontal />

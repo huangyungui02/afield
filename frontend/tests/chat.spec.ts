@@ -992,31 +992,68 @@ for (const mobile of [false, true]) {
 	});
 }
 
-test('住宿卡片使用查询数据并在刷新后恢复', async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.route('https://example.com/hotel.png', (route) => route.abort());
+test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 844 });
+	await page.route('https://example.com/hotel.png', (route) =>
+		route.fulfill({
+			contentType: 'image/svg+xml',
+			body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="green"/></svg>'
+		})
+	);
+	await page.route(/^https:\/\/www\.amap\.com\/ssr\/embed\/place\?/, (route) =>
+		route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<p>高德地图占位</p>' })
+	);
 	await page.goto('/');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('住宿卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	for (const reload of [false, true]) {
 		if (reload) await page.reload();
 		await expect(page.getByText('你更喜欢哪一家？')).toBeVisible();
-		const hotels = page.getByRole('region', { name: '推荐住宿' });
+		const hotels = page.getByRole('region', { name: '推荐住宿 杭州西湖' });
+		const linan = page.getByRole('region', { name: '推荐住宿 临安' });
+		await expect(hotels.getByText('入住 2026-12-01')).toBeVisible();
+		await expect(hotels.getByText('退房 2026-12-03')).toBeVisible();
+		await expect(linan.getByText('入住 2026-12-03')).toBeVisible();
+		await expect(linan.getByText('退房 2026-12-04')).toBeVisible();
+		await expect(linan.getByText('临安测试民宿')).toBeVisible();
 		await expect(hotels.getByText('西湖测试酒店', { exact: true })).toBeVisible();
 		await expect(hotels.getByText('西湖测试民宿', { exact: true })).toBeVisible();
-		await expect(hotels.getByText('杭州西湖区测试路1号')).toBeVisible();
+		await expect(hotels.getByText('杭州西湖区测试路1号')).toHaveCount(0);
+		await expect(hotels.getByText('评分 4.6')).toBeVisible();
+		await expect(hotels.getByText(/评分/)).toHaveCount(1);
 		await expect(hotels.getByText('¥513', { exact: true })).toBeVisible();
 		await expect(hotels.getByText('适合沿湖散步。')).toBeVisible();
-		await expect(hotels.getByRole('link')).toHaveCount(1);
+		const cover = hotels.getByRole('link', { name: '查看西湖测试酒店详情' }).locator('img');
+		await expect(cover).toBeVisible();
+		const { width, height } = (await cover.boundingBox())!;
+		expect(width).toBeGreaterThan(64);
+		expect(width / height).toBeCloseTo(4 / 3);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+			true
+		);
 		await expect(hotels.getByRole('link', { name: '点击预订' })).toHaveAttribute(
 			'href',
 			'https://example.com/hotel?hotelId=001'
 		);
-		await expect(hotels.getByText('暂无图片')).toHaveCount(2);
 		const order = await page.locator('article').last().innerText();
 		expect(order.indexOf('这两家到西湖都方便')).toBeLessThan(order.indexOf('西湖测试酒店'));
 		expect(order.indexOf('西湖测试民宿')).toBeLessThan(order.indexOf('你更喜欢哪一家'));
 	}
+	const details = page.getByRole('link', { name: '查看西湖测试酒店详情' });
+	await details.click();
+	await expect(page.getByRole('heading', { name: '西湖测试酒店' })).toBeVisible();
+	await expect(page.getByText('杭州西湖区测试路1号')).toBeVisible();
+	const map = page.getByTitle('西湖测试酒店的高德地图');
+	await expect(map).toHaveAttribute('src', /lng=120\.137519&lat=30\.224256/);
+	await expect(map.contentFrame().getByText('高德地图占位')).toBeVisible();
+	await expect(page.getByRole('link', { name: '去飞猪预订' })).toHaveAttribute(
+		'href',
+		'https://example.com/hotel?hotelId=001'
+	);
+	await page.reload();
+	await expect(page.getByRole('heading', { name: '西湖测试酒店' })).toBeVisible();
+	await page.getByRole('link', { name: '返回对话' }).click();
+	await expect(details).toBeVisible();
 });
 
 for (const mobile of [false, true]) {
