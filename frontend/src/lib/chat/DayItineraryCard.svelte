@@ -1,13 +1,16 @@
 <script lang="ts">
 	import type { SavedDayItinerary } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import DayItineraryMapDialog from './DayItineraryMapDialog.svelte';
 	import Markdown from './Markdown.svelte';
 
 	let {
 		itinerary,
+		conversationId,
 		replaced = false
 	}: {
 		itinerary: SavedDayItinerary;
+		conversationId: string;
 		replaced?: boolean;
 	} = $props();
 </script>
@@ -21,7 +24,11 @@
 			<time datetime={itinerary.date} class="text-sm text-muted-foreground">{itinerary.date}</time>
 			<h3 class="font-medium break-words">{itinerary.title}</h3>
 		</div>
-		{#if replaced}<Badge variant="outline">已有新版行程</Badge>{/if}
+		{#if replaced}
+			<Badge variant="outline">已有新版行程</Badge>
+		{:else if itinerary.has_map}
+			<DayItineraryMapDialog {conversationId} {itinerary} />
+		{/if}
 	</header>
 	<ol class="flex flex-col gap-5 border-l border-border pl-4">
 		{#each itinerary.items as item (item)}

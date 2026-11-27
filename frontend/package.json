@@ -56,6 +56,7 @@
 	},
 	"dependencies": {
 		"@ai-sdk/svelte": "^4.0.326",
+		"@amap/amap-jsapi-loader": "^1.0.1",
 		"@aparajita/capacitor-secure-storage": "^8.0.1",
 		"@capacitor/core": "^8.6.0",
 		"@capacitor/ios": "^8.6.0",

@@ -15,7 +15,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext
 from app.db.hotels import hotel_snapshot_id
 from app.db.travel import TravelStore
 from app.models.hotels import HotelCard, HotelCards, HotelRecommendation, HotelStay
-from app.models.itineraries import DayItinerary, SavedDayItinerary
+from app.models.itineraries import DayItinerary, DayItineraryCard
 from app.models.pois import PoiCard, PoiRecommendation
 from app.models.products import Product
 from app.models.questions import Questions
@@ -125,17 +125,26 @@ async def display_flights(flights: Flights) -> Flights:
 @DBOS.step()
 async def save_day_itinerary(
     ctx: RunContext[TravelStore], itinerary: DayItinerary
-) -> SavedDayItinerary:
+) -> DayItineraryCard:
     """交通住宿已确认后，保存并展示一天的完整行程，然后可继续规划下一天。
 
     按实际日期逐天提交，包含游览、用餐、休息、市内移动及必要缓冲。
+    给确实会到访的景点、住宿、车站等关键地点附上 consult_map 核实的高德 POI ID。
+    计划到访但位置还待核实时保留该站，ID 留空；时间缓冲等没有具体地点的安排无需标注。
     填写建议开始时间，结束时间不确定时留空；描述可附已核实的信息来源和日期，无法核实的内容明确说明。
     修改某天时重新提交该天完整内容，覆盖当天而保留其他日期；卡片展示后正文不重复时间线。
     """
     assert ctx.conversation_id is not None and ctx.tool_call_id is not None
-    return await ctx.deps.itineraries.save(
-        ctx.conversation_id, itinerary, ctx.tool_call_id
+    place_ids = {
+        item.map_stop.amap_place_id
+        for item in itinerary.items
+        if item.map_stop and item.map_stop.amap_place_id
+    }
+    places = await ctx.deps.places.map_places(ctx.conversation_id, place_ids)
+    saved = await ctx.deps.itineraries.save(
+        ctx.conversation_id, itinerary, ctx.tool_call_id, map_places=places
     )
+    return saved.card()
 
 
 def register_tools(
@@ -159,6 +168,7 @@ def register_tools(
 
         requirement 用自然语言说明问题，并提供本次任务所需的城市、具体地点、交通方式、日期时间和限制；
         路线规划说明起终点和交通偏好。地图助手看不到聊天历史，需交代必要的已知信息。
+        制定地图点位时，集中核对当天关键到访地点的高德 POI ID。
         根据返回的查询依据、预计耗时和未核实事项安排当天行程；信息不足时补充后再查询。
         """
         assert ctx.conversation_id is not None

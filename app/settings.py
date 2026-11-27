@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, SecretStr, StringConstraints
+from pydantic import Field, SecretStr, StringConstraints, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.models.auth import Password, Username
@@ -37,6 +37,10 @@ class Settings(BaseSettings):
         validation_alias="AMAP_MAPS_API_KEY", min_length=1
     )
     amap_max_concurrent_calls: int = Field(default=3, ge=1)
+    amap_jsapi_key: SecretStr = Field(validation_alias="AMAP_JSAPI_KEY", min_length=1)
+    amap_jsapi_security_code: SecretStr = Field(
+        validation_alias="AMAP_JSAPI_SECURITY_CODE", min_length=1
+    )
     qweather_api_host: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1)
     ] = Field(validation_alias="QWEATHER_API_HOST")
@@ -47,3 +51,8 @@ class Settings(BaseSettings):
     logfire_token: SecretStr = SecretStr("")
     logfire_environment: str = "development"
     logfire_include_content: bool = False
+
+    @field_validator("amap_jsapi_key", "amap_jsapi_security_code", mode="before")
+    @classmethod
+    def strip_jsapi_credentials(cls, value):
+        return value.strip() if isinstance(value, str) else value

@@ -1,0 +1,214 @@
+<script lang="ts">
+	import { MapPin, X } from '@lucide/svelte';
+	import { onMount, tick } from 'svelte';
+	import {
+		api,
+		apiUrl,
+		ApiError,
+		type ItineraryMapData,
+		type SavedDayItinerary
+	} from '#lib/api.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { itineraryMarkers, loadMapSdk, type ItineraryMapInstance } from '#lib/maps.js';
+	import Markdown from './Markdown.svelte';
+
+	let { conversationId, itinerary }: { conversationId: string; itinerary: SavedDayItinerary } =
+		$props();
+	let open = $state(false);
+	let data = $state.raw<ItineraryMapData>();
+	let requestError = $state<ApiError | Error>();
+	let selection = $state<number>();
+	let mapStatus = $state<'loading' | 'ready' | 'failed'>('loading');
+	let mapAttempt = $state(0);
+	let map: ItineraryMapInstance | undefined;
+	let request: AbortController | undefined;
+	let stopList = $state<HTMLOListElement>();
+
+	async function loadStops() {
+		request?.abort();
+		const controller = new AbortController();
+		request = controller;
+		requestError = undefined;
+		const query = new URLSearchParams({ itinerary_id: itinerary.id });
+		try {
+			const result = await api<ItineraryMapData>(
+				`/conversations/${encodeURIComponent(conversationId)}/itineraries/${itinerary.date}/map?${query}`,
+				{ signal: controller.signal }
+			);
+			if (!controller.signal.aborted) data = result;
+		} catch (error) {
+			if (!controller.signal.aborted) {
+				requestError = error instanceof ApiError ? error : new Error('无法读取行程地点');
+			}
+		}
+	}
+
+	function changeOpen(value: boolean) {
+		open = value;
+		if (value) {
+			void loadStops();
+		} else {
+			request?.abort();
+			data = undefined;
+			selection = undefined;
+		}
+	}
+
+	onMount(() => () => request?.abort());
+
+	async function selectStop(itemIndex: number) {
+		selection = itemIndex;
+		await tick();
+		if (selection !== itemIndex) return;
+		stopList?.querySelector(`[data-stop="${itemIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+	}
+
+	function mountMap(container: HTMLElement) {
+		const snapshot = data;
+		if (!snapshot) return;
+		const serviceHost = new URL('/_AMapService', new URL(apiUrl(''), location.href)).href;
+		let disposed = false;
+		let instance: ItineraryMapInstance | undefined;
+		mapStatus = 'loading';
+		const timer = setTimeout(() => (mapStatus = 'failed'), 15_000);
+
+		void loadMapSdk(snapshot.jsapi_key, serviceHost)
+			.then((sdk) => {
+				if (disposed) return;
+				const activeMap = new sdk.Map(container, { viewMode: '2D' });
+				instance = map = activeMap;
+				const markers = itineraryMarkers(sdk, snapshot.stops, selectStop);
+				activeMap.on('complete', () => {
+					if (disposed) return;
+					activeMap.setFitView(markers, true, [28, 28, 28, 28], 16);
+					clearTimeout(timer);
+					mapStatus = 'ready';
+				});
+				activeMap.add(markers);
+			})
+			.catch(() => {
+				if (disposed) return;
+				clearTimeout(timer);
+				mapStatus = 'failed';
+			});
+
+		return () => {
+			disposed = true;
+			clearTimeout(timer);
+			instance?.destroy();
+			if (map === instance) map = undefined;
+		};
+	}
+</script>
+
+<Dialog.Root {open} onOpenChange={changeOpen}>
+	<Dialog.Trigger>
+		{#snippet child({ props })}
+			<Button {...props} variant="outline" size="sm">
+				<MapPin data-icon="inline-start" />查看地图
+			</Button>
+		{/snippet}
+	</Dialog.Trigger>
+	<Dialog.Content
+		class="max-sm:h-dvh max-sm:max-w-full max-sm:grid-rows-[minmax(0,1fr)] max-sm:rounded-none max-sm:px-0 max-sm:pt-[calc(1rem+env(safe-area-inset-top))] max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:ring-0 sm:max-h-[90dvh] sm:max-w-4xl"
+		showCloseButton={false}
+	>
+		<div class="flex min-h-0 flex-col gap-3 sm:gap-4">
+			<Dialog.Header class="flex-row items-start justify-between gap-3 text-left max-sm:px-4">
+				<div class="flex min-w-0 flex-col gap-1.5">
+					<Dialog.Title
+						class="text-base leading-snug font-semibold wrap-anywhere max-sm:line-clamp-2 sm:text-lg"
+					>
+						{itinerary.title}
+					</Dialog.Title>
+					<Dialog.Description class="order-first text-xs leading-4">
+						行程地图 · <time datetime={itinerary.date}>{itinerary.date}</time>
+					</Dialog.Description>
+				</div>
+				<Dialog.Close
+					class={buttonVariants({
+						variant: 'ghost',
+						size: 'icon',
+						class: 'liquid-glass size-11 rounded-full'
+					})}
+					aria-label="关闭地图"
+				>
+					<X aria-hidden="true" />
+				</Dialog.Close>
+			</Dialog.Header>
+			{#if open}
+				{#if data}
+					<div
+						class="grid min-h-0 flex-1 grid-rows-[minmax(0,min(42dvh,23rem))_minmax(0,1fr)] gap-3 sm:h-[min(28rem,65dvh)] sm:flex-none sm:grid-cols-[minmax(0,1fr)_16rem] sm:grid-rows-1 sm:gap-4"
+					>
+						<div class="relative min-h-0 overflow-hidden border-y bg-muted sm:rounded-lg sm:border">
+							{#key mapAttempt}<div
+									class="size-full"
+									aria-label="高德行程地图"
+									{@attach mountMap}
+								></div>{/key}
+							{#if mapStatus !== 'ready'}
+								<div class="absolute inset-0 grid place-items-center bg-muted p-4">
+									{#if mapStatus === 'failed'}
+										<div class="flex flex-col items-center gap-3" role="status">
+											<p>地图加载失败</p>
+											<Button variant="outline" size="sm" onclick={() => (mapAttempt += 1)}
+												>重试地图</Button
+											>
+										</div>
+									{:else}<p role="status">正在加载地图…</p>{/if}
+								</div>
+							{/if}
+						</div>
+						<div class="min-h-0 overflow-y-auto max-sm:px-3">
+							<ol bind:this={stopList} aria-label="行程地点" class="flex flex-col gap-2">
+								{#each data.stops as stop, index (stop.item_index)}
+									{@const item = itinerary.items[stop.item_index]}
+									<li data-stop={stop.item_index}>
+										<Button
+											class="h-auto w-full justify-start gap-3 px-2 py-2 text-left whitespace-normal"
+											variant={selection === stop.item_index ? 'secondary' : 'ghost'}
+											aria-expanded={selection === stop.item_index}
+											onclick={() => {
+												void selectStop(stop.item_index);
+												if (stop.place) map?.setCenter([stop.place.longitude, stop.place.latitude]);
+											}}
+										>
+											<span class="shrink-0 text-muted-foreground">{index + 1}</span>
+											<span class="flex min-w-0 flex-col gap-1">
+												<span>{stop.title}</span>
+												<span class="text-xs text-muted-foreground">
+													<span class="whitespace-nowrap">
+														<time datetime={stop.start_time}>{stop.start_time.slice(0, 5)}</time
+														>{#if item?.end_time}–<time datetime={item.end_time}
+																>{item.end_time.slice(0, 5)}</time
+															>{/if}
+													</span>
+													{#if stop.place?.name}· {stop.place.name}{/if}
+												</span>
+											</span>
+										</Button>
+										{#if selection === stop.item_index && item?.description}
+											<div class="min-w-0 px-6 pt-1 pb-2">
+												<Markdown text={item.description} />
+											</div>
+										{/if}
+									</li>
+								{/each}
+							</ol>
+						</div>
+					</div>
+				{:else if requestError}
+					<div class="flex flex-col gap-3 max-sm:px-4">
+						<Alert.Root><Alert.Description>{requestError.message}</Alert.Description></Alert.Root>
+						{#if !(requestError instanceof ApiError && requestError.status === 409)}
+							<Button variant="outline" class="self-start" onclick={loadStops}>重新读取</Button>
+						{/if}
+					</div>
+				{:else}<p class="max-sm:px-4" role="status">正在读取行程地点…</p>{/if}
+			{/if}
+		</div>
+	</Dialog.Content>
+</Dialog.Root>

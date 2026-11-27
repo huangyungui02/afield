@@ -120,6 +120,7 @@
 				{:else if group.type === 'itinerary'}
 					<DayItineraryCard
 						itinerary={group.itinerary}
+						conversationId={detail.summary.id}
 						replaced={!busy &&
 							Boolean(
 								detail.itineraries?.some(

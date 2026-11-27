@@ -1,6 +1,8 @@
 """会话、景点与住宿详情和商品备选接口。"""
 
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.chat.workflows import Replies
 from app.db.conversations import ConversationStore
@@ -10,12 +12,15 @@ from app.dependencies import (
     get_conversations,
     get_current_user,
     get_replies,
+    get_settings,
     get_store,
     require_conversation,
 )
 from app.models.conversations import ConversationSummary, ConversationTitle
 from app.models.hotels import SavedHotel
+from app.models.itineraries import ItineraryMap, ItineraryMapStop
 from app.models.pois import SavedPoi
+from app.settings import Settings
 
 router = APIRouter(
     prefix="/api/conversations", dependencies=[Depends(get_current_user)]
@@ -68,11 +73,48 @@ async def get_conversation(
     record.outcome = await replies.outcome(conversation_id, record.outcome)
     return {
         "products": await store.products.list(conversation_id),
-        "itineraries": await store.itineraries.list(conversation_id),
+        "itineraries": [
+            day.card() for day in await store.itineraries.list(conversation_id)
+        ],
         "recovery": checkpoint,
         "summary": ConversationSummary.model_validate(record),
         "messages": replies.ui_messages(conversation.messages),
     }
+
+
+@router.get(
+    "/{conversation_id}/itineraries/{day}/map",
+    dependencies=[Depends(require_conversation)],
+)
+async def get_itinerary_map(
+    conversation_id: str,
+    day: date,
+    itinerary_id: str,
+    response: Response,
+    store: TravelStore = Depends(get_store),
+    settings: Settings = Depends(get_settings),
+) -> ItineraryMap:
+    itinerary = await store.itineraries.get(conversation_id, day)
+    if itinerary is None:
+        raise HTTPException(404, "未找到当天行程")
+    if itinerary.id != itinerary_id:
+        raise HTTPException(409, "已有新版行程，请从新版卡片查看地图。")
+
+    stops = [
+        ItineraryMapStop(
+            item_index=index,
+            title=item.title,
+            start_time=item.start_time,
+            place=itinerary.map_places.get(item.map_stop.amap_place_id or ""),
+        )
+        for index, item in enumerate(itinerary.items)
+        if item.map_stop is not None
+    ]
+    response.headers["Cache-Control"] = "no-store"
+    return ItineraryMap(
+        stops=stops,
+        jsapi_key=settings.amap_jsapi_key.get_secret_value(),
+    )
 
 
 @router.get(

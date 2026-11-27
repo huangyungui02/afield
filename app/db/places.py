@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db.tables import Place
+from app.models.itineraries import ItineraryPlace
 
 
 class PlaceStore:
@@ -43,3 +44,25 @@ class PlaceStore:
                 .order_by(Place.id)
             )
             return list(details)
+
+    async def map_places(
+        self, conversation_id: str, place_ids: set[str]
+    ) -> dict[str, ItineraryPlace]:
+        if not place_ids:
+            return {}
+        async with AsyncSession(self.engine) as session:
+            places = await session.scalars(
+                select(Place).where(
+                    Place.conversation_id == conversation_id, Place.id.in_(place_ids)
+                )
+            )
+            return {
+                place.id: ItineraryPlace(
+                    id=place.id,
+                    name=place.name,
+                    longitude=place.longitude,
+                    latitude=place.latitude,
+                )
+                for place in places
+                if place.longitude is not None and place.latitude is not None
+            }

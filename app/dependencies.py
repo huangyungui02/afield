@@ -4,6 +4,7 @@ from typing import Annotated, cast
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from httpx2 import AsyncBaseTransport
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import Authentication
@@ -17,6 +18,10 @@ from app.settings import Settings
 
 async def get_settings(request: Request) -> Settings:
     return cast(Settings, request.app.state.settings)
+
+
+async def get_amap_transport(request: Request) -> AsyncBaseTransport:
+    return cast(AsyncBaseTransport, request.app.state.amap_transport)
 
 
 def get_auth(request: Request) -> Authentication:

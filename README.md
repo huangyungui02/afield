@@ -34,6 +34,7 @@ openssl rand -hex 32
 | `DBOS_DATABASE_URL` | 否 | 默认与业务数据库共用，DBOS 使用独立 schema |
 | `DASHSCOPE_API_KEY` | 是 | [百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key) |
 | `AMAP_MAPS_API_KEY` | 是 | [高德开放平台](https://console.amap.com/)的 Web 服务 Key |
+| `AMAP_JSAPI_KEY`、`AMAP_JSAPI_SECURITY_CODE` | 是 | 每日行程地图使用的高德 Web 端 JS API Key 和安全密钥，由后端读取 |
 | `AMAP_MAX_CONCURRENT_CALLS` | 否 | 默认 `3`，单后端进程内高德地点和路线查询的共享并发上限 |
 | `QWEATHER_API_HOST` | 是 | [和风天气控制台](https://console.qweather.com/)分配的专属域名，不含 `https://` |
 | `QWEATHER_API_KEY` | 是 | 和风天气 API Key，用于按地名查询 1–10 天的逐日预报 |

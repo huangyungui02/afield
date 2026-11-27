@@ -50,7 +50,7 @@ for (const mobile of [false, true]) {
 		expect(creates).toBe(1);
 		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
 		await newTravel.click();
-		await expect(page).toHaveURL('http://127.0.0.1:5179/');
+		await expect(page).toHaveURL('/');
 		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
 		await expect(newTravel).toBeDisabled();
 		await page.reload();
@@ -236,7 +236,7 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	await page.getByRole('button', { name: `删除 ${prompt}` }).click();
 	await expect(page.getByRole('alertdialog')).toBeVisible();
 	await page.getByRole('button', { name: '确认删除', exact: true }).click();
-	await expect(page).toHaveURL('http://127.0.0.1:5179/');
+	await expect(page).toHaveURL('/');
 	const deletedId = new URL(firstUrl).pathname.split('/').at(-1)!;
 	await expect.poll(() => cachedConversation(page, deletedId)).toBeUndefined();
 	expect(errors).toEqual([]);
@@ -521,7 +521,7 @@ async function startBackgroundReply(page: Page, withHistory = false) {
 test('切换会话和刷新会恢复正在执行的回复，输出不重复', async ({ page }) => {
 	const url = await startBackgroundReply(page, true);
 	await page.getByRole('button', { name: '开始一段旅行', exact: true }).click();
-	await expect(page).toHaveURL('http://127.0.0.1:5179/');
+	await expect(page).toHaveURL('/');
 	await page.goto(url);
 	await expect(page.getByText('正在后台整理旅行…', { exact: false })).toBeVisible();
 	await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible();

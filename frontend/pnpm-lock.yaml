@@ -11,6 +11,9 @@ importers:
       '@ai-sdk/svelte':
         specifier: ^4.0.326
         version: 4.0.326(svelte@5.57.3(@typescript-eslint/types@8.72.1))(zod@4.6.7)
+      '@amap/amap-jsapi-loader':
+        specifier: ^1.0.1
+        version: 1.0.1
       '@aparajita/capacitor-secure-storage':
         specifier: ^8.0.1
         version: 8.0.1
@@ -144,6 +147,9 @@ packages:
     engines: {node: '>=18'}
     peerDependencies:
       svelte: ^5.31.0
+
+  '@amap/amap-jsapi-loader@1.0.1':
+    resolution: {integrity: sha512-nPyLKt7Ow/ThHLkSvn2etQlUzqxmTVgK7bIgwdBRTg2HK5668oN7xVxkaiRe3YZEzGzfV2XgH5Jmu2T73ljejw==}
 
   '@aparajita/capacitor-secure-storage@8.0.1':
     resolution: {integrity: sha512-NSYIQtH6TyBgL3myumQGcCE3iecq2PtGNFlGxl1fJKEU37Dv5DudzDlwg42cgbVxCm1ay72g4X7rTSAvKULsVg==}
@@ -1758,6 +1764,8 @@ snapshots:
       svelte: 5.57.3(@typescript-eslint/types@8.72.1)
     transitivePeerDependencies:
       - zod
+
+  '@amap/amap-jsapi-loader@1.0.1': {}
 
   '@aparajita/capacitor-secure-storage@8.0.1':
     dependencies:

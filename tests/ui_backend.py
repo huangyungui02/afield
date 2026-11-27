@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import anyio
 from dbos import DBOS
+from fastapi import Depends
 from pg_database import pg_database
 from pydantic_ai import Agent, RunContext, ToolOutput
 from pydantic_ai.durable_exec.dbos import DBOSDurability
@@ -30,6 +31,7 @@ from app.agents.tools import (
 )
 from app.chat.streams import record_events
 from app.db.travel import TravelStore
+from app.dependencies import get_store, require_conversation
 from app.main import create_app as create_backend
 from app.models.hotels import HotelStay
 from app.models.questions import Questions
@@ -234,12 +236,14 @@ async def stream(messages, info):
                 )
             }
             return
-        if prompt in ("每日行程测试", "修改当天行程"):
-            from test_itineraries import DAY
+        if prompt in ("每日行程测试", "修改当天行程", "行程地图测试"):
+            from test_itineraries import DAY, MAP_DAY
 
             days = [DAY, {**DAY, "date": "2026-12-05", "title": "第二天"}]
             if prompt == "修改当天行程":
                 days = [{**DAY, "title": "调整后的第一天"}]
+            elif prompt == "行程地图测试":
+                days = [MAP_DAY]
             yield "根据已确认的交通住宿，安排如下："
             for i, day in enumerate(days):
                 yield {
@@ -473,6 +477,8 @@ def create_app():
         initial_password="offline-test-password",
         DASHSCOPE_API_KEY="test-key",
         AMAP_MAPS_API_KEY="test-map-key",
+        AMAP_JSAPI_KEY="test-jsapi-key",
+        AMAP_JSAPI_SECURITY_CODE="test-jsapi-security-code",
         QWEATHER_API_HOST="weather.example",
         QWEATHER_API_KEY="test-weather-key",
         database_url=pg_database(Path(os.environ["UI_TEST_DATABASE"])),
@@ -487,5 +493,17 @@ def create_app():
     @backend.post("/api/__test/finish-search")
     async def finish_search(prompt: str):
         search_replies[prompt].set()
+
+    @backend.post(
+        "/api/__test/{conversation_id}/itinerary-places",
+        dependencies=[Depends(require_conversation)],
+    )
+    async def seed_itinerary_places(
+        conversation_id: str, store: TravelStore = Depends(get_store)
+    ):
+        from test_itineraries import MAP_PLACES
+
+        for place in MAP_PLACES:
+            await store.places.save(conversation_id, place, {})
 
     return backend

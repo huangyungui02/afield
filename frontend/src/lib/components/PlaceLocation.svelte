@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ArrowUpRight } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { amapPlaceUrl } from '#lib/maps.js';
 
 	type Place = {
 		name: string;
@@ -24,16 +25,7 @@
 			src: 'afield'
 		}).toString();
 
-		const marker = new URL('https://uri.amap.com/marker');
-		marker.search = new URLSearchParams({
-			position: `${longitude},${latitude}`,
-			name,
-			coordinate: 'gaode',
-			src: 'afield',
-			callnative: '1'
-		}).toString();
-
-		return { embed: embed.href, marker: marker.href };
+		return { embed: embed.href, marker: amapPlaceUrl({ longitude, latitude, name }) };
 	});
 </script>
 

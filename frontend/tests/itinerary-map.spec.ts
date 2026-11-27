@@ -1,0 +1,115 @@
+import { expect, test } from './fixtures';
+
+const amapScript = 'https://webapi.amap.com/maps?*';
+const offlineMap = `
+	window.AMap = {
+		Map: class {
+			constructor(container) {
+				this.container = container;
+				container.style.position = 'relative';
+			}
+			add(markers) {
+				for (const marker of markers) this.container.append(marker.element);
+				this.complete();
+			}
+			on(event, listener) { this.complete = listener; }
+			setFitView() {}
+			setCenter(position) { this.container.dataset.center = position.join(','); }
+			destroy() { this.container.replaceChildren(); }
+		},
+		Marker: class {
+			constructor({ content, title }) {
+				this.element = document.createElement('button');
+				this.element.title = title;
+				this.element.append(content);
+			}
+			on(event, listener) { this.element.addEventListener(event, listener); }
+		}
+	};
+	window.___onAPILoaded();
+`;
+
+for (const mobile of [false, true]) {
+	test(`${mobile ? '手机' : '桌面'}行程地图按需加载、联动并识别旧版`, async ({ page }) => {
+		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+		let sdkRequests = 0;
+		await page.route(amapScript, async (route) => {
+			sdkRequests += 1;
+			if (mobile && sdkRequests === 1) await route.abort();
+			else await route.fulfill({ contentType: 'application/javascript', body: offlineMap });
+		});
+		const conversation = await (await page.request.post('/api/conversations')).json();
+		const seed = await page.request.post(`/api/__test/${conversation.id}/itinerary-places`);
+		expect(seed.ok()).toBeTruthy();
+		await page.goto(`/chat/${conversation.id}`);
+		const send = async (text: string) => {
+			await page.getByRole('textbox', { name: '旅行需求' }).fill(text);
+			await page.getByRole('button', { name: '发送', exact: true }).click();
+		};
+		await send('行程地图测试');
+		const open = page.getByRole('button', { name: '查看地图' });
+		await expect(open).toBeVisible();
+		expect(sdkRequests).toBe(0);
+		await open.click();
+		const dialog = page.getByRole('dialog');
+		const close = dialog.getByRole('button', { name: '关闭地图' });
+		await expect(close).toHaveText('');
+		await expect(close).toHaveClass(/\bliquid-glass\b/);
+		await expect(close).toHaveCSS('width', '44px');
+		await expect(close).toHaveCSS('height', '44px');
+		const stops = dialog.getByRole('list', { name: '行程地点' });
+		await expect(stops.getByRole('listitem')).toHaveCount(4);
+		await expect(stops.getByRole('button', { name: /西湖散步/ })).toContainText(
+			'09:30–12:00 · 西湖'
+		);
+		await expect(stops.getByRole('button', { name: /逛植物园/ })).toContainText(
+			'13:30 · 杭州植物园'
+		);
+		await expect(stops.getByText('位置待核实', { exact: false })).toHaveCount(0);
+		await expect(stops.getByRole('button', { name: /取寄存行李 16:00$/ })).toBeVisible();
+		if (mobile) {
+			await expect(dialog.getByText('地图加载失败')).toBeVisible();
+			await stops.getByRole('button', { name: /逛植物园/ }).click();
+			await expect(stops.getByText('在园内散步。')).toBeVisible();
+			await dialog.getByRole('button', { name: '重试地图' }).click();
+		}
+		const map = dialog.getByLabel('高德行程地图');
+		await expect(map.getByRole('button')).toHaveCount(2);
+		const mapSize = await map.evaluate((element) => ({
+			width: element.clientWidth,
+			height: element.clientHeight,
+			frameHeight: element.parentElement?.clientHeight
+		}));
+		expect(mapSize.height).toBeGreaterThan(0);
+		expect(mapSize.height).toBe(mapSize.frameHeight);
+		if (mobile) expect(mapSize.width).toBe(390);
+		expect(await page.evaluate(() => Reflect.get(window, '_AMapSecurityConfig'))).toEqual({
+			serviceHost: `${new URL(page.url()).origin}/_AMapService`
+		});
+		const proxyResponse = await page.request.post('/_AMapService/v3/map/example');
+		expect(proxyResponse.status()).toBe(405);
+		expect(proxyResponse.headers().allow).toBe('GET');
+		await map.getByTitle('西湖').click();
+		await expect(stops.getByRole('button', { name: /西湖散步/ })).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
+		await expect(stops.getByText('打车约30分钟，预留休息时间。')).toBeVisible();
+		await stops.getByRole('button', { name: /逛植物园/ }).click();
+		await expect(map).toHaveAttribute('data-center', '120.126,30.254');
+		await expect(stops.getByText('在园内散步。')).toBeVisible();
+		await expect(stops.getByText('打车约30分钟，预留休息时间。')).toHaveCount(0);
+		await expect(dialog.getByRole('link', { name: '在高德地图中打开' })).toHaveCount(0);
+		await stops.getByRole('button', { name: /取寄存行李/ }).click();
+		await expect(stops.getByText('等确认寄存地点。')).toBeVisible();
+		await close.click();
+		await expect(dialog).toHaveCount(0);
+		await page.reload();
+		await open.click();
+		await expect(map.getByRole('button')).toHaveCount(2);
+		await close.click();
+		await send('修改当天行程');
+		await expect(page.getByText('已有新版行程')).toBeVisible();
+		await expect(open).toHaveCount(0);
+	});
+}

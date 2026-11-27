@@ -31,6 +31,23 @@ export interface DayItinerary {
 }
 export interface SavedDayItinerary extends DayItinerary {
 	id: string;
+	has_map?: boolean;
+}
+export interface ItineraryMapPlace {
+	id: string;
+	name: string;
+	longitude: number;
+	latitude: number;
+}
+export interface ItineraryMapStop {
+	item_index: number;
+	title: string;
+	start_time: string;
+	place: ItineraryMapPlace | null;
+}
+export interface ItineraryMapData {
+	stops: ItineraryMapStop[];
+	jsapi_key: string;
 }
 export interface Detail {
 	itineraries?: SavedDayItinerary[];
