@@ -3,7 +3,11 @@
 
 	@backend path /api /api/* /docs /docs/* /redoc /openapi.json
 	handle @backend {
-		reverse_proxy afield:7932
+		reverse_proxy afield:7932 {
+			transport http {
+				network_proxy none
+			}
+		}
 	}
 
 	handle {
