@@ -36,8 +36,8 @@
 		<img
 			src={asset('auth-mountain-trail.webp')}
 			alt=""
-			width="1120"
-			height="1120"
+			width="960"
+			height="1280"
 			fetchpriority="high"
 			class="absolute inset-0 size-full object-cover object-[38%_center]"
 		/>
@@ -50,7 +50,7 @@
 			onsubmit={submit}
 		>
 			<header class="flex items-center gap-3">
-				<img src={asset('afield-icon.png')} alt="" width="40" height="40" class="rounded-xl" />
+				<img src={asset('afield-icon.svg')} alt="" width="40" height="40" class="rounded-xl" />
 				<h1 class="font-serif text-3xl leading-tight text-primary lg:text-4xl">{action}出走</h1>
 			</header>
 			<Field.Group class="gap-4 lg:gap-5">

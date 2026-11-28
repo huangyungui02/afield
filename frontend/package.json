@@ -20,7 +20,8 @@
 		"format": "prettier --write .",
 		"ios:sync": "pnpm build && cap sync ios",
 		"ios:open": "cap open ios",
-		"ios:run": "cap run ios"
+		"ios:run": "cap run ios",
+		"ios:simulator": "VITE_API_BASE_URL=http://localhost:5173 pnpm build && cap run ios"
 	},
 	"devDependencies": {
 		"@capacitor/cli": "^8.6.0",

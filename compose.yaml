@@ -41,7 +41,7 @@ services:
       context: ./frontend
       target: development
     ports:
-      - "127.0.0.1:5173:5173"
+      - "0.0.0.0:5173:5173"
     environment:
       API_PROXY_TARGET: http://afield:7932
       VITE_API_BASE_URL: ""

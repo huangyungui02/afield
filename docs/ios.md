@@ -4,7 +4,18 @@
 
 默认 Bundle Identifier 为 `com.afield.personal`。
 
-## 准备后端
+## 本地 iPhone 模拟器
+
+安装 iOS 模拟器运行时，并按 [README](../README.md) 安装前端依赖、配置根目录 `.env`。启动本地服务后运行：
+
+```bash
+docker compose up -d --build
+pnpm --dir frontend ios:simulator
+```
+
+命令使用 `http://localhost:5173` 构建前端。Capacitor 会同步前端，并在你选定的 iPhone 模拟器上安装和启动 App。后端 `CORS_ORIGINS` 需包含 `capacitor://localhost`。模拟器构建无需设置前端环境变量，切回 HTTPS 后端时按下文执行 `ios:sync`。
+
+## 准备 HTTPS 后端
 
 按 README 使用 `docker compose -f compose.prod.yml up -d --build` 部署前端、后端与 Caddy，配置真实域名和服务端 `JWT_SECRET_KEY`。开放 80、443，后端 7932 只在容器网络内可访问。Caddy 自动申请并续期证书，FastAPI 不托管网页。
 
@@ -50,7 +61,7 @@ pnpm --dir frontend ios:open
 
 依次检查新建会话、流式回复、切换会话、停止回复、发送文字确认并规划行程，以及删除会话；生成期间切到后台再返回，检查历史和回复流能恢复。预订链接需在真机检查是否能打开目标页面。
 
-App 的页面随安装包提供，但查询和聊天需要连接后端。初版保留 Capacitor 模板图标，尚未配置发布签名、TestFlight 或 App Store 发布。
+App 的页面随安装包提供，但查询和聊天需要连接后端。个人安装按上文配置签名，TestFlight 和 App Store 分发尚未配置。
 
 在后端填写必填的 `AMAP_JSAPI_KEY` 和 `AMAP_JSAPI_SECURITY_CODE`，并在高德控制台核对 JS API Key 的域名配置。App 通过 `VITE_API_BASE_URL` 连接 FastAPI 的地图接口。部署后在网页和真机打开一张含两个已核实地点的新行程卡片，检查底图和点位。如果底图加载失败，仍可查看站点并在高德地图中打开已核实的地点。
 
