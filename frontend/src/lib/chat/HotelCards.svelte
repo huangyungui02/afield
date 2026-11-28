@@ -68,7 +68,6 @@
 				{#each options as option (option)}
 					<li class="flex items-center gap-2 px-3 py-2.5 @lg:px-4">
 						<a
-							data-chat-detail
 							href={resolve('/chat/[id]/hotels/[snapshotId]', {
 								id: conversationId,
 								snapshotId: option.snapshot_id

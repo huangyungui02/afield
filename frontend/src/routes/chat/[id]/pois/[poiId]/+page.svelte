@@ -19,7 +19,6 @@
 </svelte:head>
 
 <Button
-	data-chat-back
 	variant="ghost"
 	size="icon"
 	class="liquid-glass absolute top-4 left-4 z-10 size-11 rounded-full"

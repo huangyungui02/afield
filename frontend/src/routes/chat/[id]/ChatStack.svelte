@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto, preloadData } from '$app/navigation';
+	import { beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { CapRouterOutlet } from '@capgo/capacitor-transitions';
 	import Chat from '#lib/chat/Chat.svelte';
@@ -35,45 +35,45 @@
 		}
 	});
 
-	async function navigateDetail(event: MouseEvent) {
-		if (
-			event.defaultPrevented ||
-			event.button !== 0 ||
-			event.metaKey ||
-			event.ctrlKey ||
-			event.shiftKey ||
-			event.altKey ||
-			!(event.target instanceof Element)
-		)
-			return;
-		const link = event.target.closest<HTMLAnchorElement>('a[data-chat-detail], a[data-chat-back]');
-		if (!link) return;
-		if (link.hasAttribute('data-chat-back')) {
-			if (!page.state.chatDetail) return;
-			event.preventDefault();
+	beforeNavigate(({ type, to, cancel }) => {
+		if (type !== 'link' || to?.params?.id !== loaded.detail.summary.id) return;
+
+		if (to.route.id === '/chat/[id]' && page.state.chatDetail) {
+			cancel();
 			animateBack = true;
 			window.history.back();
 			return;
 		}
 
-		event.preventDefault();
+		if (
+			to.route.id !== '/chat/[id]/pois/[poiId]' &&
+			to.route.id !== '/chat/[id]/hotels/[snapshotId]'
+		)
+			return;
+
+		cancel();
+		void openDetail(to.url);
+	});
+
+	async function openDetail(url: URL) {
 		if (opening || displayedDetail) return;
 		opening = true;
 		try {
 			const from = page.url.href;
-			const [result] = await Promise.all([preloadData(link.href), transitions]);
+			const [result] = await Promise.all([preloadData(url.href), transitions]);
 			if (!outlet || page.url.href !== from) return;
+
 			let options: Parameters<typeof goto>[1];
 			if (result.type === 'loaded' && result.status === 200) {
 				const { conversationId, poi, hotel } = result.data;
-				const chatDetail = (
-					poi ? { conversationId, poi } : { conversationId, hotel }
-				) as App.PageState['chatDetail'];
+				const chatDetail: NonNullable<App.PageState['chatDetail']> = poi
+					? { conversationId, poi }
+					: { conversationId, hotel };
 				options = { shallow: true, state: { chatDetail } };
 			}
-			// The marked card links already use resolve() to build their URLs.
+			// The URL is already matched by SvelteKit.
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
-			await goto(link.href, options);
+			await goto(url, options);
 		} finally {
 			opening = false;
 		}
@@ -83,9 +83,7 @@
 <cap-router-outlet
 	{@attach (node: CapRouterOutlet) => {
 		outlet = node;
-		node.addEventListener('click', navigateDetail);
 		return () => {
-			node.removeEventListener('click', navigateDetail);
 			outlet = undefined;
 		};
 	}}

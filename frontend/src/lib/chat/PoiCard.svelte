@@ -65,7 +65,6 @@
 
 {#if poi.poi_id}
 	<a
-		data-chat-detail
 		href={resolve('/chat/[id]/pois/[poiId]', { id: conversationId, poiId: poi.poi_id })}
 		aria-label={`查看${poi.name}详情`}
 		class="block min-w-0 rounded-xl transition-shadow hover:ring-2 hover:ring-primary/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
