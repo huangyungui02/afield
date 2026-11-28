@@ -1,24 +1,37 @@
-"""账号登录、刷新和会话撤销。"""
+"""账号注册、登录、刷新和会话撤销。"""
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
-from app.auth import Authentication, password_hash, token_hash, unauthorized
+from app.auth import Authentication, token_hash, unauthorized
 from app.db.tables import AuthSession, User
 from app.db.travel import TravelStore
 from app.dependencies import get_access_payload, get_auth, get_current_user, get_store
 from app.models.auth import (
-    ChangePassword,
     Login,
     Refresh,
+    Register,
     TokenPair,
     TokenPayload,
     UserInfo,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+@router.post("/register", response_model=TokenPair, status_code=201)
+async def register(
+    body: Register,
+    response: Response,
+    auth: Authentication = Depends(get_auth),
+    store: TravelStore = Depends(get_store),
+):
+    response.headers["Cache-Control"] = "no-store"
+    async with AsyncSession(store.engine) as session, session.begin():
+        return await auth.register(
+            session, body.username, body.password.get_secret_value(), body.invite_code
+        )
 
 
 @router.post("/login", response_model=TokenPair)
@@ -55,7 +68,8 @@ async def refresh(
 
 
 @router.get("/me", response_model=UserInfo)
-async def me(user: User = Depends(get_current_user)):
+async def me(response: Response, user: User = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
     return user
 
 
@@ -72,24 +86,3 @@ async def logout(
                 AuthSession.user_id == user.id,
             )
         )
-
-
-@router.post("/change-password", status_code=204)
-async def change_password(
-    body: ChangePassword,
-    payload: TokenPayload = Depends(get_access_payload),
-    auth: Authentication = Depends(get_auth),
-    store: TravelStore = Depends(get_store),
-):
-    async with AsyncSession(store.engine) as session, session.begin():
-        user, _ = await auth.identity(session, payload, lock=True)
-        if not await run_in_threadpool(
-            password_hash.verify,
-            body.old_password.get_secret_value(),
-            user.password_hash,
-        ):
-            raise HTTPException(400, "当前密码不正确")
-        user.password_hash = await run_in_threadpool(
-            password_hash.hash, body.new_password.get_secret_value()
-        )
-        await session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))

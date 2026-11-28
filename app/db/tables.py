@@ -2,6 +2,7 @@
 
 from datetime import date as CalendarDate
 from datetime import datetime
+from secrets import token_hex
 from uuid import uuid4
 
 from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint
@@ -74,6 +75,7 @@ class User(Base):
     id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
     username: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
+    invite_code: Mapped[str] = mapped_column(unique=True, default=lambda: token_hex(12))
     is_active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

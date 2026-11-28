@@ -7,6 +7,7 @@ import jwt
 import pytest
 from auth_helpers import TEST_PASSWORD, authenticate, ensure_user
 from fastapi import HTTPException
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.testclient import TestClient
@@ -98,53 +99,56 @@ def test_refresh_is_atomic(client):
     assert sorted(results) == [200, 401]
 
 
-def test_password_change_revokes_all_sessions(client):
-    first = authenticate(client)
-    second = authenticate(client)
-    assert (
-        client.post(
-            "/api/auth/change-password",
-            json={"old_password": "wrong", "new_password": "replacement-password"},
-        ).status_code
-        == 400
+def test_invited_registration_starts_session_and_issues_personal_code(client):
+    initial = client.get("/api/auth/me").json()
+    client.headers.pop("Authorization")
+    assert client.get("/api/auth/me").status_code == 401
+    credentials = {"username": "New.Traveler", "password": TEST_PASSWORD}
+
+    rejected = client.post(
+        "/api/auth/register", json={**credentials, "invite_code": "0" * 24}
     )
-    assert client.get("/api/auth/me").status_code == 200
-    assert (
-        client.post(
-            "/api/auth/change-password",
-            json={
-                "old_password": TEST_PASSWORD,
-                "new_password": "replacement-password",
-            },
-        ).status_code
-        == 204
+    assert rejected.status_code == 400
+    assert rejected.json()["detail"] == "邀请码无效"
+    response = client.post(
+        "/api/auth/register",
+        json={**credentials, "invite_code": f" {initial['invite_code'].upper()} "},
     )
-    for tokens in [first, second]:
-        assert (
-            client.get(
-                "/api/auth/me", headers=bearer(tokens["access_token"])
-            ).status_code
-            == 401
-        )
-        assert (
-            client.post(
-                "/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
-            ).status_code
-            == 401
-        )
+    assert response.status_code == 201, response.text
+    assert response.headers["cache-control"] == "no-store"
+    tokens = response.json()
+    me = client.get("/api/auth/me", headers=bearer(tokens["access_token"]))
+    assert me.headers["cache-control"] == "no-store"
+    user = me.json()
+    assert user["username"] == "new.traveler"
+    assert user["invite_code"] != initial["invite_code"]
+    assert client.post("/api/auth/login", json=credentials).status_code == 200
     assert (
         client.post(
-            "/api/auth/login", json={"username": "offline", "password": TEST_PASSWORD}
-        ).status_code
-        == 401
-    )
-    assert (
-        client.post(
-            "/api/auth/login",
-            json={"username": "OFFLINE", "password": "replacement-password"},
+            "/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
         ).status_code
         == 200
     )
+    duplicate = client.post(
+        "/api/auth/register",
+        json={
+            **credentials,
+            "username": "NEW.TRAVELER",
+            "invite_code": initial["invite_code"],
+        },
+    )
+    assert duplicate.status_code == 409
+    for username, code in [
+        ("another-traveler", initial["invite_code"]),
+        ("friend-of-traveler", user["invite_code"]),
+    ]:
+        assert (
+            client.post(
+                "/api/auth/register",
+                json={**credentials, "username": username, "invite_code": code},
+            ).status_code
+            == 201
+        )
 
 
 def test_user_isolation_and_unauthenticated_routes(client):
@@ -194,6 +198,7 @@ def test_user_isolation_and_unauthenticated_routes(client):
 
 def test_expiry_and_disabled_user(client):
     tokens = authenticate(client)
+    invite_code = client.get("/api/auth/me").json()["invite_code"]
     payload = client.app.state.auth.verify(tokens["access_token"], "access")
 
     async def expire():
@@ -223,6 +228,17 @@ def test_expiry_and_disabled_user(client):
             user.is_active = False
 
     client.portal.call(disable)
+    assert (
+        client.post(
+            "/api/auth/register",
+            json={
+                "username": "blocked",
+                "password": TEST_PASSWORD,
+                "invite_code": invite_code,
+            },
+        ).status_code
+        == 400
+    )
     assert client.get("/api/auth/me").status_code == 401
     assert (
         client.post(
@@ -348,23 +364,16 @@ def test_initial_user_created_on_startup_and_password_preserved(app_factory):
         response = client.post("/api/auth/login", json=credentials)
         assert response.status_code == 200
         client.headers.update(bearer(response.json()["access_token"]))
-        original_id = client.get("/api/auth/me").json()["id"]
-        assert (
-            client.post(
-                "/api/auth/change-password",
-                json={
-                    "old_password": TEST_PASSWORD,
-                    "new_password": "changed-in-browser",
-                },
-            ).status_code
-            == 204
+        original = client.get("/api/auth/me").json()
+
+    with TestClient(
+        app_factory(
+            settings.model_copy(
+                update={"initial_password": SecretStr("new-startup-password")}
+            )
         )
-    with TestClient(app_factory(settings)) as client:
-        assert client.post("/api/auth/login", json=credentials).status_code == 401
-        response = client.post(
-            "/api/auth/login",
-            json={"username": "initial.user", "password": "changed-in-browser"},
-        )
+    ) as client:
+        response = client.post("/api/auth/login", json=credentials)
         assert response.status_code == 200
         client.headers.update(bearer(response.json()["access_token"]))
-        assert client.get("/api/auth/me").json()["id"] == original_id
+        assert client.get("/api/auth/me").json() == original

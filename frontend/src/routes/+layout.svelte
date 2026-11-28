@@ -3,7 +3,7 @@
 	import { asset, resolve } from '$app/paths';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Ellipsis, KeyRound, LogOut, Menu, Pencil, Plus, Trash2 } from '@lucide/svelte';
+	import { Ellipsis, LogOut, Menu, Pencil, Plus, Trash2, UserPlus } from '@lucide/svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -149,8 +149,8 @@
 		<div class="flex flex-col gap-1 border-t border-sidebar-border pt-3">
 			<a
 				class={buttonVariants({ variant: 'ghost', class: 'justify-start rounded-xl' })}
-				href={resolve('/account')}
-				onclick={() => (mobileOpen = false)}><KeyRound data-icon="inline-start" />修改密码</a
+				href={resolve('/invite')}
+				onclick={() => (mobileOpen = false)}><UserPlus data-icon="inline-start" />邀请好友</a
 			>
 			<Button
 				variant="ghost"
@@ -167,7 +167,7 @@
 		</div>
 	</div>
 {/snippet}
-{#if page.url.pathname === '/login'}
+{#if data.publicPage}
 	{@render children()}
 {:else}
 	<div class="flex h-dvh w-full overflow-hidden pt-[env(safe-area-inset-top)]">

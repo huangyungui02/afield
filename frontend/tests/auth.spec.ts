@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect } from './fixtures';
 
 test('登录失败、成功登录和退出后撤销会话', async ({ page, tokens, context }) => {
@@ -65,15 +66,39 @@ test('启动合并并发刷新，access 失效后自动重试，撤销后跳转�
 	await expect(page).toHaveURL('/login');
 });
 
-test('修改密码时旧密码错误保留登录状态', async ({ page, context }) => {
+test('复制个人邀请链接，打开后自动填码并注册登录', async ({ page, context }) => {
 	await context.setExtraHTTPHeaders({});
-	await page.goto('/account');
-	await page.getByLabel('当前密码', { exact: true }).fill('wrong-password');
-	await page.getByLabel('新密码', { exact: true }).fill('replacement-password');
-	await page.getByLabel('再次输入新密码', { exact: true }).fill('replacement-password');
-	await page.getByRole('button', { name: '保存并重新登录' }).click();
-	await expect(page.getByRole('alert')).toHaveText('当前密码不正确');
-	await expect(page).toHaveURL('/account');
-	await page.reload();
-	await expect(page.getByRole('heading', { name: '修改密码' })).toBeVisible();
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto('/');
+	await page.getByRole('link', { name: '邀请好友' }).click();
+	await expect(page).toHaveURL('/invite');
+	const code = await page.getByLabel('我的邀请码', { exact: true }).inputValue();
+	expect(code).toMatch(/^[a-f0-9]{24}$/);
+	await page.getByRole('button', { name: '复制邀请码', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('已复制邀请码');
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+	await page.getByRole('button', { name: '复制邀请链接', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('已复制邀请链接');
+	const link = await page.evaluate(() => navigator.clipboard.readText());
+	expect(link).toBe(new URL(`/register?invite=${code}`, page.url()).href);
+
+	await page.getByRole('button', { name: '退出登录', exact: true }).click();
+	await expect(page).toHaveURL('/login');
+	await page.getByRole('link', { name: '注册', exact: true }).click();
+	await expect(page).toHaveURL('/register');
+	await expect(page.getByLabel('邀请码', { exact: true })).toBeEmpty();
+	await page.goto(link);
+	const invite = page.getByLabel('邀请码', { exact: true });
+	await expect(invite).toHaveValue(code);
+	await page.getByLabel('用户名', { exact: true }).fill(`invite-${randomUUID()}`);
+	await page.getByLabel('密码', { exact: true }).fill('offline-test-password');
+	await invite.fill('invalid-code');
+	await page.getByRole('button', { name: '注册', exact: true }).click();
+	await expect(page.getByRole('alert')).toHaveText('邀请码无效');
+	await invite.fill(code);
+	await page.getByRole('button', { name: '注册', exact: true }).click();
+	await expect(page).toHaveURL('/');
+	await page.getByRole('link', { name: '邀请好友' }).click();
+	await expect(page.getByLabel('我的邀请码', { exact: true })).toHaveValue(/^[a-f0-9]{24}$/);
+	expect(await page.getByLabel('我的邀请码', { exact: true }).inputValue()).not.toBe(code);
 });

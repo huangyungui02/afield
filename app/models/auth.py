@@ -28,15 +28,22 @@ class Refresh(BaseModel):
     ]
 
 
-class ChangePassword(BaseModel):
-    old_password: SecretStr
-    new_password: Password
+class Register(BaseModel):
+    username: Username
+    password: Password
+    invite_code: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, to_lower=True, pattern=r"^[0-9a-fA-F]{24}$"
+        ),
+    ]
 
 
 class UserInfo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     username: str
+    invite_code: str
 
 
 class TokenPayload(BaseModel):

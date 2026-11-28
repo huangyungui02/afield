@@ -1,4 +1,4 @@
-"""JWT 签发及数据库登录会话；退出、改密和停用即时生效。"""
+"""账号创建、JWT 签发及数据库登录会话。"""
 
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -38,7 +38,13 @@ async def create_initial_user(
 ) -> None:
     if await session.scalar(select(User.id).where(User.username == username)):
         return
-    await session.execute(
+    await _create_user(session, username, password)
+
+
+async def _create_user(
+    session: AsyncSession, username: str, password: str
+) -> User | None:
+    return await session.scalar(
         insert(User)
         .values(
             username=username,
@@ -46,6 +52,7 @@ async def create_initial_user(
             created_at=datetime.now(UTC),
         )
         .on_conflict_do_nothing(index_elements=[User.username])
+        .returning(User)
     )
 
 
@@ -99,12 +106,22 @@ class Authentication:
         )
         if not valid or user is None or not user.is_active:
             raise unauthorized()
-        # 与改密、刷新共用用户行锁，避免改密后在途登录重新建立旧凭据会话。
-        await session.refresh(user, with_for_update=True)
-        if not user.is_active or not await run_in_threadpool(
-            password_hash.verify, password, user.password_hash
-        ):
-            raise unauthorized()
+        return self._start_session(session, user)
+
+    async def register(
+        self, session: AsyncSession, username: str, password: str, invite_code: str
+    ) -> TokenPair:
+        inviter = await session.scalar(
+            select(User.id).where(User.invite_code == invite_code, User.is_active)
+        )
+        if inviter is None:
+            raise HTTPException(400, "邀请码无效")
+        user = await _create_user(session, username, password)
+        if user is None:
+            raise HTTPException(409, "用户名已被使用")
+        return self._start_session(session, user)
+
+    def _start_session(self, session: AsyncSession, user: User) -> TokenPair:
         now = datetime.now(UTC)
         sid = str(uuid4())
         expires_at = now + timedelta(days=30)

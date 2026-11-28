@@ -56,7 +56,7 @@ Vite 将 `/api` 代理到后端；前端通过用户名和密码登录，不包�
 首次构建需要下载镜像和依赖。前端的 pnpm 和依赖在构建镜像时安装。
 修改 `frontend/src` 或 `frontend/static` 会热更新，修改前端依赖或 Vite 配置后运行 `docker compose up --build`。
 
-启动时会自动创建 `.env` 中 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 配置的账号，直接使用该账号登录即可。已有同名账号时保留原密码；页面改密后，重启不会重置密码。暂不提供公开注册。
+启动时会自动创建 `.env` 中 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 配置的初始账号。用这个账号登录后，从侧栏打开「邀请好友」，复制邀请码或邀请链接。朋友可以打开邀请链接自动填入邀请码，也可以从登录页进入「注册」手动填写。注册成功后自动登录，新账号也有自己的邀请码。
 
 停止本地服务使用 `docker compose down`。本地项目名为 `afield-dev`，数据库与生产数据卷分开。
 
@@ -175,7 +175,7 @@ PostgreSQL 负责保存聊天和已确认行程，Logfire 不替代业务存储�
 - 当前部署使用单节点、单后端进程和 PostgreSQL。DBOS 默认同时执行 4 个会话，可通过 `MAX_CONCURRENT_RUNS` 调整，超出后排队。同一版本服务重启后会恢复未完成的工作流；已完成的模型和工具步骤不重跑，中断中的步骤可能重新执行并产生额外调用费用。
 - 未完成模型请求的部分输出会在恢复时被替换为重试结果。DBOS 不保证外部接口恰好调用一次；本项目不执行代下单与支付。
 - 更新代码会改变 DBOS 应用版本；部署新版本前请等待当前回复完成。PostgreSQL 数据卷必须持久化；当前仍按单后端进程部署。
-- 使用账号密码登录与 PyJWT 签发的 JWT；access token 15 分钟、登录会话最长 30 天，刷新时轮换 refresh token。退出立即撤销当前会话，改密撤销全部会话。暂不提供公开注册、密码找回和设备管理。
+- 使用用户名和密码登录，注册需邀请码。access token 有效期 15 分钟，登录会话最长 30 天，刷新时轮换 refresh token。退出立即撤销当前会话。账号接口见 [账号和登录](docs/auth.md)。
 - 网页 refresh token 存在 localStorage，iOS App 使用 Keychain；access token 仅存在内存。当前浏览器请使用单个标签页，尚未实现跨标签页刷新协调。
 - Capacitor iOS 客户端支持个人后端连接，真机交互及发布需自行配置和验证，见 [iOS 使用说明](docs/ios.md)。
 

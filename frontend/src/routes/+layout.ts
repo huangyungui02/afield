@@ -5,12 +5,14 @@ import type { LayoutLoad } from './$types';
 
 export const ssr = false;
 export const prerender = false;
-export const load: LayoutLoad = async ({ depends, fetch, url }) => {
+export const load: LayoutLoad = async ({ depends, fetch, route }) => {
+	if (route.id === '/login' || route.id === '/register') {
+		return { conversations: [], publicPage: true };
+	}
 	depends('app:conversations');
-	if (url.pathname === '/login') return { conversations: [] };
 	if (!(await currentUserId())) redirect(307, '/login');
 	try {
-		return { conversations: await listConversations(fetch) };
+		return { conversations: await listConversations(fetch), publicPage: false };
 	} catch (cause) {
 		error(
 			cause instanceof ApiError ? cause.status : 503,

@@ -31,7 +31,7 @@ cp frontend/.env.example frontend/.env.local
 VITE_API_BASE_URL=https://travel.example.com
 ```
 
-只有后端地址写入 App，JWT 签名密钥与旅游服务密钥始终留在后端。登录后 access token 只存在内存，refresh token 使用 `@aparajita/capacitor-secure-storage` 保存到 iOS Keychain。账号由后端启动时根据 `.env` 中的 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 自动创建。
+这个地址也用于生成网页邀请链接，需能访问 Caddy 托管的网页。JWT 签名密钥与旅游服务密钥始终留在后端。登录后 access token 只存在内存，refresh token 使用 `@aparajita/capacitor-secure-storage` 保存到 iOS Keychain。初始账号由后端启动时根据 `.env` 中的 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 自动创建，其他用户可凭邀请码注册。
 
 本地网页调试使用 `docker compose up --build`，Compose 自动将 `VITE_API_BASE_URL` 设为空并启用 Vite API 代理；网页使用 localStorage 保存 refresh token。
 

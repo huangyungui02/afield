@@ -139,6 +139,11 @@ interface Tokens {
 	access_token: string;
 	refresh_token: string;
 }
+export interface UserInfo {
+	id: string;
+	username: string;
+	invite_code: string;
+}
 interface LoginState {
 	refreshToken: string;
 	userId: string;
@@ -175,7 +180,7 @@ export async function currentUserId(): Promise<string | null> {
 	return (await readLogin())?.userId ?? null;
 }
 
-async function authRequest<T>(path: string, body: unknown): Promise<T> {
+async function authRequest<T>(path: 'login' | 'register' | 'refresh', body: unknown): Promise<T> {
 	const response = await fetch(apiUrl(`/auth/${path}`), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
@@ -183,22 +188,41 @@ async function authRequest<T>(path: string, body: unknown): Promise<T> {
 	});
 	if (!response.ok) {
 		const data = await response.json().catch(() => ({}));
+		if (path === 'register' && response.status === 422 && Array.isArray(data.detail)) {
+			switch (data.detail[0]?.loc?.[1]) {
+				case 'username':
+					throw new ApiError(422, '用户名只能包含字母、数字、下划线、点和连字符');
+				case 'password':
+					throw new ApiError(422, '密码须为 8 至 128 个字符');
+				case 'invite_code':
+					throw new ApiError(422, '邀请码无效');
+			}
+		}
 		throw new ApiError(
 			response.status,
-			typeof data.detail === 'string' ? data.detail : '登录请求失败'
+			typeof data.detail === 'string' ? data.detail : '账号请求失败'
 		);
 	}
 	return response.json();
 }
 
-export async function login(username: string, password: string) {
-	const tokens = await authRequest<Tokens>('login', { username, password });
+async function establishLogin(tokens: Tokens) {
 	const response = await fetch(apiUrl('/auth/me'), {
 		headers: { Authorization: `Bearer ${tokens.access_token}` }
 	});
 	if (!response.ok) throw new ApiError(response.status, '无法读取账号信息');
-	const user: { id: string } = await response.json();
+	const user: UserInfo = await response.json();
 	await saveLogin(tokens, user.id);
+}
+
+export async function login(username: string, password: string) {
+	await establishLogin(await authRequest<Tokens>('login', { username, password }));
+}
+
+export async function register(username: string, password: string, inviteCode: string) {
+	await establishLogin(
+		await authRequest<Tokens>('register', { username, password, invite_code: inviteCode })
+	);
 }
 
 async function refreshLogin() {
