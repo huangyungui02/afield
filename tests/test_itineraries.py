@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.agents.tools import save_day_itinerary
+from app.db.travel import TravelRun
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 
 DAY = {
@@ -24,37 +25,43 @@ DAY = {
     "notes": "开放信息尚需核实。",
 }
 
+LAKE = {
+    "amap_place_id": "lake",
+    "name": "西湖",
+    "longitude": 120.144,
+    "latitude": 30.244,
+}
+GARDEN = {
+    "amap_place_id": "garden",
+    "name": "杭州植物园",
+    "longitude": 120.126,
+    "latitude": 30.254,
+}
+
 MAP_DAY = {
     **DAY,
     "items": [
-        {**DAY["items"][0], "map_stop": {"amap_place_id": "lake"}},
+        {**DAY["items"][0], "map_stop": LAKE},
         DAY["items"][1],
         {
             "start_time": "13:30",
             "title": "逛植物园",
             "description": "在园内散步。",
-            "map_stop": {"amap_place_id": "garden"},
+            "map_stop": GARDEN,
         },
         {
             "start_time": "16:00",
             "title": "取寄存行李",
             "description": "等确认寄存地点。",
-            "map_stop": {"amap_place_id": "luggage"},
         },
         {
             "start_time": "17:30",
             "title": "傍晚再去湖边",
             "description": "留时间看日落。",
-            "map_stop": {"amap_place_id": "lake"},
+            "map_stop": LAKE,
         },
     ],
 }
-
-MAP_PLACES = [
-    {"id": "lake", "name": "西湖", "longitude": 120.144, "latitude": 30.244},
-    {"id": "garden", "name": "杭州植物园", "longitude": 120.126, "latitude": 30.254},
-    {"id": "luggage", "name": "行李寄存点"},
-]
 
 
 def test_empty_itinerary_is_rejected():
@@ -78,8 +85,8 @@ def test_optional_end_time():
     assert day.items[1].end_time is None
 
 
-def test_legacy_saved_itinerary_has_no_map():
-    saved = SavedDayItinerary.model_validate({**DAY, "id": "legacy-day"})
+def test_text_only_itinerary_has_no_map():
+    saved = SavedDayItinerary.model_validate({**DAY, "id": "text-only"})
     assert not saved.card().has_map
     assert all(item.map_stop is None for item in saved.items)
 
@@ -103,17 +110,13 @@ async def test_daily_save_and_delete(tmp_path, store_factory):
     assert await store.itineraries.list("chat") == []
 
 
-def test_itinerary_map_uses_saved_version_and_conversation_places(app_factory):
+def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
     backend = app_factory()
     with TestClient(backend) as client:
         conversation = client.post("/api/conversations").json()["id"]
         store = backend.state.store
-        client.portal.call(store.places.save, conversation, MAP_PLACES[0], {})
-        client.portal.call(store.places.save, "different-chat", MAP_PLACES[1], {})
-        client.portal.call(store.places.save, conversation, MAP_PLACES[2], {})
-
         context = SimpleNamespace(
-            conversation_id=conversation, deps=store, tool_call_id="with-map"
+            deps=TravelRun(store, conversation), tool_call_id="with-map"
         )
         card = client.portal.call(
             save_day_itinerary, context, DayItinerary.model_validate(MAP_DAY)
@@ -121,20 +124,15 @@ def test_itinerary_map_uses_saved_version_and_conversation_places(app_factory):
         assert card.has_map
         detail = client.get(f"/api/conversations/{conversation}").json()
         assert detail["itineraries"][0]["has_map"]
-        assert "map_places" not in detail["itineraries"][0]
+        assert detail["itineraries"][0]["items"][0]["map_stop"] == LAKE
 
         path = f"/api/conversations/{conversation}/itineraries/{MAP_DAY['date']}/map"
         response = client.get(path, params={"itinerary_id": "with-map"})
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
         stops = response.json()["stops"]
-        assert [stop["item_index"] for stop in stops] == [0, 2, 3, 4]
-        assert [stop["place"] for stop in stops] == [
-            MAP_PLACES[0],
-            None,
-            None,
-            MAP_PLACES[0],
-        ]
+        assert [stop["item_index"] for stop in stops] == [0, 2, 4]
+        assert [stop["place"] for stop in stops] == [LAKE, GARDEN, LAKE]
         assert client.get(path, headers={"Authorization": ""}).status_code == 401
 
         context.tool_call_id = "text-only"

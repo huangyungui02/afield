@@ -13,7 +13,7 @@ from pydantic import Field, StringConstraints, ValidationError
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.hotels import hotel_snapshot_id
-from app.db.travel import TravelStore
+from app.db.travel import TravelRun
 from app.models.hotels import HotelCard, HotelCards, HotelRecommendation, HotelStay
 from app.models.itineraries import DayItinerary, DayItineraryCard
 from app.models.pois import PoiCard, PoiRecommendation
@@ -25,7 +25,7 @@ from app.settings import Settings
 
 @DBOS.step()
 async def present_products(
-    ctx: RunContext[TravelStore],
+    ctx: RunContext[TravelRun],
     products: Annotated[list[Product], Field(min_length=1)],
 ) -> list[Product]:
     """展示查到的景点门票、大巴票、轮渡票等商品，并保存到本次旅行的备选清单。
@@ -34,20 +34,18 @@ async def present_products(
     使用查询返回的真实预订链接和对应图片，在介绍或价格说明中保留适用日期、场次和票种。
     图片或价格缺失时留空。同一批商品集中展示一次，后续讨论时引用已展示的商品。
     """
-    assert ctx.conversation_id is not None
-    await ctx.deps.products.save(ctx.conversation_id, products)
+    await ctx.deps.store.products.save(ctx.deps.travel_id, products)
     return products
 
 
 @DBOS.step()
-async def display_poi(ctx: RunContext[TravelStore], poi: PoiRecommendation) -> PoiCard:
+async def display_poi(ctx: RunContext[TravelRun], poi: PoiRecommendation) -> PoiCard:
     """在对应的正文介绍之后展示一张景点卡片。
 
     先用飞猪 search-poi 查到与推荐地点匹配的记录，再传入原始 id 和本次推荐理由。
     卡片会自动展示景点名称、可用封面和详情入口。没有匹配记录时，用正文介绍该景点。
     """
-    assert ctx.conversation_id is not None
-    details = await ctx.deps.pois.get(ctx.conversation_id, poi.poi_id)
+    details = await ctx.deps.store.pois.get(ctx.deps.travel_id, poi.poi_id)
     if details is None:
         raise ModelRetry(
             f"本次旅行没有找到飞猪 POI {poi.poi_id}，请核对查询结果中的 id。"
@@ -62,7 +60,7 @@ async def display_poi(ctx: RunContext[TravelStore], poi: PoiRecommendation) -> P
 
 @DBOS.step()
 async def display_hotels(
-    ctx: RunContext[TravelStore],
+    ctx: RunContext[TravelRun],
     search_id: Annotated[
         str, Field(min_length=1, description="call_flyai 查询返回的 search_id")
     ],
@@ -74,12 +72,11 @@ async def display_hotels(
     和各候选的原始 shId。每家只写一句针对用户需求的推荐理由，评分、价格和地址由查询结果提供。
     换停留地或换住宿时段时，按该段的日期重新查询并单独展示。
     """
-    assert ctx.conversation_id is not None
     cards = []
     stay = None
     for hotel in hotels:
         snapshot_id = hotel_snapshot_id(search_id, hotel.hotel_id)
-        details = await ctx.deps.hotels.get(ctx.conversation_id, snapshot_id)
+        details = await ctx.deps.store.hotels.get(ctx.deps.travel_id, snapshot_id)
         if details is None:
             raise ModelRetry(
                 f"该次飞猪查询没有找到住宿 {hotel.hotel_id}，请核对 search_id 和 shId。"
@@ -124,32 +121,25 @@ async def display_flights(flights: Flights) -> Flights:
 
 @DBOS.step()
 async def save_day_itinerary(
-    ctx: RunContext[TravelStore], itinerary: DayItinerary
+    ctx: RunContext[TravelRun], itinerary: DayItinerary
 ) -> DayItineraryCard:
     """交通住宿已确认后，保存并展示一天的完整行程，然后可继续规划下一天。
 
     按实际日期逐天提交，包含游览、用餐、休息、市内移动及必要缓冲。
-    给确实会到访的景点、住宿、车站等关键地点附上 consult_map 核实的高德 POI ID。
-    计划到访但位置还待核实时保留该站，ID 留空；时间缓冲等没有具体地点的安排无需标注。
+    给确实会到访的景点、住宿、车站等关键地点附上地图助手核实的 POI ID、名称和经纬度。
+    计划到访但位置还待核实时保留该活动，map_stop 留空。时间缓冲等没有具体地点的安排也留空。
     填写建议开始时间，结束时间不确定时留空；描述可附已核实的信息来源和日期，无法核实的内容明确说明。
     修改某天时重新提交该天完整内容，覆盖当天而保留其他日期；卡片展示后正文不重复时间线。
     """
-    assert ctx.conversation_id is not None and ctx.tool_call_id is not None
-    place_ids = {
-        item.map_stop.amap_place_id
-        for item in itinerary.items
-        if item.map_stop and item.map_stop.amap_place_id
-    }
-    places = await ctx.deps.places.map_places(ctx.conversation_id, place_ids)
-    saved = await ctx.deps.itineraries.save(
-        ctx.conversation_id, itinerary, ctx.tool_call_id, map_places=places
+    assert ctx.tool_call_id is not None
+    saved = await ctx.deps.store.itineraries.save(
+        ctx.deps.travel_id, itinerary, ctx.tool_call_id
     )
     return saved.card()
 
 
 def register_tools(
-    agent: Agent[TravelStore, str | Questions],
-    map_agent: Agent[TravelStore, str],
+    agent: Agent[TravelRun, str | Questions],
     settings: Settings,
 ) -> None:
     """将业务工具注册到旅行 Agent。"""
@@ -160,31 +150,10 @@ def register_tools(
     agent.tool_plain(display_trains)
     agent.tool_plain(display_flights)
 
-    @agent.tool(sequential=True)
-    async def consult_map(ctx: RunContext[TravelStore], requirement: str) -> str:
-        """委托地图助手通过高德查询地点和周边，规划路线，返回核实后的文字结论。
-
-        仅在制定或调整每日行程时使用，例如核对当天的游览顺序、接驳路线或换乘耗时。
-
-        requirement 用自然语言说明问题，并提供本次任务所需的城市、具体地点、交通方式、日期时间和限制；
-        路线规划说明起终点和交通偏好。地图助手看不到聊天历史，需交代必要的已知信息。
-        制定地图点位时，集中核对当天关键到访地点的高德 POI ID。
-        根据返回的查询依据、预计耗时和未核实事项安排当天行程；信息不足时补充后再查询。
-        """
-        assert ctx.conversation_id is not None
-        result = await map_agent.run(
-            requirement,
-            deps=ctx.deps,
-            conversation_id=ctx.conversation_id,
-            usage=ctx.usage,
-            usage_limits=ctx.usage_limits,
-        )
-        return result.output
-
     # 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
     @agent.tool(sequential=True)
     @DBOS.step(name="create_agent.<locals>.call_flyai")
-    async def call_flyai(ctx: RunContext[TravelStore], args: list[str]) -> dict:
+    async def call_flyai(ctx: RunContext[TravelRun], args: list[str]) -> dict:
         """根据飞猪 Skill 执行旅行查询，成功时返回飞猪的 JSON 对象。
 
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
@@ -265,9 +234,8 @@ def register_tools(
             and isinstance(items := data.get("itemList"), list)
             and items
         ):
-            assert ctx.conversation_id is not None
             if args[0] == "search-poi":
-                await ctx.deps.pois.save(ctx.conversation_id, items)
+                await ctx.deps.store.pois.save(ctx.deps.travel_id, items)
             else:
                 assert ctx.tool_call_id is not None
                 flags = {
@@ -284,8 +252,8 @@ def register_tools(
                     stay = HotelStay.model_validate(stay_args)
                 except ValidationError:
                     stay = None
-                await ctx.deps.hotels.save(
-                    ctx.conversation_id, ctx.tool_call_id, stay, items
+                await ctx.deps.store.hotels.save(
+                    ctx.deps.travel_id, ctx.tool_call_id, stay, items
                 )
                 response["search_id"] = ctx.tool_call_id
         return response
@@ -293,7 +261,7 @@ def register_tools(
     @agent.tool
     @DBOS.step(name="get_weather_forecast")
     async def get_weather_forecast(
-        _ctx: RunContext[TravelStore],
+        _ctx: RunContext[TravelRun],
         location: Annotated[
             str, StringConstraints(strip_whitespace=True, min_length=1)
         ],

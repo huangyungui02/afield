@@ -10,10 +10,11 @@ from pg_database import pg_database
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
 from starlette.testclient import TestClient
 
 from app import main as app
-from app.db.travel import TravelStore
+from app.db.travel import TravelRun
 from app.settings import Settings
 
 
@@ -40,21 +41,15 @@ def test_request_agent_tool_trace_and_content(
         if not any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
             yield {
                 0: DeltaToolCall(
-                    name="consult_map",
-                    json_args=json.dumps({"query": "private-tool-argument"}),
+                    name="delegate_task",
+                    json_args=json.dumps(
+                        {"agent_name": "offline-map", "task": "private-tool-argument"}
+                    ),
                     tool_call_id="flyai-test",
                 )
             }
         else:
             yield "private-model-response"
-
-    agent = Agent(
-        FunctionModel(
-            lambda messages, info: ModelResponse(parts=[TextPart("测试旅行")]),
-            stream_function=stream,
-        ),
-        deps_type=TravelStore,
-    )
 
     def map_model(messages, info):
         if not any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
@@ -67,10 +62,14 @@ def test_request_agent_tool_trace_and_content(
     def amap_route() -> str:
         return "private-tool-result"
 
-    @agent.tool_plain
-    async def consult_map(query: str) -> str:
-        """离线委派工具替身。"""
-        return (await map_agent.run(query)).output
+    agent = Agent(
+        FunctionModel(
+            lambda messages, info: ModelResponse(parts=[TextPart("测试旅行")]),
+            stream_function=stream,
+        ),
+        deps_type=TravelRun,
+        capabilities=[SubAgents(agents=[SubAgent(map_agent)])],
+    )
 
     settings = Settings(
         _env_file=None,
@@ -115,7 +114,8 @@ def test_request_agent_tool_trace_and_content(
     tool_span = next(
         span
         for span in spans
-        if span.attributes and span.attributes.get("gen_ai.tool.name") == "consult_map"
+        if span.attributes
+        and span.attributes.get("gen_ai.tool.name") == "delegate_task"
     )
     chat_span = next(
         span
@@ -162,7 +162,7 @@ def test_no_token_does_not_configure_logfire(app_factory, monkeypatch, tmp_path)
         database_url=pg_database(tmp_path / "travel.db"),
     )
     with TestClient(
-        app_factory(settings, Agent("test", deps_type=TravelStore))
+        app_factory(settings, Agent("test", deps_type=TravelRun))
     ) as client:
         assert client.get("/api/health").status_code == 200
 

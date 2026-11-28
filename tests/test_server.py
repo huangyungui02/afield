@@ -158,7 +158,7 @@ def test_failed_run_retains_question_and_marks_interrupted(
 
 
 @pytest.mark.anyio
-async def test_legacy_interrupted_conversation_can_continue(
+async def test_interrupted_conversation_without_workflow_can_continue(
     app_factory, configured, tmp_path, store_factory
 ):
     from pydantic_ai.messages import ModelRequest, UserPromptPart
@@ -170,9 +170,12 @@ async def test_legacy_interrupted_conversation_can_continue(
     store = travel.conversations
     user_id = await ensure_user(travel)
     created = await store.create(user_id=user_id)
-    conversation = await store.load(created.id)
+    conversation = await store.load_agent(created.id)
     await store.save_messages(
-        conversation, [ModelRequest(parts=[UserPromptPart("旧的旅行需求")])], "running"
+        created.id,
+        conversation,
+        [ModelRequest(parts=[UserPromptPart("旧的旅行需求")])],
+        "running",
     )
 
     async def model(messages, info):

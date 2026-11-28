@@ -36,7 +36,6 @@ class Settings(BaseSettings):
     amap_maps_api_key: SecretStr = Field(
         validation_alias="AMAP_MAPS_API_KEY", min_length=1
     )
-    amap_max_concurrent_calls: int = Field(default=3, ge=1)
     amap_jsapi_key: SecretStr = Field(validation_alias="AMAP_JSAPI_KEY", min_length=1)
     amap_jsapi_security_code: SecretStr = Field(
         validation_alias="AMAP_JSAPI_SECURITY_CODE", min_length=1

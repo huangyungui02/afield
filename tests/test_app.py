@@ -3,7 +3,6 @@
 import asyncio
 import json
 import subprocess
-from unittest.mock import Mock
 
 import httpx2
 import pytest
@@ -24,6 +23,7 @@ from starlette.testclient import TestClient
 
 from app.agents import main as agent_module
 from app.agents import maps, tools
+from app.db.travel import TravelRun
 from app.models.hotels import HotelStay
 from app.settings import Settings
 
@@ -159,78 +159,8 @@ def test_blank_jsapi_credentials_prevent_startup(monkeypatch, app_factory, name,
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("outcome", ["success", "error", "cancel"])
-async def test_map_agent_amap_concurrency(monkeypatch, outcome):
-    monkeypatch.delenv("AMAP_MAX_CONCURRENT_CALLS", raising=False)
-    settings = agent_module.Settings(
-        _env_file=None, DASHSCOPE_API_KEY="test", AMAP_MAPS_API_KEY="test"
-    )
-    mcp = Mock(wraps=maps.MCP)
-    toolset = Mock(wraps=maps.MCPToolset)
-    monkeypatch.setattr(maps, "MCP", mcp)
-    monkeypatch.setattr(maps, "MCPToolset", toolset)
-    agent_module.create_agent(settings)
-    mcp.assert_called_once()
-    toolset.assert_called_once()
-    assert not mcp.call_args.kwargs["include_instructions"]
-    assert not toolset.call_args.kwargs["include_instructions"]
-    process_tool_call = toolset.call_args.kwargs["process_tool_call"]
-
-    started = [asyncio.Event() for _ in range(4)]
-    fourth_scheduled = asyncio.Event()
-    release_first = asyncio.Event()
-    release_rest = asyncio.Event()
-    active = 0
-    peak = 0
-
-    async def request_tool(index, tool):
-        async def call_tool(name, args):
-            nonlocal active, peak
-            active += 1
-            peak = max(peak, active)
-            started[index].set()
-            try:
-                await (release_first if index == 0 else release_rest).wait()
-                if index == 0 and outcome == "error":
-                    raise RuntimeError("高德查询失败")
-                return {}
-            finally:
-                active -= 1
-
-        if index == 3:
-            fourth_scheduled.set()
-        if index == 0 and outcome == "error":
-            with pytest.raises(RuntimeError, match="高德查询失败"):
-                await process_tool_call(None, call_tool, tool, {})
-        else:
-            await process_tool_call(None, call_tool, tool, {})
-
-    async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
-        search = tasks.create_task(request_tool(0, "maps_text_search"))
-        tasks.create_task(request_tool(1, "maps_direction_driving"))
-        tasks.create_task(request_tool(2, "maps_direction_walking"))
-        await asyncio.gather(*(event.wait() for event in started[:3]))
-        tasks.create_task(request_tool(3, "maps_direction_transit_integrated"))
-        await fourth_scheduled.wait()
-        assert active == 3
-        assert not started[3].is_set()
-        if outcome == "cancel":
-            search.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await search
-        else:
-            release_first.set()
-            await search
-        await started[3].wait()
-        release_rest.set()
-
-    assert peak == 3
-    assert active == 0
-
-
-@pytest.mark.anyio
 async def test_skill_reference_cli_and_maps(
-    configured, monkeypatch, tmp_path, store_factory
+    configured, monkeypatch, tmp_path, store_factory, create_travel
 ):
     # 使用本地 CLI 替身，验证完整的 Skill -> 文档 -> call_flyai 调用链。
     cli = tmp_path / "flyai"
@@ -258,7 +188,10 @@ async def test_skill_reference_cli_and_maps(
                     ]
                 },
             ),
-            ("consult_map", {"requirement": "核实杭州东站到酒店的公交路线"}),
+            (
+                "delegate_task",
+                {"agent_name": "map", "task": "核实杭州东站到酒店的公交路线"},
+            ),
         ]
     )
 
@@ -272,20 +205,15 @@ async def test_skill_reference_cli_and_maps(
         return ModelResponse(parts=[TextPart("测试完成")])
 
     store = await store_factory(tmp_path / "map-context")
-    places = [
-        {"id": "station", "name": "杭州东站", "extra": "站点完整详情"},
-        {"id": "hotel", "name": "酒店", "extra": "酒店完整详情"},
-    ]
-    for place in places:
-        await store.places.save(
-            "trip", {"id": place["id"], "name": place["name"]}, place
-        )
-    other = {"id": "other", "name": "其他会话的地点"}
-    await store.places.save("other-trip", other, other)
-
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("检查旅行工具链", deps=store, conversation_id="trip")
+        trip = await create_travel(store)
+        travel = await store.conversations.load_agent(trip.id)
+        result = await agent.run(
+            "检查旅行工具链",
+            deps=TravelRun(store, trip.id),
+            conversation_id=travel.conversation_id,
+        )
     results = [
         p
         for m in result.all_messages()
@@ -299,7 +227,7 @@ async def test_skill_reference_cli_and_maps(
     assert results[2].content == {"data": {"itemList": []}, "status": 0}
     assert "30 分钟" in str(results[3].content)
     assert len(configured) == 2
-    map_request, instructions = configured[0]
+    map_request, _ = configured[0]
     prompt = next(
         part.content
         for message in map_request
@@ -307,14 +235,58 @@ async def test_skill_reference_cli_and_maps(
         if isinstance(part, UserPromptPart)
     )
     assert prompt == "核实杭州东站到酒店的公交路线"
-    context = next(part.content for part in instructions if part.name == "saved_places")
-    assert sorted(
-        json.loads(context.split("\n")[-1]), key=lambda place: place["id"]
-    ) == sorted(places, key=lambda place: place["id"])
     assert "检查旅行工具链" not in repr(map_request)
-    assert "酒店完整详情" not in repr(result.all_messages())
     assert "amap_maps_direction_transit_integrated" not in repr(result.all_messages())
     assert result.usage.requests == 7
+
+
+@pytest.mark.anyio
+async def test_map_delegation_continues_only_its_own_travel_history(
+    configured, tmp_path, store_factory, create_travel
+):
+
+    def model(messages, info):
+        if any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
+            return ModelResponse(parts=[TextPart("查询完成")])
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    "delegate_task", {"agent_name": "map", "task": "核实公交路线"}
+                )
+            ]
+        )
+
+    store = await store_factory(tmp_path / "map-history")
+    agent = agent_module.create_agent()
+    with agent.override(model=FunctionModel(model)):
+        first = await create_travel(store)
+        second = await create_travel(store)
+        for trip in (first, first, second):
+            travel = await store.conversations.load_agent(trip.id)
+            await agent.run(
+                "主会话的消息",
+                deps=TravelRun(store, trip.id),
+                conversation_id=travel.conversation_id,
+            )
+
+    assert len(configured) == 5
+    for index, expected in ((0, 0), (2, 1), (3, 0)):
+        messages, _ = configured[index]
+        assert "主会话的消息" not in repr(messages)
+        assert (
+            sum(
+                isinstance(part, ToolReturnPart)
+                for message in messages
+                for part in message.parts
+            )
+            == expected
+        )
+    history = await store.conversations.load_agent(first.id, "map")
+    assert history is not None
+    assert len({message.run_id for message in history.messages}) == 2
+    await store.delete_conversation(first.id)
+    assert await store.conversations.load_agent(first.id, "map") is None
+    assert await store.conversations.load_agent(second.id, "map") is not None
 
 
 def test_main_agent_has_no_amap_tools(configured):
@@ -891,7 +863,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "load_capability",
         "read_skill_file",
         "call_flyai",
-        "consult_map",
+        "delegate_task",
         "get_weather_forecast",
         "ask_question",
     }
@@ -901,10 +873,8 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
 
 @pytest.mark.anyio
 async def test_auto_compaction_persists_and_resumes(
-    configured, monkeypatch, tmp_path, store_factory
+    configured, monkeypatch, tmp_path, store_factory, create_travel
 ):
-    from pydantic_ai import Conversation
-
     monkeypatch.setenv("COMPACT_MAX_TOKENS", "2000")
     agent = agent_module.create_agent()
     requests = []
@@ -928,9 +898,17 @@ async def test_auto_compaction_persists_and_resumes(
         )
     history.append(ModelRequest(parts=[UserPromptPart("最近需求：酒店未购买")]))
 
-    store = (await store_factory(tmp_path / "history.db")).conversations
+    store = await store_factory(tmp_path / "history.db")
+    trip = await create_travel(store)
+    saved = await store.conversations.load_agent(trip.id)
+    deps = TravelRun(store, trip.id)
     with agent.override(model=FunctionModel(respond, stream_function=stream)):
-        result = await agent.run("继续安排", message_history=history)
+        result = await agent.run(
+            "继续安排",
+            message_history=history,
+            conversation_id=saved.conversation_id,
+            deps=deps,
+        )
         compacted = result.all_messages()
         assert len(compacted) < len(history)
         assert any(
@@ -943,11 +921,10 @@ async def test_auto_compaction_persists_and_resumes(
             for message in compacted
             for part in message.parts
         )
-        await store.save(
-            Conversation(conversation_id="compact-test", messages=compacted)
-        )
-        saved = await store.load("compact-test")
-        resumed = await agent.run("酒店还没买", message_history=saved.messages)
+        saved.messages = compacted
+        await store.conversations.save(saved)
+        saved = await store.conversations.load_agent(trip.id)
+        resumed = await agent.run("酒店还没买", conversation=saved, deps=deps)
         assert resumed.output == summary
         assert any(
             isinstance(part, CompactionPart) and part.content == summary
@@ -1008,7 +985,11 @@ async def test_present_products_continues_conversation(
     with agent.override(model=FunctionModel(model)):
         store = await store_factory(tmp_path / "products.db")
         assert (
-            await agent.run("推荐酒店", deps=store, conversation_id="products-test")
+            await agent.run(
+                "推荐酒店",
+                deps=TravelRun(store, "products-test"),
+                conversation_id="model-history",
+            )
         ).output == "你希望再比较一下吗？"
         assert len(await store.products.list("products-test")) == (
             1 if invalid is None else 0
@@ -1110,7 +1091,9 @@ async def test_flyai_hotel_search_persists_cards(
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
         result = await agent.run(
-            "推荐西湖附近的住宿", deps=store, conversation_id="hotel-test"
+            "推荐西湖附近的住宿",
+            deps=TravelRun(store, "hotel-test"),
+            conversation_id="model-history",
         )
     assert result.output == "推荐完成"
     hotel = await store.hotels.get("hotel-test", "find-hotels:001")

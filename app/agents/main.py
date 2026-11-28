@@ -12,17 +12,17 @@ from pydantic_ai_harness import Skills
 from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_events
 
 from app.chat.streams import record_events
-from app.db.travel import TravelStore
+from app.db.travel import TravelRun
 from app.models.questions import Questions
 from app.settings import Settings
 
-from .maps import create_map_agent
+from .maps import create_map_agent, map_delegation
 from .tools import register_tools
 
 
 def create_agent(
     settings: Settings | None = None,
-) -> Agent[TravelStore, str | Questions]:
+) -> Agent[TravelRun, str | Questions]:
     settings = settings or Settings()
     model = OpenAIResponsesModel(
         settings.travel_model,
@@ -35,7 +35,7 @@ def create_agent(
     agent = Agent(
         model,
         name="出走 Afield",
-        deps_type=TravelStore,
+        deps_type=TravelRun,
         output_type=[
             str,
             ToolOutput(Questions, name="ask_question"),
@@ -47,6 +47,7 @@ def create_agent(
         .joinpath("instructions.md")
         .read_text(encoding="utf-8"),
         capabilities=[
+            *map_delegation(map_agent),
             DBOSDurability(
                 event_stream_handler=record_events,
                 model_step_config={"preemptible": True},
@@ -73,5 +74,5 @@ def create_agent(
         ],
     )
 
-    register_tools(agent, map_agent, settings)
+    register_tools(agent, settings)
     return agent

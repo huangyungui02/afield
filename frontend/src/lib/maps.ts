@@ -1,4 +1,4 @@
-import type { ItineraryMapPlace, ItineraryMapStop } from '#lib/api.js';
+import type { MapStop, ItineraryMapStop } from '#lib/api.js';
 
 type LngLat = [number, number];
 
@@ -53,8 +53,8 @@ export function itineraryMarkers(
 ): Marker[] {
 	const seen = new Set<string>();
 	return stops.flatMap(({ place, item_index }, index) => {
-		if (!place || seen.has(place.id)) return [];
-		seen.add(place.id);
+		if (seen.has(place.amap_place_id)) return [];
+		seen.add(place.amap_place_id);
 		const content = document.createElement('span');
 		content.className =
 			'grid size-7 place-items-center rounded-full border-2 border-background bg-primary text-xs font-semibold text-primary-foreground shadow';
@@ -71,7 +71,7 @@ export function itineraryMarkers(
 }
 
 export function amapPlaceUrl(
-	place: Pick<ItineraryMapPlace, 'name' | 'longitude' | 'latitude'>
+	place: Pick<MapStop, 'name' | 'longitude' | 'latitude'>
 ): string {
 	const url = new URL('https://uri.amap.com/marker');
 	url.search = new URLSearchParams({

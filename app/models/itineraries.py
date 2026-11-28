@@ -6,9 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class MapStop(BaseModel):
-    amap_place_id: str | None = Field(
-        default=None, description="地图助手核实的高德 POI ID，地点待核实时留空。"
-    )
+    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
+
+    amap_place_id: str = Field(description="高德地点详情返回的原始 POI ID")
+    name: str = Field(description="高德地点详情返回的名称")
+    longitude: float = Field(ge=-180, le=180, description="高德 GCJ-02 经度")
+    latitude: float = Field(ge=-90, le=90, description="高德 GCJ-02 纬度")
 
 
 class ItineraryItem(BaseModel):
@@ -23,7 +26,8 @@ class ItineraryItem(BaseModel):
         description="活动、路线、交通耗时和必要缓冲，可用 Markdown 附信息来源。"
     )
     map_stop: MapStop | None = Field(
-        default=None, description="前往的关键地点；没有具体到访安排时留空。"
+        default=None,
+        description="地图助手核实的完整点位；没有具体到访安排或坐标待核实时留空。",
     )
 
 
@@ -41,20 +45,13 @@ class DayItineraryCard(DayItinerary):
     has_map: bool = False
 
 
-class ItineraryPlace(BaseModel):
-    id: str
-    name: str
-    longitude: float
-    latitude: float
-
-
 class SavedDayItinerary(DayItinerary):
     id: str
-    map_places: dict[str, ItineraryPlace] = Field(default_factory=dict)
 
     def card(self) -> DayItineraryCard:
         return DayItineraryCard(
-            **self.model_dump(exclude={"map_places"}), has_map=bool(self.map_places)
+            **self.model_dump(),
+            has_map=any(item.map_stop is not None for item in self.items),
         )
 
 
@@ -62,7 +59,7 @@ class ItineraryMapStop(BaseModel):
     item_index: int
     title: str
     start_time: time
-    place: ItineraryPlace | None
+    place: MapStop
 
 
 class ItineraryMap(BaseModel):

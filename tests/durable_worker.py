@@ -21,7 +21,7 @@ from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from starlette.testclient import TestClient
 from test_server import request
 
-from app.agents.maps import create_map_agent
+from app.agents.maps import create_map_agent, map_delegation
 from app.agents.tools import register_tools
 from app.chat.streams import record_events
 from app.main import create_app
@@ -43,8 +43,8 @@ async def model(messages, info):
                 name="query", json_args='{"number": 1}', tool_call_id="query-1"
             ),
             2: DeltaToolCall(
-                name="consult_map",
-                json_args=json.dumps({"requirement": "核实两个地点"}),
+                name="delegate_task",
+                json_args=json.dumps({"agent_name": "map", "task": "核实两个地点"}),
                 tool_call_id="map",
             ),
         }
@@ -62,22 +62,23 @@ async def model(messages, info):
     yield "恢复后的完整答复。"
 
 
-agent = Agent(
-    FunctionModel(
-        lambda messages, info: ModelResponse(parts=[TextPart("恢复测试")]),
-        stream_function=model,
-    ),
-    name="recovery-test",
-    capabilities=[
-        DBOSDurability(
-            event_stream_handler=record_events,
-            model_step_config={"preemptible": True},
-        )
-    ],
-)
+def create_travel_agent(map_agent):
+    return Agent(
+        FunctionModel(
+            lambda messages, info: ModelResponse(parts=[TextPart("恢复测试")]),
+            stream_function=model,
+        ),
+        name="recovery-test",
+        capabilities=[
+            *map_delegation(map_agent),
+            DBOSDurability(
+                event_stream_handler=record_events,
+                model_step_config={"preemptible": True},
+            ),
+        ],
+    )
 
 
-@agent.tool_plain
 @DBOS.step()
 async def query(number: int) -> str:
     """离线查询，要求第二个调用在第一个完成前开始。"""
@@ -158,7 +159,9 @@ settings = Settings(
 )
 with patch("app.agents.maps.MCPToolset", OfflineMapToolset):
     map_agent = create_map_agent(FunctionModel(map_model), settings)
-register_tools(agent, map_agent, settings)
+agent = create_travel_agent(map_agent)
+agent.tool_plain(query)
+register_tools(agent, settings)
 with (
     patch("app.main.Settings", return_value=settings),
     patch("app.main.create_agent", return_value=agent),
@@ -187,8 +190,16 @@ with TestClient(backend) as client:
             break
         detail = client.get(f"/api/conversations/{cid}").json()
         if detail["summary"]["outcome"] == "completed" and detail["messages"]:
-            places = client.portal.call(backend.state.store.places.list_details, cid)
-            assert [place["id"] for place in places] == ["place-0", "place-1"]
+            history = client.portal.call(
+                backend.state.store.conversations.load_agent, cid, "map"
+            )
+            assert history is not None
+            assert [
+                part.content["id"]
+                for message in history.messages
+                for part in message.parts
+                if isinstance(part, ToolReturnPart)
+            ] == ["place-0", "place-1"]
             replay = client.get(f"/api/conversations/{cid}/chat/stream")
             (folder / "replay").write_text(replay.text)
             (folder / "done").write_text(json.dumps(detail, ensure_ascii=False))

@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 import anyio
 from dbos import DBOS
-from fastapi import Depends
 from pg_database import pg_database
 from pydantic_ai import Agent, RunContext, ToolOutput
 from pydantic_ai.durable_exec.dbos import DBOSDurability
@@ -30,8 +29,7 @@ from app.agents.tools import (
     save_day_itinerary,
 )
 from app.chat.streams import record_events
-from app.db.travel import TravelStore
-from app.dependencies import get_store, require_conversation
+from app.db.travel import TravelRun
 from app.main import create_app as create_backend
 from app.models.hotels import HotelStay
 from app.models.questions import Questions
@@ -362,7 +360,7 @@ async def stream(messages, info):
 
 agent = Agent(
     FunctionModel(stream_function=stream),
-    deps_type=TravelStore,
+    deps_type=TravelRun,
     output_type=[
         str,
         ToolOutput(Questions, name="ask_question"),
@@ -389,10 +387,9 @@ agent.tool_plain(display_flights)
 
 @agent.tool
 @DBOS.step()
-async def search_test_pois(ctx: RunContext[TravelStore]) -> list[str]:
-    assert ctx.conversation_id is not None
-    await ctx.deps.pois.save(
-        ctx.conversation_id,
+async def search_test_pois(ctx: RunContext[TravelRun]) -> list[str]:
+    await ctx.deps.store.pois.save(
+        ctx.deps.travel_id,
         [
             {
                 "id": "14901",
@@ -425,10 +422,9 @@ def current_time() -> str:
 
 @agent.tool
 @DBOS.step()
-async def search_test_hotels(ctx: RunContext[TravelStore]) -> list[str]:
-    assert ctx.conversation_id is not None
-    await ctx.deps.hotels.save(
-        ctx.conversation_id,
+async def search_test_hotels(ctx: RunContext[TravelRun]) -> list[str]:
+    await ctx.deps.store.hotels.save(
+        ctx.deps.travel_id,
         "west-lake",
         HotelStay(
             destination="杭州西湖", check_in="2026-12-01", check_out="2026-12-03"
@@ -448,8 +444,8 @@ async def search_test_hotels(ctx: RunContext[TravelStore]) -> list[str]:
             {"shId": "002", "name": "西湖测试民宿", "rate": "0"},
         ],
     )
-    await ctx.deps.hotels.save(
-        ctx.conversation_id,
+    await ctx.deps.store.hotels.save(
+        ctx.deps.travel_id,
         "linan",
         HotelStay(destination="临安", check_in="2026-12-03", check_out="2026-12-04"),
         [{"shId": "003", "name": "临安测试民宿"}],
@@ -493,17 +489,5 @@ def create_app():
     @backend.post("/api/__test/finish-search")
     async def finish_search(prompt: str):
         search_replies[prompt].set()
-
-    @backend.post(
-        "/api/__test/{conversation_id}/itinerary-places",
-        dependencies=[Depends(require_conversation)],
-    )
-    async def seed_itinerary_places(
-        conversation_id: str, store: TravelStore = Depends(get_store)
-    ):
-        from test_itineraries import MAP_PLACES
-
-        for place in MAP_PLACES:
-            await store.places.save(conversation_id, place, {})
 
     return backend

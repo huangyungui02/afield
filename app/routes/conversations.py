@@ -66,7 +66,7 @@ async def get_conversation(
     conversations: ConversationStore = Depends(get_conversations),
     store: TravelStore = Depends(get_store),
 ):
-    conversation = await conversations.load(conversation_id)
+    conversation = await conversations.load_agent(conversation_id)
     if conversation is None:
         raise HTTPException(404, "会话不存在")
     checkpoint = await replies.recovery(conversation_id)
@@ -105,7 +105,7 @@ async def get_itinerary_map(
             item_index=index,
             title=item.title,
             start_time=item.start_time,
-            place=itinerary.map_places.get(item.map_stop.amap_place_id or ""),
+            place=item.map_stop,
         )
         for index, item in enumerate(itinerary.items)
         if item.map_stop is not None

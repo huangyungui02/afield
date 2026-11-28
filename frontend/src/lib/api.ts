@@ -26,15 +26,21 @@ export interface Recovery {
 export interface DayItinerary {
 	date: string;
 	title: string;
-	items: { start_time: string; end_time?: string | null; title: string; description: string }[];
+	items: {
+		start_time: string;
+		end_time?: string | null;
+		title: string;
+		description: string;
+		map_stop?: MapStop | null;
+	}[];
 	notes: string | null;
 }
 export interface SavedDayItinerary extends DayItinerary {
 	id: string;
 	has_map?: boolean;
 }
-export interface ItineraryMapPlace {
-	id: string;
+export interface MapStop {
+	amap_place_id: string;
 	name: string;
 	longitude: number;
 	latitude: number;
@@ -43,7 +49,7 @@ export interface ItineraryMapStop {
 	item_index: number;
 	title: string;
 	start_time: string;
-	place: ItineraryMapPlace | null;
+	place: MapStop;
 }
 export interface ItineraryMapData {
 	stops: ItineraryMapStop[];

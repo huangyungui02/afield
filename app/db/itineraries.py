@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db.tables import Itinerary
-from app.models.itineraries import DayItinerary, ItineraryPlace, SavedDayItinerary
+from app.models.itineraries import DayItinerary, SavedDayItinerary
 
 
 class ItineraryStore:
@@ -19,14 +19,11 @@ class ItineraryStore:
         conversation_id: str,
         itinerary: DayItinerary,
         tool_call_id: str,
-        *,
-        map_places: dict[str, ItineraryPlace] | None = None,
     ) -> SavedDayItinerary:
         async with AsyncSession(self.engine) as session, session.begin():
             saved = SavedDayItinerary(
                 **itinerary.model_dump(),
                 id=tool_call_id,
-                map_places=map_places or {},
             )
             statement = insert(Itinerary).values(
                 conversation_id=conversation_id,

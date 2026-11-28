@@ -113,3 +113,16 @@ def cleanup_postgres():
 
     yield
     drop_test_databases()
+
+
+@pytest.fixture
+def create_travel():
+    from uuid import uuid4
+
+    from auth_helpers import ensure_user
+
+    async def create(store):
+        user_id = await ensure_user(store, str(uuid4()))
+        return await store.conversations.create(user_id=user_id)
+
+    return create

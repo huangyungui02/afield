@@ -1,86 +1,84 @@
-"""地图 Agent，仅开放高德地点查询与路线规划 MCP 工具。"""
+"""旅行地图子 Agent 及其独立会话。"""
 
-import json
-import logging
-import math
-from asyncio import Semaphore
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
 from urllib.parse import urlencode
 
 from dbos import DBOS
-from pydantic_ai import Agent, RunContext
-from pydantic_ai.capabilities import MCP
+from pydantic_ai import Agent, Conversation, RunContext
+from pydantic_ai.capabilities import MCP, Hooks
+from pydantic_ai.conversation_store import ConversationConflict
 from pydantic_ai.durable_exec.dbos import DBOSDurability
-from pydantic_ai.mcp import CallToolFunc, MCPToolset, ToolResult
-from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
-from sqlalchemy.exc import SQLAlchemyError
+from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.messages import ModelMessage
+from pydantic_ai.models import Model
+from pydantic_ai.models.openai import OpenAIResponsesModelSettings
+from pydantic_ai.tools import ToolDefinition
+from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
 
-from app.db.travel import TravelStore
-from app.models.places import PlaceDetails
+from app.db.travel import TravelRun, TravelStore
 from app.settings import Settings
-
-logger = logging.getLogger(__name__)
 
 
 @DBOS.step()
-async def load_map_context(store: TravelStore, conversation_id: str) -> list[dict]:
-    """记录本次委托使用的地点快照，供工作流恢复时复用。"""
+async def _load_history(deps: TravelRun) -> Conversation:
+    return await deps.store.conversations.load_or_create_agent(deps.travel_id, "map")
+
+
+@DBOS.step()
+async def _save_history(
+    store: TravelStore, history: Conversation, run_id: str, messages: list[ModelMessage]
+) -> None:
     try:
-        return await store.places.list_details(conversation_id)
-    except SQLAlchemyError:
-        logger.warning("未能读取当前会话的地点详情")
-        return []
+        await store.conversations.save(
+            replace(history, messages=[*history.messages, *messages])
+        )
+    except ConversationConflict:
+        # 恢复时业务提交可能已完成，但 DBOS 尚未记录步骤结果。
+        latest = await store.conversations.load(history.conversation_id)
+        if latest is None or not any(m.run_id == run_id for m in latest.messages):
+            raise
 
 
-def create_map_agent(
-    model: OpenAIResponsesModel, settings: Settings
-) -> Agent[TravelStore, str]:
-    limiter = Semaphore(settings.amap_max_concurrent_calls)
-
-    async def process_tool_call(
-        ctx: RunContext[TravelStore],
-        call_tool: CallToolFunc,
-        name: str,
-        arguments: dict[str, Any],
-    ) -> ToolResult:
-        async with limiter:
-            result = await call_tool(name, arguments)
-        if name == "maps_search_detail":
-            assert ctx.conversation_id is not None
-            try:
-                detail = PlaceDetails.model_validate(result)
-                if detail.id != arguments["id"]:
-                    raise ValueError("地点详情 ID 与请求不符")
-                longitude = latitude = None
-                if detail.location is not None:
-                    longitude, latitude = map(float, detail.location.split(","))
-                    if not (
-                        math.isfinite(longitude)
-                        and math.isfinite(latitude)
-                        and -180 <= longitude <= 180
-                        and -90 <= latitude <= 90
-                    ):
-                        raise ValueError("地点坐标无效")
-                await ctx.deps.places.save(
-                    ctx.conversation_id,
-                    {
-                        **detail.model_dump(exclude={"location"}),
-                        "longitude": longitude,
-                        "latitude": latitude,
-                    },
-                    result,
-                )
-            except (ValueError, KeyError, TypeError, SQLAlchemyError):
-                # 缓存是附加写入，解析或数据库失败不影响已成功的地图查询。
-                # 不输出异常详情，避免原始响应或数据库连接信息进入日志。
-                logger.warning("高德地点详情未能保存到缓存")
+class MapAgent(Agent[TravelRun, str]):
+    async def run(self, user_prompt=None, *, deps: TravelRun | None = None, **kwargs):
+        assert deps is not None
+        history = await _load_history(deps)
+        kwargs.update(
+            conversation_id=history.conversation_id, message_history=history.messages
+        )
+        result = await super().run(user_prompt, deps=deps, **kwargs)
+        await _save_history(deps.store, history, result.run_id, result.new_messages())
         return result
 
-    map_agent = Agent(
+
+def map_delegation(
+    map_agent: MapAgent,
+) -> tuple[SubAgents[TravelRun], Hooks[TravelRun]]:
+    async def sequence_delegation(
+        _ctx: RunContext[TravelRun], tool_defs: list[ToolDefinition]
+    ) -> list[ToolDefinition]:
+        return [
+            replace(tool, sequential=True) if tool.name == "delegate_task" else tool
+            for tool in tool_defs
+        ]
+
+    # 在当前工作流中委托，地图 Agent 的模型和 MCP 调用各自使用 DBOS 步骤。
+    return (
+        SubAgents(agents=[SubAgent(map_agent)]),
+        Hooks(
+            id="map_delegation",
+            prepare_tools=sequence_delegation,
+        ),
+    )
+
+
+def create_map_agent(model: Model, settings: Settings) -> MapAgent:
+    return MapAgent(
         model,
-        name="地图助手",
-        deps_type=TravelStore,
+        name="map",
+        description="在制定或调整每日行程时，用高德核实地点、坐标和路线。",
+        deps_type=TravelRun,
         model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="none"),
         instructions=Path(__file__)
         .with_name("prompts")
@@ -98,7 +96,6 @@ def create_map_agent(
                     + urlencode({"key": settings.amap_maps_api_key.get_secret_value()}),
                     id="mcp.amap.com",
                     include_instructions=False,
-                    process_tool_call=process_tool_call,
                 ),
                 allowed_tools=[
                     "maps_text_search",
@@ -114,15 +111,3 @@ def create_map_agent(
             ),
         ],
     )
-
-    @map_agent.instructions(name="saved_places")
-    async def saved_places(ctx: RunContext[TravelStore]) -> str | None:
-        assert ctx.conversation_id is not None
-        details = await load_map_context(ctx.deps, ctx.conversation_id)
-        if details:
-            return "本会话已保存的高德地点详情（JSON）：\n" + json.dumps(
-                details, ensure_ascii=False
-            )
-        return None
-
-    return map_agent

@@ -19,7 +19,7 @@ from pydantic_ai.ui.vercel_ai import VercelAIAdapter
 from pydantic_ai.ui.vercel_ai.request_types import SubmitMessage, TextUIPart
 from pydantic_ai.usage import UsageLimits
 
-from app.db.travel import TravelStore
+from app.db.travel import TravelRun, TravelStore
 from app.models.questions import Questions
 
 from .streams import STREAM, partial_messages, snapshot
@@ -32,7 +32,7 @@ ACTIVE = {"ENQUEUED", "PENDING", "DELAYED", "SUSPENDED"}
 class Replies(DBOSConfiguredInstance):
     def __init__(
         self,
-        agent: Agent[TravelStore, str | Questions],
+        agent: Agent[TravelRun, str | Questions],
         store: TravelStore,
     ):
         super().__init__("afield")
@@ -70,7 +70,7 @@ class Replies(DBOSConfiguredInstance):
         )
         if baseline is None:
             # 尚未执行的排队回复也能立即显示用户输入。
-            saved = await self.store.conversations.load(conversation_id)
+            saved = await self.store.conversations.load_agent(conversation_id)
             body = SubmitMessage.model_validate_json(run.input["args"][2])
             adapter = VercelAIAdapter(self.agent, body, sdk_version=6)
             baseline = self.ui_messages([*saved.messages, *adapter.messages])
@@ -136,21 +136,23 @@ class Replies(DBOSConfiguredInstance):
 
     @DBOS.step()
     async def prepare(self, conversation_id: str, payload: str):
-        saved = await self.store.conversations.load(conversation_id)
+        saved = await self.store.conversations.load_agent(conversation_id)
         if saved is None:
             raise ValueError("会话不存在")
         body = SubmitMessage.model_validate_json(payload)
         adapter = VercelAIAdapter(self.agent, body, sdk_version=6)
-        return saved.messages, adapter.messages
+        return saved.conversation_id, saved.messages, adapter.messages
 
     @DBOS.step()
     async def save(
         self, conversation_id: str, messages: list[ModelMessage], outcome: str
     ):
         # 重读后保存：即使业务提交后进程退出、DBOS 尚未记下步骤结果，重放也不会重复追加。
-        saved = await self.store.conversations.load(conversation_id)
+        saved = await self.store.conversations.load_agent(conversation_id)
         if saved is not None:
-            await self.store.conversations.save_messages(saved, messages, outcome)
+            await self.store.conversations.save_messages(
+                conversation_id, saved, messages, outcome
+            )
 
     @DBOS.step()
     async def rename_initial(self, conversation_id, incoming):
@@ -169,13 +171,17 @@ class Replies(DBOSConfiguredInstance):
 
     @DBOS.workflow()
     async def generate(
-        self, conversation_id: str, messages: list[ModelMessage], run_id: str
+        self,
+        conversation_id: str,
+        agent_conversation_id: str,
+        messages: list[ModelMessage],
+        run_id: str,
     ):
         result = await self.agent.run(
             message_history=messages,
-            conversation_id=conversation_id,
+            conversation_id=agent_conversation_id,
             run_id=run_id,
-            deps=self.store,
+            deps=TravelRun(self.store, conversation_id),
             usage_limits=UsageLimits(request_limit=None),
         )
         await DBOS.write_stream_async(
@@ -194,7 +200,9 @@ class Replies(DBOSConfiguredInstance):
         if operation != "reply":
             raise ValueError(f"不支持的会话操作：{operation}")
         try:
-            history, incoming = await self.prepare(conversation_id, payload)
+            agent_conversation_id, history, incoming = await self.prepare(
+                conversation_id, payload
+            )
             messages = [*history, *incoming]
             await DBOS.set_event_async("baseline", self.ui_messages(messages))
             await self.save(conversation_id, messages, "running")
@@ -209,7 +217,11 @@ class Replies(DBOSConfiguredInstance):
             return "cancelled"
         with PropagateOtelContext(), SetWorkflowID(f"{DBOS.workflow_id}/generation"):
             execution = await DBOS.start_workflow_async(
-                self.generate, conversation_id, messages, DBOS.workflow_id
+                self.generate,
+                conversation_id,
+                agent_conversation_id,
+                messages,
+                DBOS.workflow_id,
             )
         await DBOS.set_event_async("execution", execution.workflow_id)
         try:

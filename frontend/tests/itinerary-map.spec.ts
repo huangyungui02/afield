@@ -39,8 +39,6 @@ for (const mobile of [false, true]) {
 			else await route.fulfill({ contentType: 'application/javascript', body: offlineMap });
 		});
 		const conversation = await (await page.request.post('/api/conversations')).json();
-		const seed = await page.request.post(`/api/__test/${conversation.id}/itinerary-places`);
-		expect(seed.ok()).toBeTruthy();
 		await page.goto(`/chat/${conversation.id}`);
 		const send = async (text: string) => {
 			await page.getByRole('textbox', { name: '旅行需求' }).fill(text);
@@ -58,7 +56,7 @@ for (const mobile of [false, true]) {
 		await expect(close).toHaveCSS('width', '44px');
 		await expect(close).toHaveCSS('height', '44px');
 		const stops = dialog.getByRole('list', { name: '行程地点' });
-		await expect(stops.getByRole('listitem')).toHaveCount(4);
+		await expect(stops.getByRole('listitem')).toHaveCount(3);
 		await expect(stops.getByRole('button', { name: /西湖散步/ })).toContainText(
 			'09:30–12:00 · 西湖'
 		);
@@ -66,7 +64,6 @@ for (const mobile of [false, true]) {
 			'13:30 · 杭州植物园'
 		);
 		await expect(stops.getByText('位置待核实', { exact: false })).toHaveCount(0);
-		await expect(stops.getByRole('button', { name: /取寄存行李 16:00$/ })).toBeVisible();
 		if (mobile) {
 			await expect(dialog.getByText('地图加载失败')).toBeVisible();
 			await stops.getByRole('button', { name: /逛植物园/ }).click();
@@ -100,8 +97,6 @@ for (const mobile of [false, true]) {
 		await expect(stops.getByText('在园内散步。')).toBeVisible();
 		await expect(stops.getByText('打车约30分钟，预留休息时间。')).toHaveCount(0);
 		await expect(dialog.getByRole('link', { name: '在高德地图中打开' })).toHaveCount(0);
-		await stops.getByRole('button', { name: /取寄存行李/ }).click();
-		await expect(stops.getByText('等确认寄存地点。')).toBeVisible();
 		await close.click();
 		await expect(dialog).toHaveCount(0);
 		await page.reload();

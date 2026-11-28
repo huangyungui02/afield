@@ -32,17 +32,31 @@ class Conversation(Base):
     __tablename__ = "conversations"
 
     id: Mapped[str] = mapped_column(primary_key=True)
-    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), index=True)
-    scope: Mapped[str | None]
-    revision: Mapped[str]
-    record_data: Mapped[dict] = mapped_column(JSONB)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     title: Mapped[str] = mapped_column(default="新的旅行")
     outcome: Mapped[str] = mapped_column(default="completed")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
+    __table_args__ = (Index("ix_conversations_recent", updated_at.desc(), "id"),)
+
+
+class AgentConversation(Base):
+    __tablename__ = "agent_conversations"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE")
+    )
+    # 独立的 PydanticAI fork 继承旅行归属，但不占用 Agent 的常用历史。
+    agent_key: Mapped[str | None]
+    scope: Mapped[str | None]
+    revision: Mapped[str]
+    record_data: Mapped[dict] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
     __table_args__ = (
-        Index("ix_conversations_recent", updated_at.desc(), "id"),
-        Index("ix_conversations_scope_recent", "scope", updated_at.desc(), "id"),
+        UniqueConstraint("conversation_id", "agent_key"),
+        Index("ix_agent_conversations_scope_recent", "scope", updated_at.desc(), "id"),
     )
 
 
@@ -80,23 +94,6 @@ class Itinerary(Base):
     conversation_id: Mapped[str] = mapped_column(primary_key=True)
     date: Mapped[CalendarDate] = mapped_column(primary_key=True)
     data: Mapped[dict] = mapped_column(JSONB)
-
-
-class Place(Base):
-    """会话中查询过的高德地点详情。"""
-
-    __tablename__ = "places"
-
-    conversation_id: Mapped[str] = mapped_column(primary_key=True)
-    id: Mapped[str] = mapped_column(primary_key=True)
-    name: Mapped[str]
-    address: Mapped[str | None]
-    city: Mapped[str | None]
-    longitude: Mapped[float | None]
-    latitude: Mapped[float | None]
-    type: Mapped[str | None]
-    raw_data: Mapped[dict] = mapped_column(JSONB)
-    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Poi(Base):
