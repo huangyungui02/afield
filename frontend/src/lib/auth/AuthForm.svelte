@@ -30,45 +30,35 @@
 </script>
 
 <main
-	class="grid min-h-dvh place-items-center px-5 py-[max(1.5rem,env(safe-area-inset-top),env(safe-area-inset-bottom))]"
+	class="relative isolate flex min-h-dvh flex-col bg-card lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
 >
+	<div class="absolute inset-0 -z-10 bg-muted lg:relative lg:z-auto">
+		<img
+			src={asset('auth-mountain-trail.webp')}
+			alt=""
+			width="1120"
+			height="1120"
+			fetchpriority="high"
+			class="absolute inset-0 size-full object-cover object-[38%_center]"
+		/>
+	</div>
 	<div
-		class="grid w-full max-w-md overflow-hidden rounded-3xl border border-border bg-card shadow-xs md:max-w-4xl md:grid-cols-2"
+		class="flex flex-1 items-center justify-center pt-[calc(1rem+env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(1rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] lg:bg-card lg:px-12 lg:py-12 xl:px-16"
 	>
-		<div
-			class="relative isolate flex min-h-40 items-end overflow-hidden bg-sand p-5 md:min-h-120 md:px-8 md:py-7"
-		>
-			<img
-				src={asset('afield-landscape.webp')}
-				alt=""
-				width="768"
-				height="768"
-				class="absolute inset-0 -z-20 size-full object-cover object-[center_53%]"
-			/>
-			<div
-				aria-hidden="true"
-				class="absolute inset-0 -z-10 bg-linear-to-t from-foreground/90 via-foreground/25 to-transparent"
-			></div>
-			<p class="font-serif text-lg leading-relaxed text-primary-foreground md:text-2xl">
-				发现世界更多的可能。
-			</p>
-		</div>
 		<form
-			class="mx-auto flex w-full max-w-sm flex-col justify-center gap-6 px-6 py-7 sm:px-8 md:px-9"
+			class="flex w-full max-w-sm flex-col gap-5 rounded-4xl bg-card/95 px-5 pt-6 pb-4 shadow-lg lg:gap-7 lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none"
 			onsubmit={submit}
 		>
-			<div class="flex items-center gap-3">
-				<img src={asset('afield-icon.png')} alt="" width="44" height="44" class="rounded-xl" />
-				<div>
-					<h1 class="font-serif text-2xl leading-tight text-primary">{action}出走</h1>
-					<p class="text-xs tracking-wide text-muted-foreground">Afield</p>
-				</div>
-			</div>
-			<Field.Group>
-				<Field.Field data-disabled={submitting}>
+			<header class="flex items-center gap-3">
+				<img src={asset('afield-icon.png')} alt="" width="40" height="40" class="rounded-xl" />
+				<h1 class="font-serif text-3xl leading-tight text-primary lg:text-4xl">{action}出走</h1>
+			</header>
+			<Field.Group class="gap-4 lg:gap-5">
+				<Field.Field class="gap-1.5" data-disabled={submitting}>
 					<Field.Label for="username">用户名</Field.Label>
 					<Input
 						id="username"
+						class="h-12 px-3.5"
 						autocomplete="username"
 						aria-describedby={registering ? 'username-hint' : undefined}
 						bind:value={username}
@@ -82,10 +72,11 @@
 						</Field.Description>
 					{/if}
 				</Field.Field>
-				<Field.Field data-disabled={submitting}>
+				<Field.Field class="gap-1.5" data-disabled={submitting}>
 					<Field.Label for="password">密码</Field.Label>
 					<Input
 						id="password"
+						class="h-12 px-3.5"
 						type="password"
 						autocomplete={registering ? 'new-password' : 'current-password'}
 						aria-describedby={registering ? 'password-hint' : undefined}
@@ -100,10 +91,11 @@
 					{/if}
 				</Field.Field>
 				{#if registering}
-					<Field.Field data-disabled={submitting}>
+					<Field.Field class="gap-1.5" data-disabled={submitting}>
 						<Field.Label for="invite-code">邀请码</Field.Label>
 						<Input
 							id="invite-code"
+							class="h-12 px-3.5"
 							autocomplete="off"
 							autocapitalize="none"
 							spellcheck={false}
@@ -115,18 +107,20 @@
 				{/if}
 			</Field.Group>
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-			<Button type="submit" class="min-h-11 rounded-xl" disabled={submitting}>
-				{submitting ? `${action}中…` : action}
-			</Button>
-			<p class="text-center text-sm text-muted-foreground">
-				{registering ? '已有账号？' : '有邀请码？'}
-				<a
-					class="underline underline-offset-4"
-					href={resolve(registering ? '/login' : '/register')}
-				>
-					{registering ? '登录' : '注册'}
-				</a>
-			</p>
+			<div class="flex flex-col gap-1">
+				<Button type="submit" class="min-h-12 rounded-xl" disabled={submitting}>
+					{submitting ? `${action}中…` : action}
+				</Button>
+				<p class="flex min-h-11 items-center justify-center text-sm text-muted-foreground">
+					{registering ? '已有账号？' : '有邀请码？'}
+					<a
+						class="inline-flex min-h-11 items-center px-2 font-medium text-primary underline underline-offset-4"
+						href={resolve(registering ? '/login' : '/register')}
+					>
+						{registering ? '登录' : '注册'}
+					</a>
+				</p>
+			</div>
 		</form>
 	</div>
 </main>
