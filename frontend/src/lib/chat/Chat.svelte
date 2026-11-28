@@ -16,7 +16,7 @@
 	const conversation = new Conversation(
 		untrack(() => loaded),
 		() => {
-			void invalidate('app:conversations');
+			void invalidate('app:conversations', Boolean(page.state.chatDetail));
 		}
 	);
 	let actionError = $state('');

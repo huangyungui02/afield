@@ -23,6 +23,9 @@ importers:
       '@capacitor/ios':
         specifier: ^8.6.0
         version: 8.6.0(@capacitor/core@8.6.0)
+      '@capgo/capacitor-transitions':
+        specifier: ^8.3.17
+        version: 8.3.17(svelte@5.57.3(@typescript-eslint/types@8.72.1))
       ai:
         specifier: ^6.0.326
         version: 6.0.326(zod@4.6.7)
@@ -188,6 +191,26 @@ packages:
     resolution: {integrity: sha512-Bbe+9V0qaT6dzEFJEK7BUWR01l2+vZE8FM5ITF/WgKtx+G6eGZ6d5+YiSMRJBAK0VGjdO59v8yiQ10Doa5KyvQ==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
+
+  '@capgo/capacitor-transitions@8.3.17':
+    resolution: {integrity: sha512-f6OG4Gr8qRx5E+Xe1Ta8X0lSOHyBszoQvE2u0YSHU001bFUBG6k09KVNX8ycxJlx+3XCZ+sqUYke2M0m1rdYnQ==}
+    peerDependencies:
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+      solid-js: '>=1.0.0'
+      svelte: '>=4.0.0'
+      vue: '>=3.0.0'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
+      solid-js:
+        optional: true
+      svelte:
+        optional: true
+      vue:
+        optional: true
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -1829,6 +1852,10 @@ snapshots:
   '@capacitor/keyboard@8.0.6(@capacitor/core@8.6.0)':
     dependencies:
       '@capacitor/core': 8.6.0
+
+  '@capgo/capacitor-transitions@8.3.17(svelte@5.57.3(@typescript-eslint/types@8.72.1))':
+    optionalDependencies:
+      svelte: 5.57.3(@typescript-eslint/types@8.72.1)
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.14.0(jiti@2.7.0))':
     dependencies:

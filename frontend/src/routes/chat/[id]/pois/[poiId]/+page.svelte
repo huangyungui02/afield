@@ -3,9 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PlaceLocation from '#lib/components/PlaceLocation.svelte';
-	import type { PageProps } from './$types';
+	import type { PageData } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data }: { data: Pick<PageData, 'conversationId' | 'poi'> } = $props();
 	let poi = $derived(data.poi);
 	let failedImage = $state<string>();
 	const dateFormat = new Intl.DateTimeFormat('zh-CN', {
@@ -19,6 +19,7 @@
 </svelte:head>
 
 <Button
+	data-chat-back
 	variant="ghost"
 	size="icon"
 	class="liquid-glass absolute top-4 left-4 z-10 size-11 rounded-full"
@@ -28,7 +29,7 @@
 	<ArrowLeft aria-hidden="true" />
 </Button>
 
-<div class="min-h-0 flex-1 overflow-y-auto px-5 pt-20 sm:px-8 lg:px-12">
+<div data-detail-scroll class="min-h-0 flex-1 overflow-y-auto px-5 pt-20 sm:px-8 lg:px-12">
 	<article class="mx-auto max-w-prose pb-[max(3rem,env(safe-area-inset-bottom))]">
 		<header class="border-l-4 border-primary pl-4 sm:pl-6">
 			<h1 class="font-serif text-4xl leading-tight font-semibold sm:text-6xl">{poi.name}</h1>

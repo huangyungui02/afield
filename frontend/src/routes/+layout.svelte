@@ -15,6 +15,10 @@
 	import { forgetConversation } from '#lib/chat/cache.js';
 	import type { LayoutProps } from './$types';
 	let { data, children }: LayoutProps = $props();
+	let isDetail = $derived(
+		Boolean(page.state.chatDetail || page.params.poiId || page.params.snapshotId)
+	);
+
 	let title = $derived(
 		data.conversations.find((conversation) => conversation.id === page.params.id)?.title ?? '出走'
 	);
@@ -31,7 +35,7 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ title: draftTitle })
 			});
-			await invalidate('app:conversations');
+			await invalidate('app:conversations', Boolean(page.state.chatDetail));
 			editing = null;
 		} catch (cause) {
 			editError = String(cause);
@@ -72,7 +76,7 @@
 			aria-label="出走首页"
 			class="flex items-center gap-3 rounded-xl px-1 py-1"
 		>
-				<img src={asset('afield-icon.svg')} alt="" width="44" height="44" class="rounded-xl" />
+			<img src={asset('afield-icon.svg')} alt="" width="44" height="44" class="rounded-xl" />
 			<span class="flex flex-col gap-0.5">
 				<span class="font-serif text-xl leading-tight">出走</span>
 				<span class="text-xs leading-tight tracking-wide text-muted-foreground">Afield</span>
@@ -178,7 +182,7 @@
 		</aside>
 		<div class="relative flex min-w-0 flex-1 flex-col overflow-hidden">
 			<header
-				hidden={Boolean(page.params.poiId)}
+				hidden={isDetail}
 				class="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-4 pt-4 md:hidden"
 			>
 				<Button
