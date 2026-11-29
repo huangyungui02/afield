@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Capacitor } from '@capacitor/core';
 	import { untrack } from 'svelte';
 	import { beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
@@ -10,7 +11,9 @@
 
 	let { loaded }: { loaded: LoadedConversation } = $props();
 	const transitions = import('@capgo/capacitor-transitions');
-	const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const motion =
+		Capacitor.isNativePlatform() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const swipeGesture = motion && Capacitor.getPlatform() === 'ios' ? 'auto' : 'false';
 	let outlet: CapRouterOutlet | undefined;
 	let chatPage: HTMLElement;
 	let displayedDetail = $state.raw<App.PageState['chatDetail']>();
@@ -26,7 +29,7 @@
 			// Keep the outgoing detail mounted until the outlet has popped it.
 			// A committed edge swipe has already played the return animation.
 			const animations = chatPage.getAnimations();
-			const duration = animateBack && motion ? undefined : 0;
+			const duration = motion && (animateBack || swipeGesture === 'false') ? undefined : 0;
 			animateBack = false;
 			void outlet?.pop({ duration }).then(() => {
 				for (const animation of animations) animation.cancel();
@@ -88,8 +91,8 @@
 		};
 	}}
 	class="relative block h-full w-full overflow-hidden"
-	platform="ios"
-	swipe-gesture={motion ? 'auto' : 'false'}
+	platform="auto"
+	swipe-gesture={swipeGesture}
 >
 	<div
 		class="chat-page flex h-full min-h-0 flex-col bg-background"

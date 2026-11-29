@@ -1,0 +1,159 @@
+import { expect, test } from './fixtures';
+
+for (const platform of ['web', 'ios', 'android']) {
+	test(`${platform} 详情页返回时保留原聊天页面，不重新加载会话或封面`, async ({
+		page,
+		context
+	}) => {
+		await page.setViewportSize({ width: 390, height: 640 });
+		if (platform !== 'web')
+			await page.addInitScript((platform) => {
+				Object.assign(window, {
+					CapacitorCustomPlatform: { name: platform },
+					Capacitor: {
+						PluginHeaders: [
+							{
+								name: 'SecureStorage',
+								methods: [
+									{ name: 'internalGetItem', rtype: 'promise' },
+									{ name: 'internalSetItem', rtype: 'promise' }
+								]
+							}
+						],
+						nativePromise: async (_plugin: string, method: string, { data }: { data: string }) => {
+							if (method === 'internalSetItem') localStorage.setItem('afield.auth', data);
+							else return { data: localStorage.getItem('afield.auth') };
+						}
+					}
+				});
+			}, platform);
+		await page.route('https://example.com/**', (route) => route.abort());
+		const coverUrl = 'https://example.com/village.svg';
+		let coverRequests = 0;
+		await page.route(coverUrl, (route) => {
+			coverRequests++;
+			return route.fulfill({
+				contentType: 'image/svg+xml',
+				headers: { 'cache-control': 'no-store' },
+				body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>'
+			});
+		});
+		await page.route('https://www.amap.com/**', (route) => route.abort());
+		const conversationRequests: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'GET') conversationRequests.push(new URL(request.url()).pathname);
+		});
+		await page.goto('/');
+		const composer = page.getByRole('textbox', { name: '旅行需求' });
+		await expect(composer).toBeVisible();
+		await composer.fill('景点卡片测试');
+		await page.getByRole('button', { name: '发送', exact: true }).click();
+		const detailLink = page.getByRole('link', { name: '查看桃坪羌寨详情' });
+		await expect(detailLink).toBeVisible();
+		await expect(page.getByRole('link', { name: '查看小鱼洞详情' })).toBeAttached();
+		const chatUrl = page.url();
+		const conversationPath = new URL(chatUrl).pathname.replace('/chat/', '/api/conversations/');
+		const countConversationRequests = () =>
+			conversationRequests.filter((path) => path === conversationPath).length;
+		// Wait for the original load and the chat's normal synchronization when the reply finishes.
+		await expect.poll(countConversationRequests).toBeGreaterThanOrEqual(2);
+		const cover = detailLink.getByRole('img', { name: '桃坪羌寨' });
+		await expect
+			.poll(() => cover.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+			.toBe(16);
+		await composer.fill('还想去河边散步');
+		const messages = page.getByRole('region', { name: '聊天记录' });
+		await messages.evaluate((element) => {
+			element.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }));
+			element.scrollTop = 80;
+		});
+		const scrollTop = () => messages.evaluate((element) => element.scrollTop);
+		await expect.poll(scrollTop).toBe(80);
+		await expect(detailLink).toBeInViewport({ ratio: 1 });
+		const originalComposer = await composer.elementHandle();
+		const originalViewport = await messages.elementHandle();
+		const originalCover = await cover.elementHandle();
+		const pageAnimationDurations =
+			platform === 'web'
+				? await page.evaluateHandle(() => {
+						const durations: number[] = [];
+						const animate = Element.prototype.animate;
+						Element.prototype.animate = function (keyframes, options) {
+							const animation = animate.call(this, keyframes, options);
+							if (this.parentElement?.matches('cap-router-outlet')) {
+								durations.push(Number(animation.effect?.getComputedTiming().duration));
+							}
+							return animation;
+						};
+						return durations;
+					})
+				: undefined;
+		await detailLink.click();
+		const detailHeading = page.getByRole('heading', { name: '桃坪羌寨' });
+		await expect(detailHeading).toBeVisible();
+		expect(await originalComposer.evaluate((element) => Boolean(element.closest('[inert]')))).toBe(
+			true
+		);
+		const detailCover = page.getByRole('article').filter({ has: detailHeading }).getByRole('img');
+		await expect
+			.poll(() => detailCover.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+			.toBe(16);
+		const beforeReturn = { conversationRequests: countConversationRequests(), coverRequests };
+
+		if (platform === 'ios') {
+			await expect
+				.poll(() => page.evaluate(() => document.querySelector('cap-router-outlet')?.canGoBack))
+				.toBe(true);
+			const touch = await context.newCDPSession(page);
+			await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchStart',
+				touchPoints: [{ x: 10, y: 130 }]
+			});
+			for (const x of [40, 120, 220, 320]) {
+				await touch.send('Input.dispatchTouchEvent', {
+					type: 'touchMove',
+					touchPoints: [{ x, y: 130 }]
+				});
+			}
+			await expect(page.locator('[aria-label="聊天记录"]')).toBeVisible();
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		} else {
+			await page.goBack();
+		}
+		await expect(page).toHaveURL(chatUrl);
+		await expect(composer).toHaveValue('还想去河边散步');
+		await expect.poll(scrollTop).toBe(80);
+		expect(
+			await composer.evaluate((element, original) => element === original, originalComposer)
+		).toBe(true);
+		expect(
+			await messages.evaluate((element, original) => element === original, originalViewport)
+		).toBe(true);
+		expect(await cover.evaluate((element, original) => element === original, originalCover)).toBe(
+			true
+		);
+		expect({ conversationRequests: countConversationRequests(), coverRequests }).toEqual(
+			beforeReturn
+		);
+
+		await detailLink.click();
+		await expect(page).toHaveURL(/\/pois\/14901$/);
+		const detailUrl = page.url();
+		await page.getByRole('link', { name: '返回对话' }).click();
+		await expect(page).toHaveURL(chatUrl);
+		await expect(composer).toHaveValue('还想去河边散步');
+		await page.goForward();
+		await expect(page).toHaveURL(detailUrl);
+		await expect(detailHeading).toBeVisible();
+		if (pageAnimationDurations) {
+			expect((await pageAnimationDurations.jsonValue()).filter((duration) => duration > 0)).toEqual(
+				[]
+			);
+		}
+		await page.reload();
+		await expect(page.getByRole('heading', { name: '桃坪羌寨' })).toBeVisible();
+		await page.getByRole('link', { name: '返回对话' }).click();
+		await expect(page).toHaveURL(chatUrl);
+	});
+}
