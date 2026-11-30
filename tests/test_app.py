@@ -973,7 +973,7 @@ async def test_auto_compaction_persists_and_resumes(
 )
 @pytest.mark.anyio
 async def test_flyai_saves_other_results(
-    configured, command, item, monkeypatch, tmp_path, store_factory
+    configured, command, item, monkeypatch, tmp_path, store_factory, create_travel
 ):
     def execute(args, **kwargs):
         assert args[:2] == ["flyai", command]
@@ -998,10 +998,11 @@ async def test_flyai_saves_other_results(
 
     agent = agent_module.create_agent()
     store = await store_factory(tmp_path / "other.db")
+    trip = await create_travel(store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("查找门票", deps=TravelRun(store, "other-test"))
+        result = await agent.run("查找门票", deps=TravelRun(store, trip.id))
     assert result.output == "查询完成"
-    rows = await store.flyai.get_items("other-test", "other", ["find-other:1"])
+    rows = await store.flyai.get_items(trip.id, "other", ["find-other:1"])
     row = rows["find-other:1"]
     assert (row.raw_data, row.price, row.purchase_url) == (
         item,
@@ -1013,7 +1014,7 @@ async def test_flyai_saves_other_results(
 @pytest.mark.anyio
 @pytest.mark.parametrize("kind", ["train", "flight"])
 async def test_flyai_transport_resolves_complete_options_by_id(
-    kind, configured, monkeypatch, tmp_path, store_factory
+    kind, configured, monkeypatch, tmp_path, store_factory, create_travel
 ):
     def segment(number, departure, arrival, start, end):
         return {
@@ -1080,6 +1081,7 @@ async def test_flyai_transport_resolves_complete_options_by_id(
 
     monkeypatch.setattr(tools.subprocess, "run", execute)
     store = await store_factory(tmp_path / "transport")
+    trip = await create_travel(store)
     tool_name = f"display_{kind}s"
     card_type = TrainCard if kind == "train" else FlightCard
 
@@ -1155,14 +1157,14 @@ async def test_flyai_transport_resolves_complete_options_by_id(
 
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("比较交通方案", deps=TravelRun(store, "trip"))
+        result = await agent.run("比较交通方案", deps=TravelRun(store, trip.id))
         assert result.output == "推荐完成"
 
         def unexpected_cli(*args, **kwargs):
             pytest.fail("已保存的调用重试时应直接读取原有方案")
 
         monkeypatch.setattr(tools.subprocess, "run", unexpected_cli)
-        retry = await agent.run("比较交通方案", deps=TravelRun(store, "trip"))
+        retry = await agent.run("比较交通方案", deps=TravelRun(store, trip.id))
         assert retry.output == "推荐完成"
 
     items = response["data"]["itemList"]
@@ -1171,10 +1173,10 @@ async def test_flyai_transport_resolves_complete_options_by_id(
         for index, item in enumerate(items, start=1)
     ]
     assert (
-        await store.flyai.save("trip", "search_abc", kind, items[::-1] * 2) == expected
+        await store.flyai.save(trip.id, "search_abc", kind, items[::-1] * 2) == expected
     )
-    assert await store.flyai.save("trip", "search_abc", kind, []) == expected
-    assert await store.flyai.save("trip", "search_empty", kind, []) == []
+    assert await store.flyai.save(trip.id, "search_abc", kind, []) == expected
+    assert await store.flyai.save(trip.id, "search_empty", kind, []) == []
     async with AsyncSession(store.engine) as session:
         rows = list(await session.scalars(select(FlyaiResult).order_by(FlyaiResult.id)))
         assert [row.price for row in rows] == [None, expected_price, None]
@@ -1187,17 +1189,18 @@ async def test_flyai_transport_resolves_complete_options_by_id(
 
     assert await store.flyai.get_items("other-trip", kind, ["search_abc:2"]) == {}
     other_kind = "train" if kind == "flight" else "flight"
-    assert await store.flyai.get_items("trip", other_kind, ["search_abc:2"]) == {}
-    await store.delete_conversation("trip")
-    assert await store.flyai.get_items("trip", kind, ["search_abc:2"]) == {}
+    assert await store.flyai.get_items(trip.id, other_kind, ["search_abc:2"]) == {}
+    await store.delete_conversation(trip.id)
+    assert await store.flyai.get_items(trip.id, kind, ["search_abc:2"]) == {}
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("command", ["search-hotel", "search-marriott-hotel"])
 async def test_flyai_hotel_search_persists_cards(
-    configured, monkeypatch, tmp_path, store_factory, command
+    configured, monkeypatch, tmp_path, store_factory, command, create_travel
 ):
     store = await store_factory(tmp_path / "hotels.db")
+    trip = await create_travel(store)
     response = {
         "status": 0,
         "data": {
@@ -1309,29 +1312,29 @@ async def test_flyai_hotel_search_persists_cards(
     with agent.override(model=FunctionModel(model)):
         result = await agent.run(
             "推荐西湖附近的住宿",
-            deps=TravelRun(store, "hotel-test"),
+            deps=TravelRun(store, trip.id),
             conversation_id="model-history",
         )
     assert result.output == "推荐完成"
     rows = await store.flyai.get_items(
-        "hotel-test", "hotel", ["find-hotels:1", "find-hotels:2", "find-hotels:3"]
+        trip.id, "hotel", ["find-hotels:1", "find-hotels:2", "find-hotels:3"]
     )
     assert [rows[f"find-hotels:{index}"].raw_data for index in range(1, 4)] == response[
         "data"
     ]["itemList"][:3]
-    details = await get_hotel("hotel-test", "find-hotels:2", store)
+    details = await get_hotel(trip.id, "find-hotels:2", store)
     assert details.item_id == "find-hotels:2"
     assert details.price == "¥513"
     assert str(details.purchase_url) == "https://example.com/hotel?shId=001"
     assert "stay" not in details.model_dump()
     await store.flyai.save(
-        "hotel-test",
+        trip.id,
         "later-hotels",
         "hotel",
         [{"shId": "001", "name": "测试民宿", "price": "¥680"}],
     )
     prices = await store.flyai.get_items(
-        "hotel-test", "hotel", ["find-hotels:2", "later-hotels:1"]
+        trip.id, "hotel", ["find-hotels:2", "later-hotels:1"]
     )
     assert {id: row.price for id, row in prices.items()} == {
         "find-hotels:2": Decimal("513.00"),

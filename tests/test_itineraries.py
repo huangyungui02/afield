@@ -92,22 +92,23 @@ def test_text_only_itinerary_has_no_map():
 
 
 @pytest.mark.anyio
-async def test_daily_save_and_delete(tmp_path, store_factory):
+async def test_daily_save_and_delete(tmp_path, store_factory, create_travel):
     store = await store_factory(tmp_path / "itineraries")
+    trip = await create_travel(store)
     day = DayItinerary.model_validate(DAY)
-    await store.itineraries.save("chat", day, "day-first")
+    await store.itineraries.save(trip.id, day, "day-first")
     second = day.model_copy(update={"date": day.date.replace(day=5), "title": "第二天"})
-    await store.itineraries.save("chat", second, "day-second")
+    await store.itineraries.save(trip.id, second, "day-second")
     updated = day.model_copy(update={"title": "下午改为休息"})
-    await store.itineraries.save("chat", updated, "day-update")
+    await store.itineraries.save(trip.id, updated, "day-update")
     reopened = await store_factory(tmp_path / "itineraries")
-    saved = await reopened.itineraries.list("chat")
+    saved = await reopened.itineraries.list(trip.id)
     assert [d.title for d in saved] == ["下午改为休息", "第二天"]
     assert saved[0].id == "day-update"
     assert not saved[0].card().has_map
     assert await store.itineraries.list("other") == []
-    await store.delete_conversation("chat")
-    assert await store.itineraries.list("chat") == []
+    await store.delete_conversation(trip.id)
+    assert await store.itineraries.list(trip.id) == []
 
 
 def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):

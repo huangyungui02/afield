@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     UniqueConstraint,
@@ -58,8 +59,21 @@ class ConversationEntry(Base):
     __tablename__ = "conversation_entries"
 
     id: Mapped[str] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE")
+    )
     parent_id: Mapped[str | None] = mapped_column(index=True)
     message_data: Mapped[dict] = mapped_column(JSONB)
+
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "id"),
+        ForeignKeyConstraint(
+            ["conversation_id", "parent_id"],
+            ["conversation_entries.conversation_id", "conversation_entries.id"],
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+    )
 
 
 class User(Base):
@@ -86,7 +100,9 @@ class AuthSession(Base):
 class Itinerary(Base):
     __tablename__ = "itineraries"
 
-    conversation_id: Mapped[str] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
     date: Mapped[CalendarDate] = mapped_column(primary_key=True)
     data: Mapped[dict] = mapped_column(JSONB)
 
@@ -96,7 +112,9 @@ class FlyaiResult(Base):
 
     __tablename__ = "flyai_results"
 
-    conversation_id: Mapped[str] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
     id: Mapped[str] = mapped_column(primary_key=True)
     type: Mapped[str]
     raw_data: Mapped[dict] = mapped_column(JSONB)

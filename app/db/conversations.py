@@ -57,7 +57,7 @@ def _new_agent_values(conversation_id: str, agent_key: str) -> dict:
 
 
 class ConversationStore(BaseConversationStore):
-    """SQLAlchemy 后端；删除会话记录时保留消息日志，避免破坏官方共享历史。"""
+    """同一旅行的 Agent 分支共享消息日志，日志随旅行删除。"""
 
     def __init__(self, engine: AsyncEngine):
         self.engine = engine
@@ -113,10 +113,11 @@ class ConversationStore(BaseConversationStore):
                     )
                     if source is None:
                         raise ConversationConflict(record.conversation_id)
+                    travel_id = source.conversation_id
                     session.add(
                         tables.AgentConversation(
                             id=record.conversation_id,
-                            conversation_id=source.conversation_id,
+                            conversation_id=travel_id,
                             **values,
                         )
                     )
@@ -129,22 +130,28 @@ class ConversationStore(BaseConversationStore):
                             tables.AgentConversation.revision == expected_revision,
                         )
                         .values(**values)
-                        .returning(tables.AgentConversation.id)
+                        .returning(tables.AgentConversation.conversation_id)
                     )
-                    if result.scalar_one_or_none() is None:
+                    travel_id = result.scalar_one_or_none()
+                    if travel_id is None:
                         raise ConversationConflict(record.conversation_id)
                 # revision 条件更新持有会话行锁，日志追加与记录更新在同一事务提交。
                 if (
                     record.head_id is not None
                     and record.head_id not in {entry.id for entry in new_entries}
-                    and (await session.get(tables.ConversationEntry, record.head_id))
-                    is None
+                    and await session.scalar(
+                        select(tables.ConversationEntry.conversation_id).where(
+                            tables.ConversationEntry.id == record.head_id
+                        )
+                    )
+                    != travel_id
                 ):
                     raise ConversationConflict(record.conversation_id)
                 session.add_all(
                     [
                         tables.ConversationEntry(
                             id=entry.id,
+                            conversation_id=travel_id,
                             parent_id=entry.parent_id,
                             message_data=MESSAGE.dump_python(
                                 entry.message, mode="json"
@@ -160,6 +167,7 @@ class ConversationStore(BaseConversationStore):
     async def delete_record(
         self, conversation_id: str, *, expected_revision: str
     ) -> None:
+        """保留同一旅行下的共享消息日志。"""
         async with AsyncSession(self.engine) as session:
             result = await session.execute(
                 delete(tables.AgentConversation)

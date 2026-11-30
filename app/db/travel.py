@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.db.conversations import ConversationStore
 from app.db.flyai import FlyaiStore
 from app.db.itineraries import ItineraryStore
-from app.db.tables import Conversation, FlyaiResult, Itinerary
+from app.db.tables import Conversation
 
 
 class TravelStore:
@@ -38,11 +38,6 @@ class TravelStore:
             await session.execute(
                 delete(Conversation).where(Conversation.id == conversation_id)
             )
-            for table, column in (
-                (FlyaiResult, FlyaiResult.conversation_id),
-                (Itinerary, Itinerary.conversation_id),
-            ):
-                await session.execute(delete(table).where(column == conversation_id))
 
 
 @dataclass(frozen=True)
