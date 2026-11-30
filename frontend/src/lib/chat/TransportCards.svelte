@@ -194,7 +194,7 @@
 >
 	<Card.Root size="sm" class="gap-0 py-0">
 		<Card.Header
-			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/70 bg-muted/20 px-3 py-2 @lg:px-4"
+			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/70 bg-muted/20 px-3 pt-(--card-spacing) [--card-spacing:--spacing(3)] @lg:px-4"
 		>
 			<h3 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
 				<mode.Icon aria-hidden="true" class="size-4 shrink-0 text-primary" />
@@ -237,21 +237,18 @@
 								{/if}
 								{#each segments as segment (segment)}
 									{#if name === 'display_flights'}
-										<div class="flex flex-col gap-0.5">
-											<span class="text-xs leading-tight font-semibold whitespace-nowrap"
-												>{segment.number}</span
-											>
-											{#if segment.carrier}<span
-													class="text-[11px] leading-tight text-muted-foreground"
-													>{segment.carrier}</span
-												>{/if}
+										<div class="flex flex-col gap-0.5 text-xs leading-tight font-medium">
+											{#if segment.carrier}
+												<span>{segment.carrier}</span>
+											{/if}
+											<span class="whitespace-nowrap">{segment.number}</span>
 										</div>
 									{:else}
-										<p class="text-xs leading-tight font-semibold">{segment.number}</p>
+										<p class="text-xs leading-tight font-medium">{segment.number}</p>
 									{/if}
 								{/each}
 								{#if name === 'display_trains' && direct && first.seat_class}
-									<p class="text-xs text-muted-foreground">{first.seat_class}</p>
+									<p class="text-[11px] text-muted-foreground">{first.seat_class}</p>
 								{/if}
 							</div>
 							{@render schedule(

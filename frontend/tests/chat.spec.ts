@@ -1149,6 +1149,9 @@ test('交通卡片按正文顺序展示，刷新后保留候选班次和购票�
 	] as const) {
 		await expect(card.getByRole('heading', { name: route })).toBeVisible();
 		await expect(card.locator('time[datetime="2026-12-01"]')).toHaveText('2026-12-01');
+		const header = card.locator('[data-slot="card-header"]');
+		await expect(header).toHaveCSS('padding-top', '12px');
+		await expect(header).toHaveCSS('padding-bottom', '12px');
 		await expect(card.getByText('推荐', { exact: true })).toHaveCount(0);
 		for (const row of await card.getByRole('listitem').all()) {
 			await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -1181,14 +1184,20 @@ test('交通卡片按正文顺序展示，刷新后保留候选班次和购票�
 		const code = row.getByText(number, { exact: true });
 		const airline = row.getByText(carrier, { exact: true });
 		await expect(code).toHaveCSS('white-space', 'nowrap');
-		await expect(code).toHaveCSS('font-size', '12px');
-		await expect(airline).toBeVisible();
+		for (const label of [code, airline]) {
+			await expect(label).toHaveCSS('font-size', '12px');
+			await expect(label).toHaveCSS('font-weight', '500');
+		}
+		await expect(airline).toHaveCSS(
+			'color',
+			await code.evaluate((el) => getComputedStyle(el).color)
+		);
 		const numberBox = (await code.boundingBox())!;
 		const airlineBox = (await airline.boundingBox())!;
 		const rowBox = (await row.boundingBox())!;
 		expect(numberBox.x).toBe(airlineBox.x);
-		expect(airlineBox.y).toBeGreaterThanOrEqual(numberBox.y + numberBox.height);
-		const labelCenter = (numberBox.y + airlineBox.y + airlineBox.height) / 2;
+		expect(numberBox.y).toBeGreaterThanOrEqual(airlineBox.y + airlineBox.height);
+		const labelCenter = (airlineBox.y + numberBox.y + numberBox.height) / 2;
 		expect(Math.abs(labelCenter - (rowBox.y + rowBox.height / 2))).toBeLessThan(1);
 	}
 	await expect(flights.getByText('经济舱', { exact: true })).toHaveCount(0);
