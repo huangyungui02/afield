@@ -7,11 +7,8 @@
 	const names: Record<string, string> = {
 		current_time: '核对北京时间',
 		save_day_itinerary: '整理每日行程',
-		present_products: '展示推荐商品',
 		display_hotels: '展示推荐住宿',
-		display_places: '展示推荐景点',
 		display_poi: '展示推荐景点',
-		display_pois: '展示推荐景点',
 		display_trains: '展示火车车次',
 		display_flights: '展示航班',
 		load_capability: '准备旅行查询',
@@ -19,8 +16,7 @@
 		call_flyai: '查询交通与酒店',
 		delegate_task: '查询地点与路线',
 		get_weather_forecast: '查询天气预报',
-		web_search: '搜索旅行资讯',
-		run_command: '查询交通与酒店'
+		web_search: '搜索旅行资讯'
 	};
 	const flyaiNames = new Map([
 		['search-flight', '查询飞猪航班'],

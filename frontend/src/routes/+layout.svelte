@@ -15,9 +15,7 @@
 	import { forgetConversation } from '#lib/chat/cache.js';
 	import type { LayoutProps } from './$types';
 	let { data, children }: LayoutProps = $props();
-	let isDetail = $derived(
-		Boolean(page.state.chatDetail || page.params.poiId || page.params.snapshotId)
-	);
+	let isDetail = $derived(Boolean(page.state.chatDetail || page.params.itemId));
 
 	let title = $derived(
 		data.conversations.find((conversation) => conversation.id === page.params.id)?.title ?? '出走'

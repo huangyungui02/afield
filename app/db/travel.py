@@ -7,12 +7,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.conversations import ConversationStore
-from app.db.hotels import HotelStore
+from app.db.flyai import FlyaiStore
 from app.db.itineraries import ItineraryStore
-from app.db.pois import PoiStore
-from app.db.products import ProductStore
-from app.db.tables import Conversation, Hotel, Itinerary, Poi, Product, Transport
-from app.db.transport import TransportStore
+from app.db.tables import Conversation, FlyaiResult, Itinerary
 
 
 class TravelStore:
@@ -27,10 +24,7 @@ class TravelStore:
             hide_parameters=True,
         )
         self.conversations = ConversationStore(self.engine)
-        self.products = ProductStore(self.engine)
-        self.pois = PoiStore(self.engine)
-        self.hotels = HotelStore(self.engine)
-        self.transport = TransportStore(self.engine)
+        self.flyai = FlyaiStore(self.engine)
         self.itineraries = ItineraryStore(self.engine)
 
     async def __aenter__(self):
@@ -45,11 +39,8 @@ class TravelStore:
                 delete(Conversation).where(Conversation.id == conversation_id)
             )
             for table, column in (
-                (Product, Product.conversation_id),
+                (FlyaiResult, FlyaiResult.conversation_id),
                 (Itinerary, Itinerary.conversation_id),
-                (Poi, Poi.conversation_id),
-                (Hotel, Hotel.conversation_id),
-                (Transport, Transport.conversation_id),
             ):
                 await session.execute(delete(table).where(column == conversation_id))
 

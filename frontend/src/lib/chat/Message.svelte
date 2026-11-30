@@ -4,11 +4,10 @@
 	import ToolActivity from './ToolActivity.svelte';
 	import Markdown from './Markdown.svelte';
 	import DayItineraryCard from './DayItineraryCard.svelte';
-	import PoiCard, { type PoiRecommendation } from './PoiCard.svelte';
-	import ProductCard, { type Product } from './ProductCard.svelte';
+	import PoiCard, { type PoiCard as PoiCardData } from './PoiCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
-	import HotelCards, { type HotelCards as HotelOptions } from './HotelCards.svelte';
+	import HotelCards, { type HotelCard } from './HotelCards.svelte';
 	import type { questionCard } from './questions.js';
 	let {
 		message,
@@ -29,10 +28,8 @@
 	type TransportTool = 'display_trains' | 'display_flights';
 	type Group =
 		| { key: string; type: 'text'; text: string }
-		| { key: string; type: 'products'; products: Product[] }
-		| { key: string; type: 'hotels'; hotels: HotelOptions }
-		| { key: string; type: 'poi'; poi: PoiRecommendation }
-		| { key: string; type: 'pois'; pois: PoiRecommendation[] }
+		| { key: string; type: 'hotels'; hotels: HotelCard }
+		| { key: string; type: 'poi'; poi: PoiCardData }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
 		| { key: string; type: 'tools'; tools: Tool[] };
@@ -49,32 +46,17 @@
 						type: 'itinerary',
 						itinerary: part.output as SavedDayItinerary
 					});
-				} else if (name === 'present_products' && part.state === 'output-available') {
-					result.push({
-						key: part.toolCallId,
-						type: 'products',
-						products: part.output as Product[]
-					});
 				} else if (name === 'display_hotels' && part.state === 'output-available') {
 					result.push({
 						key: part.toolCallId,
 						type: 'hotels',
-						hotels: part.output as HotelOptions
+						hotels: part.output as HotelCard
 					});
 				} else if (name === 'display_poi' && part.state === 'output-available') {
 					result.push({
 						key: part.toolCallId,
 						type: 'poi',
-						poi: part.output as PoiRecommendation
-					});
-				} else if (
-					(name === 'display_pois' || name === 'display_places') &&
-					part.state === 'output-available'
-				) {
-					result.push({
-						key: part.toolCallId,
-						type: 'pois',
-						pois: part.output as PoiRecommendation[]
+						poi: part.output as PoiCardData
 					});
 				} else if (
 					part.state === 'output-available' &&
@@ -86,7 +68,7 @@
 						name,
 						transport: part.output as TransportOptions
 					});
-				} else if (name !== 'present_products' || part.state === 'output-error') {
+				} else {
 					const previous = result.at(-1);
 					if (previous?.type === 'tools') previous.tools.push(part);
 					else result.push({ key: part.toolCallId, type: 'tools', tools: [part] });
@@ -128,23 +110,11 @@
 								)
 							)}
 					/>
-				{:else if group.type === 'products'}
-					<section aria-label="推荐商品">
-						{#each group.products as product, i (i)}
-							<ProductCard {product} />
-						{/each}
-					</section>
 				{:else if group.type === 'hotels'}
 					<HotelCards hotels={group.hotels} conversationId={detail.summary.id} />
 				{:else if group.type === 'poi'}
 					<section aria-label="推荐景点" class="my-2 min-w-0">
-						<PoiCard poi={group.poi} conversationId={detail.summary.id} horizontal />
-					</section>
-				{:else if group.type === 'pois'}
-					<section aria-label="推荐景点" class="my-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-						{#each group.pois as poi (poi.poi_id ?? poi)}
-							<PoiCard {poi} conversationId={detail.summary.id} />
-						{/each}
+						<PoiCard poi={group.poi} conversationId={detail.summary.id} />
 					</section>
 				{:else if group.type === 'transport'}
 					<TransportCards name={group.name} transport={group.transport} />

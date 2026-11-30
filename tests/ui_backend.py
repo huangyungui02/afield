@@ -25,7 +25,6 @@ from app.agents.tools import (
     display_hotels,
     display_poi,
     display_trains,
-    present_products,
     save_day_itinerary,
 )
 from app.chat.streams import record_events
@@ -221,7 +220,7 @@ async def stream(messages, info):
                             "arrival_city": arrival_city,
                             "departure_date": "2026-12-01",
                             "options": [
-                                {"option_id": option_id} for option_id in found[kind]
+                                {"item_id": item_id} for item_id in found[kind]
                             ],
                         }
                     ),
@@ -248,7 +247,7 @@ async def stream(messages, info):
                     json_args=json.dumps(
                         {
                             "poi": {
-                                "poi_id": "14901",
+                                "item_id": "search-pois:1",
                                 "reason": "沿着石巷看碉楼，适合慢慢逛。",
                             }
                         }
@@ -262,7 +261,12 @@ async def stream(messages, info):
                 0: DeltaToolCall(
                     name="display_poi",
                     json_args=json.dumps(
-                        {"poi": {"poi_id": "14902", "reason": "适合沿溪谷散步。"}}
+                        {
+                            "poi": {
+                                "item_id": "search-pois:2",
+                                "reason": "适合沿溪谷散步。",
+                            }
+                        }
                     ),
                     tool_call_id="creek",
                 )
@@ -295,11 +299,11 @@ async def stream(messages, info):
                             "check_out": "2026-12-03",
                             "hotels": [
                                 {
-                                    "option_id": "west-lake:001",
+                                    "item_id": "west-lake:1",
                                     "reason": "适合沿湖散步。",
                                 },
                                 {
-                                    "option_id": "west-lake:002",
+                                    "item_id": "west-lake:2",
                                     "reason": "适合想住得安静的人。",
                                 },
                             ],
@@ -319,7 +323,7 @@ async def stream(messages, info):
                             "check_in": "2026-12-03",
                             "check_out": "2026-12-04",
                             "hotels": [
-                                {"option_id": "linan:003", "reason": "方便去青山湖。"}
+                                {"item_id": "linan:1", "reason": "方便去青山湖。"}
                             ],
                         }
                     ),
@@ -378,33 +382,6 @@ async def stream(messages, info):
                     )
                 }
             return
-        if prompt == "商品卡片测试":
-            yield "综合预算，我推荐下面这家酒店："
-            yield {
-                0: DeltaToolCall(
-                    name="present_products",
-                    json_args=json.dumps(
-                        {
-                            "products": [
-                                {
-                                    "name": "测试酒店",
-                                    "description": "近景区，适合两晚住宿。",
-                                    "price": "12月1日 ¥94 起 / 房 / 晚",
-                                    "purchase_url": "https://example.com/hotel",
-                                    "image_url": "https://example.com/hotel.png",
-                                },
-                                {
-                                    "name": "测试门票",
-                                    "description": "游览日期及库存请在预订页面核实。",
-                                    "purchase_url": "https://example.com/ticket",
-                                },
-                            ]
-                        }
-                    ),
-                    tool_call_id="products-test",
-                )
-            }
-            return
         if prompt == "失败恢复测试":
             yield "失败前已经生成的建议。"
             raise RuntimeError("离线模型失败")
@@ -458,9 +435,6 @@ async def stream(messages, info):
     if prompt in ("每日行程测试", "修改当天行程"):
         yield "可以继续告诉我想调整的内容。"
         return
-    if prompt == "商品卡片测试":
-        yield "你更倾向这家酒店，还是希望再比较一下？"
-        return
     if str(prompt).startswith("搜索恢复测试"):
         yield "回程班车已核实，请确认交通和住宿。"
         return
@@ -503,7 +477,6 @@ agent = Agent(
 )
 
 
-agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
 agent.tool(display_poi)
 agent.tool(display_hotels)
@@ -519,21 +492,23 @@ async def search_test_transport(
     ids = {}
     for _, kind, _, _, items in TRANSFER_OPTIONS if transfer else TRANSPORT_OPTIONS:
         search_id = f"{ctx.tool_call_id}-{kind}"
-        saved = await ctx.deps.store.transport.save(
+        saved = await ctx.deps.store.flyai.save(
             ctx.deps.travel_id,
             search_id,
             kind,
             items,
         )
-        ids[kind] = [option["option_id"] for option in saved]
+        ids[kind] = [option["item_id"] for option in saved]
     return ids
 
 
 @agent.tool
 @DBOS.step()
 async def search_test_pois(ctx: RunContext[TravelRun]) -> list[str]:
-    await ctx.deps.store.pois.save(
+    saved = await ctx.deps.store.flyai.save(
         ctx.deps.travel_id,
+        "search-pois",
+        "poi",
         [
             {
                 "id": "14901",
@@ -554,7 +529,7 @@ async def search_test_pois(ctx: RunContext[TravelRun]) -> list[str]:
             },
         ],
     )
-    return ["14901", "14902"]
+    return [item["item_id"] for item in saved]
 
 
 @agent.tool_plain
@@ -567,9 +542,10 @@ def current_time() -> str:
 @agent.tool
 @DBOS.step()
 async def search_test_hotels(ctx: RunContext[TravelRun]) -> list[str]:
-    await ctx.deps.store.hotels.save(
+    await ctx.deps.store.flyai.save(
         ctx.deps.travel_id,
         "west-lake",
+        "hotel",
         [
             {
                 "shId": "001",
@@ -585,9 +561,10 @@ async def search_test_hotels(ctx: RunContext[TravelRun]) -> list[str]:
             {"shId": "002", "name": "西湖测试民宿", "rate": "0"},
         ],
     )
-    await ctx.deps.store.hotels.save(
+    await ctx.deps.store.flyai.save(
         ctx.deps.travel_id,
         "linan",
+        "hotel",
         [{"shId": "003", "name": "临安测试民宿"}],
     )
     return ["west-lake", "linan"]

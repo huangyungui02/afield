@@ -1058,131 +1058,22 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 });
 
 for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}商品卡片穿插正文并在刷新后恢复`, async ({ page }) => {
+	test(`${mobile ? '手机' : '桌面'}购物袋打开空购物车`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		await page.route('https://example.com/hotel.png', (route) =>
-			route.fulfill({
-				contentType: 'image/svg+xml',
-				body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"><rect width="800" height="1200" fill="#789080"/></svg>'
-			})
-		);
 		await page.goto('/');
-		await page.getByRole('textbox', { name: '旅行需求' }).fill('商品卡片测试');
+		await page.getByRole('textbox', { name: '旅行需求' }).fill('展示交通住宿');
 		await page.getByRole('button', { name: '发送', exact: true }).click();
-		const after = page.getByText('你更倾向这家酒店，还是希望再比较一下？');
-		await expect(after).toBeVisible();
-		for (const reload of [false, true]) {
-			if (reload) await page.reload();
-			const products = page.getByRole('region', { name: '推荐商品' });
-			await expect(products.getByText('测试酒店', { exact: true })).toBeVisible();
-			await expect(products.getByRole('link', { name: '点击预订' })).toHaveCount(2);
-			await expect(products.getByRole('link', { name: '点击预订' }).first()).toHaveAttribute(
-				'href',
-				'https://example.com/hotel'
-			);
-			await expect(products.getByText('暂无图片')).toBeVisible();
-			await expect(products.getByText('12月1日 ¥94 起 / 房 / 晚')).toBeVisible();
-			const image = products.getByRole('img', { name: '测试酒店' });
-			const box = await image.boundingBox();
-			expect(box).not.toBeNull();
-			expect(box!.width / box!.height).toBeCloseTo(mobile ? 3 / 4 : 4 / 3, 1);
-			const booking = products.getByRole('link', { name: '点击预订' }).first();
-			await expect(booking.locator('svg')).toHaveCount(0);
-			if (mobile) {
-				// 同一帧读取位置，避免聊天自动滚动影响多次 boundingBox 的比较。
-				const layout = await products
-					.locator('[data-slot="card"]')
-					.first()
-					.evaluate((card) => {
-						const rect = (selector: string) => {
-							const r = card.querySelector(selector)!.getBoundingClientRect();
-							return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
-						};
-						return {
-							image: rect('img'),
-							title: rect('[data-slot="card-title"]'),
-							price: rect('[data-slot="card-footer"] p'),
-							link: rect('a')
-						};
-					});
-				expect(layout.link.y).toBeGreaterThanOrEqual(layout.image.bottom);
-				expect(layout.title.x).toBeGreaterThanOrEqual(layout.image.right);
-				expect(layout.price.x).toBeCloseTo(layout.image.x, 0);
-				expect(layout.price.y).toBeGreaterThanOrEqual(layout.image.bottom);
-				expect(layout.link.x).toBeGreaterThanOrEqual(layout.price.right);
-				await expect(booking).toHaveCSS('text-decoration-line', 'underline');
-			}
-			expect(box!.width).toBeLessThanOrEqual(160);
-			const order = await page.locator('article').last().innerText();
-			expect(order.indexOf('综合预算')).toBeLessThan(order.indexOf('测试酒店'));
-			expect(order.indexOf('测试门票')).toBeLessThan(order.indexOf('你更倾向'));
-			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-				true
-			);
-		}
-		await page.route('https://example.com/hotel.png', (route) => route.abort());
-		await page.reload();
-		await expect(page.getByRole('region', { name: '推荐商品' }).getByText('暂无图片')).toHaveCount(
-			2
-		);
-	});
-}
+		await expect(
+			page.getByText('建议乘 G123 到杭州，入住测试酒店。请在聊天中确认。')
+		).toBeVisible();
 
-for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}备选清单保存、移除和会话隔离`, async ({ page }) => {
-		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		await page.route('https://example.com/hotel.png', (route) => route.abort());
-		await page.goto('/');
-		await page.getByRole('textbox', { name: '旅行需求' }).fill('商品卡片测试');
-		await page.getByRole('button', { name: '发送', exact: true }).click();
-		await expect(
-			page.getByRole('button', { name: '打开备选清单（2）', exact: true })
-		).toBeVisible();
-		const original = page.url();
-		await page.getByRole('button', { name: '打开备选清单（2）', exact: true }).click();
-		const sheet = page.getByRole('dialog', { name: '备选清单（2）', exact: true });
-		await expect(sheet).toBeVisible();
-		await expect(sheet).toHaveAttribute('data-side', mobile ? 'bottom' : 'right');
-		await expect(sheet.getByRole('link', { name: '点击预订' })).toHaveCount(2);
-		await expect(sheet.getByText(/推荐于/)).toHaveCount(2);
-		await page.screenshot({
-			path: `/private/tmp/travel-products-${mobile ? 'mobile' : 'desktop'}.png`,
-			animations: 'disabled'
-		});
-		await page.route('**/products/*', (route) =>
-			route.fulfill({
-				status: 500,
-				contentType: 'application/json',
-				body: JSON.stringify({ detail: '暂时无法移除' })
-			})
-		);
-		await sheet.getByRole('button', { name: '移除测试酒店', exact: true }).click();
-		await expect(sheet.getByRole('alert')).toContainText('暂时无法移除');
-		await expect(sheet.getByText('测试酒店', { exact: true })).toBeVisible();
-		await page.unroute('**/products/*');
-		await sheet.getByRole('button', { name: '移除测试酒店', exact: true }).click();
-		const remaining = page.getByRole('dialog', { name: '备选清单（1）', exact: true });
-		await expect(remaining).toBeVisible();
-		await expect(remaining.getByRole('link', { name: '点击预订' })).toHaveCount(1);
+		await page.getByRole('button', { name: '打开购物车', exact: true }).click();
+		const cart = page.getByRole('dialog', { name: '购物车', exact: true });
+		await expect(cart).toHaveAttribute('data-side', mobile ? 'bottom' : 'right');
+		await expect(cart.getByText('购物车暂无商品。')).toBeVisible();
+		await expect(cart.getByRole('link')).toHaveCount(0);
 		await page.keyboard.press('Escape');
-		await page.reload();
-		await page.getByRole('button', { name: '打开备选清单（1）', exact: true }).click();
-		await expect(remaining.getByText('测试门票', { exact: true })).toBeVisible();
-		await page.keyboard.press('Escape');
-		await expect(
-			page.getByRole('region', { name: '推荐商品' }).getByText('测试酒店', { exact: true })
-		).toBeVisible();
-		const other = await (await page.request.post('/api/conversations')).json();
-		await page.goto(`/chat/${other.id}`);
-		await page.getByRole('button', { name: '打开备选清单（0）', exact: true }).click();
-		await expect(
-			page.getByText('还没有备选商品，咨询中推荐的商品会自动保存在这里。')
-		).toBeVisible();
-		await page.keyboard.press('Escape');
-		await page.goto(original);
-		await expect(
-			page.getByRole('button', { name: '打开备选清单（1）', exact: true })
-		).toBeVisible();
+		await expect(cart).toBeHidden();
 	});
 }
 
@@ -1331,63 +1222,6 @@ test('交通卡片按正文顺序展示，刷新后保留候选班次和购票�
 	expect(secondRow!.y).toBeGreaterThanOrEqual(firstRow!.y + firstRow!.height);
 	await expect(flightNumber).toBeVisible();
 	await expect(closing).toBeVisible();
-});
-
-test('手机商品标题和价格单行省略，介绍最多四行', async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	const conversation = await (await page.request.post('/api/conversations')).json();
-	await page.route(`**/api/conversations/${conversation.id}`, async (route) => {
-		const response = await route.fetch();
-		const detail = await response.json();
-		detail.messages = [
-			{
-				id: 'long-product',
-				role: 'assistant',
-				parts: [
-					{
-						type: 'tool-present_products',
-						toolCallId: 'long-product',
-						state: 'output-available',
-						input: {},
-						output: [
-							{
-								name: '成都到四姑娘山景区直通车去程豪华大巴早班车',
-								description:
-									'可在春熙路集合发车，直达四姑娘山镇，指定日期及班次请在预订页面确认。'.repeat(8),
-								price: '¥45/人起（单程，豪华大巴7:00班，具体价格以预订页面为准）',
-								purchase_url: 'https://example.com/bus'
-							}
-						]
-					}
-				]
-			}
-		];
-		await route.fulfill({ response, json: detail });
-	});
-	await page.goto(`/chat/${conversation.id}`);
-	const card = page.getByRole('region', { name: '推荐商品' }).locator('[data-slot="card"]');
-	await expect(card).toBeVisible();
-	const layout = await card.evaluate((element) => {
-		const title = element.querySelector('[data-slot="card-title"]')!;
-		const description = element.querySelector('[data-slot="card-description"]')!;
-		const price = element.querySelector('[data-slot="card-footer"] p')!;
-		return {
-			titleHeight: title.clientHeight,
-			titleTruncated: title.scrollWidth > title.clientWidth,
-			descriptionHeight: description.clientHeight,
-			descriptionOverflow: description.scrollHeight > description.clientHeight,
-			priceHeight: price.clientHeight,
-			priceTruncated: price.scrollWidth > price.clientWidth
-		};
-	});
-	expect(layout.titleHeight).toBe(24);
-	expect(layout.titleTruncated).toBe(true);
-	expect(layout.descriptionHeight).toBe(96);
-	expect(layout.descriptionOverflow).toBe(true);
-	expect(layout.priceHeight).toBe(24);
-	expect(layout.priceTruncated).toBe(true);
-	await expect(card.getByRole('link', { name: '点击预订' })).toBeVisible();
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('持久步骤重试时自动重新同步并替换旧的部分回复', async ({ page }) => {

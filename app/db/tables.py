@@ -2,31 +2,24 @@
 
 from datetime import date as CalendarDate
 from datetime import datetime
+from decimal import Decimal
 from secrets import token_hex
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
     pass
-
-
-class Product(Base):
-    __tablename__ = "products"
-
-    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
-    conversation_id: Mapped[str]
-    purchase_url: Mapped[str]
-    data: Mapped[dict] = mapped_column(JSONB)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-    __table_args__ = (
-        UniqueConstraint("conversation_id", "purchase_url"),
-        Index("ix_products_recent", "conversation_id", updated_at.desc(), "id"),
-    )
 
 
 class Conversation(Base):
@@ -98,36 +91,22 @@ class Itinerary(Base):
     data: Mapped[dict] = mapped_column(JSONB)
 
 
-class Poi(Base):
-    """会话中查询过的飞猪景点。"""
+class FlyaiResult(Base):
+    """一次飞猪查询返回的一条候选。"""
 
-    __tablename__ = "pois"
-
-    conversation_id: Mapped[str] = mapped_column(primary_key=True)
-    id: Mapped[str] = mapped_column(primary_key=True)
-    raw_data: Mapped[dict] = mapped_column(JSONB)
-    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class Hotel(Base):
-    """会话中查询过的飞猪酒店和民宿。"""
-
-    __tablename__ = "hotels"
+    __tablename__ = "flyai_results"
 
     conversation_id: Mapped[str] = mapped_column(primary_key=True)
     id: Mapped[str] = mapped_column(primary_key=True)
-    raw_data: Mapped[dict] = mapped_column(JSONB)
-    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class Transport(Base):
-    """会话中查询到的一条完整交通方案。"""
-
-    __tablename__ = "transports"
-
-    conversation_id: Mapped[str] = mapped_column(primary_key=True)
-    id: Mapped[str] = mapped_column(primary_key=True)
-    search_id: Mapped[str]
     type: Mapped[str]
     raw_data: Mapped[dict] = mapped_column(JSONB)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    purchase_url: Mapped[str | None]
+
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('poi', 'train', 'flight', 'hotel', 'other')",
+            name="ck_flyai_results_type",
+        ),
+    )

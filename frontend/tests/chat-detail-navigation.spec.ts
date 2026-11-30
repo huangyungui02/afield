@@ -138,7 +138,7 @@ for (const platform of ['web', 'ios', 'android']) {
 		);
 
 		await detailLink.click();
-		await expect(page).toHaveURL(/\/pois\/14901$/);
+		await expect(page).toHaveURL(/\/pois\/search-pois:1$/);
 		const detailUrl = page.url();
 		await page.getByRole('link', { name: '返回对话' }).click();
 		await expect(page).toHaveURL(chatUrl);

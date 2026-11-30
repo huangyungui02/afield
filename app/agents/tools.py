@@ -13,46 +13,53 @@ from httpx2 import AsyncClient, HTTPError, InvalidURL
 from pydantic import Field, StringConstraints
 from pydantic_ai import Agent, ModelRetry, RunContext
 
+from app.db.flyai import FlyaiType, display_price
+from app.db.tables import FlyaiResult
 from app.db.travel import TravelRun
-from app.models.hotels import HotelCards, HotelRecommendation
+from app.models.hotels import HotelCard, HotelRecommendation
 from app.models.itineraries import DayItinerary, DayItineraryCard
 from app.models.pois import PoiCard, PoiRecommendation
-from app.models.products import Product
 from app.models.questions import Questions
-from app.models.transport import FlightCard, TrainCard, TransportKind, TransportOption
+from app.models.transport import FlightCard, TrainCard, TransportRecommendation
 from app.settings import Settings
 
 TransportPlace = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
-@DBOS.step()
-async def present_products(
-    ctx: RunContext[TravelRun],
-    products: Annotated[list[Product], Field(min_length=1)],
-) -> list[Product]:
-    """展示查到的景点门票、大巴票、轮渡票等商品，并保存到本次旅行的备选清单。
+FLYAI_RESULT_TYPES: dict[str, FlyaiType] = {
+    "search-poi": "poi",
+    "search-train": "train",
+    "search-flight": "flight",
+    "search-hotel": "hotel",
+    "keyword-search": "other",
+    "search-marriott-hotel": "hotel",
+    "search-marriott-package": "other",
+}
 
-    介绍当天行程时展示对应的景点门票。住宿候选用 display_hotels 展示。
-    使用查询返回的真实预订链接和对应图片，在介绍或价格说明中保留适用日期、场次和票种。
-    图片或价格缺失时留空。同一批商品集中展示一次，后续讨论时引用已展示的商品。
-    """
-    await ctx.deps.store.products.save(ctx.deps.travel_id, products)
-    return products
+
+async def _flyai_items(
+    ctx: RunContext[TravelRun], kind: FlyaiType, item_ids: list[str]
+) -> list[FlyaiResult]:
+    saved = await ctx.deps.store.flyai.get_items(ctx.deps.travel_id, kind, item_ids)
+    for item_id in item_ids:
+        if item_id not in saved:
+            raise ModelRetry(
+                f"找不到候选 {item_id}，请核对本次旅行对应查询返回的完整 item_id。"
+            )
+    return [saved[item_id] for item_id in item_ids]
 
 
 @DBOS.step()
 async def display_poi(ctx: RunContext[TravelRun], poi: PoiRecommendation) -> PoiCard:
     """在对应的正文介绍之后展示一张景点卡片。
 
-    先用飞猪 search-poi 查到与推荐地点匹配的记录，再传入原始 id 和本次推荐理由。
+    先用飞猪 search-poi 查到与推荐地点匹配的记录，再传入完整 item_id 和本次推荐理由。
     卡片会自动展示景点名称、可用封面和详情入口。没有匹配记录时，用正文介绍该景点。
     """
-    record = await ctx.deps.store.pois.get(ctx.deps.travel_id, poi.poi_id)
-    if record is None:
-        raise ModelRetry(
-            f"本次旅行没有找到飞猪 POI {poi.poi_id}，请核对查询结果中的 id。"
-        )
-    return PoiCard.model_validate({**record.raw_data, "reason": poi.reason})
+    (record,) = await _flyai_items(ctx, "poi", [poi.item_id])
+    return PoiCard.model_validate(
+        {**record.raw_data, "item_id": record.id, "reason": poi.reason}
+    )
 
 
 @DBOS.step()
@@ -62,32 +69,33 @@ async def display_hotels(
     check_in: date,
     check_out: date,
     hotels: Annotated[list[HotelRecommendation], Field(min_length=1)],
-) -> HotelCards:
+) -> HotelCard:
     """在当前正文位置展示同一停留地、同一入住与退房时段的住宿候选。
 
-    先用飞猪 search-hotel 按目的地和日期查询。传入对应的目的地、入住和退房日期。
-    各候选填写该次查询返回的 option_id 和一句推荐理由，评分和价格由查询结果提供。
+    先在飞猪按目的地和日期查询住宿。传入对应的目的地、入住和退房日期。
+    各候选填写该次查询返回的 item_id 和一句推荐理由，评分和价格由查询结果提供。
     换停留地或日期时重新查询并单独展示。
     """
     if check_out <= check_in:
         raise ModelRetry("退房日期须晚于入住日期。")
 
-    cards = []
-    for hotel in hotels:
-        record = await ctx.deps.store.hotels.get(ctx.deps.travel_id, hotel.option_id)
-        if record is None:
-            raise ModelRetry(
-                f"本次旅行没有找到住宿方案 {hotel.option_id}，请核对查询返回的完整 option_id。"
-            )
-        cards.append(
-            {**record.raw_data, "snapshot_id": record.id, "reason": hotel.reason}
-        )
-    return HotelCards.model_validate(
+    rows = await _flyai_items(ctx, "hotel", [hotel.item_id for hotel in hotels])
+    cards = [
+        {
+            **row.raw_data,
+            "item_id": row.id,
+            "reason": hotel.reason,
+            "price": display_price(row),
+            "purchase_url": row.purchase_url,
+        }
+        for row, hotel in zip(rows, hotels, strict=True)
+    ]
+    return HotelCard.model_validate(
         {
             "destination": destination,
             "check_in": check_in,
             "check_out": check_out,
-            "options": cards,
+            "recommendations": cards,
         }
     )
 
@@ -98,30 +106,33 @@ async def display_trains(
     departure_city: TransportPlace,
     arrival_city: TransportPlace,
     departure_date: date,
-    options: Annotated[list[TransportOption], Field(min_length=1, max_length=3)],
+    options: Annotated[
+        list[TransportRecommendation], Field(min_length=1, max_length=3)
+    ],
 ) -> TrainCard:
     """在正文当前位置展示火车候选方案。
 
     填写本段出发地、目的地和出发日期作为卡片标题。候选使用 search-train 返回的完整
-    option_id。每条候选展示整条方案，含所有乘降站、换乘段和该方案的报价。
+    item_id。每条候选展示整条方案，含所有乘降站、换乘段和该方案的报价。
     """
-    option_ids = [option.option_id for option in options]
-    if len(set(option_ids)) != len(option_ids):
+    item_ids = [option.item_id for option in options]
+    if len(set(item_ids)) != len(item_ids):
         raise ModelRetry("请在同一张卡片中只展示一次相同的火车方案。")
-    saved = await ctx.deps.store.transport.get_options(
-        ctx.deps.travel_id, "train", option_ids
-    )
-    for option_id in option_ids:
-        if option_id not in saved:
-            raise ModelRetry(
-                f"找不到火车方案 {option_id}，请核对本次旅行火车查询返回的完整 option_id。"
-            )
+    rows = await _flyai_items(ctx, "train", item_ids)
     return TrainCard.model_validate(
         {
             "departure_city": departure_city,
             "arrival_city": arrival_city,
             "departure_date": departure_date,
-            "options": [saved[option_id] for option_id in option_ids],
+            "recommendations": [
+                {
+                    **row.raw_data,
+                    "item_id": row.id,
+                    "price": display_price(row),
+                    "purchase_url": row.purchase_url,
+                }
+                for row in rows
+            ],
         }
     )
 
@@ -132,30 +143,33 @@ async def display_flights(
     departure_city: TransportPlace,
     arrival_city: TransportPlace,
     departure_date: date,
-    options: Annotated[list[TransportOption], Field(min_length=1, max_length=3)],
+    options: Annotated[
+        list[TransportRecommendation], Field(min_length=1, max_length=3)
+    ],
 ) -> FlightCard:
     """在正文当前位置展示航班候选方案。
 
     填写本段出发地、目的地和出发日期作为卡片标题。候选使用 search-flight 返回的完整
-    option_id。每条候选展示整条方案，含所有机场、中转段和该方案的报价。
+    item_id。每条候选展示整条方案，含所有机场、中转段和该方案的报价。
     """
-    option_ids = [option.option_id for option in options]
-    if len(set(option_ids)) != len(option_ids):
+    item_ids = [option.item_id for option in options]
+    if len(set(item_ids)) != len(item_ids):
         raise ModelRetry("请在同一张卡片中只展示一次相同的航班方案。")
-    saved = await ctx.deps.store.transport.get_options(
-        ctx.deps.travel_id, "flight", option_ids
-    )
-    for option_id in option_ids:
-        if option_id not in saved:
-            raise ModelRetry(
-                f"找不到航班方案 {option_id}，请核对本次旅行航班查询返回的完整 option_id。"
-            )
+    rows = await _flyai_items(ctx, "flight", item_ids)
     return FlightCard.model_validate(
         {
             "departure_city": departure_city,
             "arrival_city": arrival_city,
             "departure_date": departure_date,
-            "options": [saved[option_id] for option_id in option_ids],
+            "recommendations": [
+                {
+                    **row.raw_data,
+                    "item_id": row.id,
+                    "price": display_price(row),
+                    "purchase_url": row.purchase_url,
+                }
+                for row in rows
+            ],
         }
     )
 
@@ -184,7 +198,6 @@ def register_tools(
     settings: Settings,
 ) -> None:
     """将业务工具注册到旅行 Agent。"""
-    agent.tool(sequential=True)(present_products)
     agent.tool(sequential=True)(save_day_itinerary)
     agent.tool(sequential=True)(display_poi)
     agent.tool(sequential=True)(display_hotels)
@@ -200,25 +213,23 @@ def register_tools(
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
         不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
         "--destination", "杭州", "--dep-date", "2026-12-01"]。
-        search-train 和 search-flight 返回带 option_id 的完整方案。比较全部分段后，
-        将完整 option_id 交给对应的 display_trains 或 display_flights 展示。
-        search-poi 查到的景点可用结果中的 id 交给 display_poi 展示。
-        用户选定停留地后，用 search-hotel 按入住、退房日期查询酒店或民宿。将候选的
-        option_id 和查询使用的目的地及日期交给 display_hotels。
+        search-train 和 search-flight 返回带 item_id 的完整方案。比较全部分段后，
+        将完整 item_id 交给对应的 display_trains 或 display_flights 展示。
+        景点查询的候选使用 item_id 调用 display_poi。关键词查询可用于核实班次、票价和预订渠道。
+        用户选定停留地后，按入住、退房日期查询住宿，将候选的
+        item_id 和查询使用的目的地及日期交给 display_hotels。
         失败时根据返回的 error 和 message 说明查询情况。
         """
-        commands = {
-            "keyword-search",
-            "ai-search",
-            "search-flight",
-            "search-hotel",
-            "search-train",
-            "search-poi",
-            "search-marriott-hotel",
-            "search-marriott-package",
-        }
-        if not args or args[0] not in commands:
+        if not args or (args[0] not in FLYAI_RESULT_TYPES and args[0] != "ai-search"):
             raise ModelRetry("请阅读飞猪 Skill 的对应命令参考，传入查询子命令及参数。")
+        kind = FLYAI_RESULT_TYPES.get(args[0])
+        if kind:
+            assert ctx.tool_call_id is not None
+            saved = await ctx.deps.store.flyai.get_batch(
+                ctx.deps.travel_id, ctx.tool_call_id, kind
+            )
+            if saved:
+                return {"status": 0, "data": {"itemList": saved}}
         env = os.environ.copy()
         if key := settings.flyai_api_key.get_secret_value():
             env["FLYAI_API_KEY"] = key
@@ -271,23 +282,11 @@ def register_tools(
                 "message": "飞猪服务未能完成查询。",
                 "status": status,
             }
-        if args[0] in {"search-train", "search-flight"}:
-            assert ctx.tool_call_id is not None
-            kind: TransportKind = "train" if args[0] == "search-train" else "flight"
-            options = await ctx.deps.store.transport.save(
-                ctx.deps.travel_id, ctx.tool_call_id, kind, response["data"]["itemList"]
-            )
-            return {"status": 0, "data": {"itemList": options}}
-
-        if args[0] == "search-poi":
-            await ctx.deps.store.pois.save(
-                ctx.deps.travel_id, response["data"]["itemList"]
-            )
-        elif args[0] == "search-hotel":
+        if kind:
             assert ctx.tool_call_id is not None
             data = response["data"]
-            data["itemList"] = await ctx.deps.store.hotels.save(
-                ctx.deps.travel_id, ctx.tool_call_id, data["itemList"]
+            data["itemList"] = await ctx.deps.store.flyai.save(
+                ctx.deps.travel_id, ctx.tool_call_id, kind, data["itemList"]
             )
         return response
 

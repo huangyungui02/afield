@@ -57,27 +57,13 @@ export interface ItineraryMapData {
 }
 export interface Detail {
 	itineraries?: SavedDayItinerary[];
-	products?: SavedProduct[];
 	recovery: Recovery | null;
 	summary: Conversation;
 	messages: UIMessage[];
 }
 
-export interface Product {
-	name: string;
-	description: string;
-	purchase_url: string;
-	image_url?: string | null;
-	price?: string | null;
-}
-
-export interface SavedProduct extends Product {
-	id: string;
-	updated_at: string;
-}
-
-export interface SavedPoi {
-	poi_id: string;
+export interface PoiDetail {
+	item_id: string;
 	name: string;
 	image_url: string | null;
 	category: string | null;
@@ -90,14 +76,8 @@ export interface SavedPoi {
 	fetched_at: string;
 }
 
-export interface HotelStay {
-	destination: string;
-	check_in: string;
-	check_out: string;
-}
-
-export interface SavedHotel {
-	hotel_id: string;
+export interface HotelDetail {
+	item_id: string;
 	name: string;
 	image_url: string | null;
 	address: string | null;

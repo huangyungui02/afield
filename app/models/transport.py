@@ -1,17 +1,14 @@
 """火车和航班展示工具使用的类型。"""
 
 from datetime import date
-from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
-
-TransportKind = Literal["train", "flight"]
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class TransportOption(BaseModel):
+class TransportRecommendation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    option_id: str = Field(min_length=1, description="call_flyai 返回的完整 option_id")
+    item_id: str = Field(min_length=1, description="call_flyai 返回的完整 item_id")
 
 
 class Segment(BaseModel):
@@ -42,34 +39,20 @@ class FlightJourney(BaseModel):
     segments: list[FlightSegment]
 
 
-class Ticket(BaseModel):
+class _TransportItem(BaseModel):
     model_config = ConfigDict(validate_by_name=True)
 
-    option_id: str
-    price: str | int | float | None = Field(None, validation_alias="adultPrice")
-    purchase_url: str | None = Field(None, validation_alias="jumpUrl")
+    item_id: str
+    price: str | None = None
+    purchase_url: str | None = None
 
 
-class TrainTicket(Ticket):
+class TrainItem(_TransportItem):
     journeys: list[TrainJourney]
 
 
-class FlightTicket(Ticket):
+class FlightItem(_TransportItem):
     journeys: list[FlightJourney]
-    price: str | int | float | None = Field(
-        None, validation_alias=AliasChoices("ticketPrice", "adultPrice")
-    )
-
-    @model_validator(mode="before")
-    @classmethod
-    def use_adult_price_if_null(cls, data: object) -> object:
-        if (
-            isinstance(data, dict)
-            and "ticketPrice" in data
-            and data["ticketPrice"] is None
-        ):
-            return {key: value for key, value in data.items() if key != "ticketPrice"}
-        return data
 
 
 class _TransportCard(BaseModel):
@@ -81,10 +64,10 @@ class _TransportCard(BaseModel):
 class TrainCard(_TransportCard):
     """一组火车候选方案。"""
 
-    options: list[TrainTicket]
+    recommendations: list[TrainItem]
 
 
 class FlightCard(_TransportCard):
     """一组航班候选方案。"""
 
-    options: list[FlightTicket]
+    recommendations: list[FlightItem]

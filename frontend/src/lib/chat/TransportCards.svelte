@@ -1,31 +1,4 @@
 <script lang="ts" module>
-	type Ticket = {
-		option_id?: string;
-		price?: number | null;
-		price_is_from?: boolean;
-		purchase_url?: string | null;
-		adultPrice?: number | string | null;
-		ticketPrice?: number | string | null;
-		jumpUrl?: string | null;
-	};
-	type Train = Ticket & {
-		train_number: string;
-		departure_station: string;
-		arrival_station: string;
-		departure_at: string;
-		arrival_at: string;
-		seat_class?: string | null;
-	};
-	type Flight = Ticket & {
-		flight_number: string;
-		airline?: string | null;
-		departure_airport: string;
-		departure_terminal?: string | null;
-		arrival_airport: string;
-		arrival_terminal?: string | null;
-		departure_at: string;
-		arrival_at: string;
-	};
 	type Segment = {
 		number: string;
 		carrier?: string | null;
@@ -37,24 +10,17 @@
 		arrival_terminal?: string | null;
 		arrival_at: string;
 	};
-	type FlyaiSegment = {
-		marketingTransportNo: string;
-		marketingTransportName?: string | null;
-		seatClassName?: string | null;
-		depStationName: string;
-		depTerm?: string | null;
-		depDateTime: string;
-		arrStationName: string;
-		arrTerm?: string | null;
-		arrDateTime: string;
+	type TransportItem = {
+		item_id: string;
+		price: string | null;
+		purchase_url: string | null;
+		journeys: { segments: Segment[] }[];
 	};
-	type Option =
-		Train | Flight | (Ticket & { journeys: { segments: (Segment | FlyaiSegment)[] }[] });
 	export type TransportCards = {
 		departure_city: string;
 		arrival_city: string;
 		departure_date: string;
-		options: Option[];
+		recommendations: TransportItem[];
 	};
 </script>
 
@@ -93,51 +59,11 @@
 	let { name, transport }: { name: keyof typeof modes; transport: TransportCards } = $props();
 	let mode = $derived(modes[name]);
 
-	function formatFare(price: number | string, from = false) {
-		if (typeof price === 'string') {
-			const amount = price.trim().match(/^[¥￥]?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(起)?$/);
-			if (!amount) return price;
-			price = Number(amount[1].replaceAll(',', ''));
-			from ||= Boolean(amount[2]);
-		}
-		return `${fareFormat.format(price)}${from ? ' 起' : ''}`;
-	}
-
-	function cardJourneys(option: Option): Segment[][] {
-		if ('journeys' in option) {
-			return option.journeys.map(({ segments }) =>
-				segments.map((segment) => {
-					if ('number' in segment) return segment;
-					return {
-						number: segment.marketingTransportNo,
-						carrier: segment.marketingTransportName,
-						seat_class: segment.seatClassName,
-						departure_station: segment.depStationName,
-						departure_terminal: segment.depTerm,
-						departure_at: segment.depDateTime,
-						arrival_station: segment.arrStationName,
-						arrival_terminal: segment.arrTerm,
-						arrival_at: segment.arrDateTime
-					};
-				})
-			);
-		}
-		// 旧的直达卡片把站点和时间直接保存在候选上。
-		if ('train_number' in option) return [[{ ...option, number: option.train_number }]];
-		return [
-			[
-				{
-					number: option.flight_number,
-					carrier: option.airline,
-					departure_station: option.departure_airport,
-					departure_terminal: option.departure_terminal,
-					departure_at: option.departure_at,
-					arrival_station: option.arrival_airport,
-					arrival_terminal: option.arrival_terminal,
-					arrival_at: option.arrival_at
-				}
-			]
-		];
+	function formatFare(price: string) {
+		const amount = price.trim().match(/^[¥￥]?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(起)?$/);
+		if (!amount) return price;
+		const formatted = fareFormat.format(Number(amount[1].replaceAll(',', '')));
+		return amount[2] ? formatted + ' 起' : formatted;
 	}
 
 	function beijingTimestamp(value: string) {
@@ -233,18 +159,17 @@
 	</div>
 {/snippet}
 
-{#snippet quote(option: Ticket)}
-	{@const price =
-		(name === 'display_flights' ? option.ticketPrice : undefined) ??
-		option.adultPrice ??
-		option.price}
-	{@const url = option.jumpUrl ?? option.purchase_url}
-	{@const purchaseUrl = url?.startsWith('https://') || url?.startsWith('http://') ? url : undefined}
+{#snippet quote(item: TransportItem)}
+	{@const { price, purchase_url } = item}
+	{@const purchaseUrl =
+		purchase_url?.startsWith('https://') || purchase_url?.startsWith('http://')
+			? purchase_url
+			: undefined}
 	{#if price != null || purchaseUrl}
 		<div class="flex min-w-0 flex-col items-end text-right">
 			{#if price != null}
 				<p class="text-sm leading-tight font-medium break-words text-primary tabular-nums">
-					{formatFare(price, option.price_is_from)}
+					{formatFare(price)}
 				</p>
 			{/if}
 			{#if purchaseUrl}
@@ -287,16 +212,17 @@
 		</Card.Header>
 		<Card.Content class="px-0">
 			<ul role="list" class="divide-y divide-border/70">
-				{#each transport.options as option (option.option_id ?? option)}
-					{@const journeys = cardJourneys(option)}
-					{@const direct = journeys.length === 1 && journeys[0].length === 1}
+				{#each transport.recommendations as item (item.item_id)}
+					{@const { journeys } = item}
+					{@const direct = journeys.length === 1 && journeys[0].segments.length === 1}
 					<li
 						class={[
 							'grid items-center gap-x-1.5 gap-y-2 px-3 py-2 @lg:gap-x-4 @lg:px-4',
 							mode.columns
 						]}
 					>
-						{#each journeys as segments, index (segments)}
+						{#each journeys as journey, index (journey)}
+							{@const { segments } = journey}
 							{@const first = segments[0]}
 							{@const last = segments[segments.length - 1]}
 							{@const transferStations = segments.slice(1).map((segment, index) => {
@@ -339,7 +265,7 @@
 							)}
 						{/each}
 						<div class="col-start-3 min-w-0" style:grid-row={`1 / span ${journeys.length}`}>
-							{@render quote(option)}
+							{@render quote(item)}
 						</div>
 					</li>
 				{/each}

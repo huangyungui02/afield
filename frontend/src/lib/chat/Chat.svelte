@@ -10,7 +10,7 @@
 	import Message from './Message.svelte';
 	import ChatViewport from './ChatViewport.svelte';
 	import Composer from './Composer.svelte';
-	import ProductList from './ProductList.svelte';
+	import Cart from './Cart.svelte';
 	import { questionCard } from './questions.js';
 	let { loaded }: { loaded: LoadedConversation } = $props();
 	const conversation = new Conversation(
@@ -77,18 +77,7 @@
 />
 <svelte:document onvisibilitychange={() => conversation.reconnect()} />
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-	<ProductList
-		products={conversation.detail.products ?? []}
-		onrefresh={async () => {
-			await conversation.refresh();
-			conversation.save();
-		}}
-		onremove={async (id) => {
-			await api(`/conversations/${conversation.chat.id}/products/${id}`, { method: 'DELETE' });
-			await conversation.refresh();
-			conversation.save();
-		}}
-	/>
+	<Cart />
 	<ChatViewport bind:this={viewport}>
 		{#each messages as message, i (message.id)}<Message
 				{message}

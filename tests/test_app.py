@@ -3,6 +3,7 @@
 import asyncio
 import json
 import subprocess
+from decimal import Decimal
 
 import httpx2
 import pytest
@@ -25,7 +26,8 @@ from starlette.testclient import TestClient
 
 from app.agents import main as agent_module
 from app.agents import maps, tools
-from app.db.tables import Hotel, Transport
+from app.db.flyai import display_price
+from app.db.tables import FlyaiResult
 from app.db.travel import TravelRun
 from app.models.transport import FlightCard, TrainCard
 from app.routes.conversations import get_hotel
@@ -455,7 +457,10 @@ def test_tool_constraints(configured, tool, args):
         "query_failed",
     ],
 )
-def test_flyai_execution_errors(configured, monkeypatch, outcome):
+@pytest.mark.anyio
+async def test_flyai_execution_errors(
+    configured, monkeypatch, outcome, store_factory, tmp_path
+):
     def execute(command, **kwargs):
         assert command == ["flyai", "search-hotel", "--query", "杭州; echo unexpected"]
         assert kwargs["timeout"] == 60
@@ -510,8 +515,12 @@ def test_flyai_execution_errors(configured, monkeypatch, outcome):
         return ModelResponse(parts=[TextPart("已说明查询失败")])
 
     agent = agent_module.create_agent()
+    store = await store_factory(tmp_path / "flyai-errors.db")
     with agent.override(model=FunctionModel(model)):
-        assert agent.run_sync("查询酒店").output == "已说明查询失败"
+        result = await agent.run("查询酒店", deps=TravelRun(store, "trip"))
+    assert result.output == "已说明查询失败"
+    async with AsyncSession(store.engine) as session:
+        assert await session.scalar(select(FlyaiResult.id)) is None
 
 
 def test_web_endpoints(app_factory, configured, tmp_path):
@@ -540,6 +549,7 @@ def test_flyai_poi_search_cards_and_details(
                     "longitude": "102.859271",
                     "latitude": "31.012171",
                     "ticketInfo": {"price": "¥90", "commissionMoneyYuan": "0.00"},
+                    "jumpUrl": "https://example.com/booking",
                 },
                 {"id": "00456"},
             ]
@@ -572,7 +582,7 @@ def test_flyai_poi_search_cards_and_details(
             yield {
                 0: DeltaToolCall(
                     name="display_poi",
-                    json_args='{"poi":{"poi_id":"00123","reason":"适合想看雪山的人"}}',
+                    json_args='{"poi":{"item_id":"query:2","reason":"适合想看雪山的人"}}',
                     tool_call_id="recommend",
                 )
             }
@@ -606,7 +616,10 @@ def test_flyai_poi_search_cards_and_details(
         )
         assert response.status_code == 200
         assert "推荐完成" in response.text
-        assert received[0] == result
+        assert received[0]["data"]["itemList"] == [
+            {**item, "item_id": f"query:{index}"}
+            for index, item in enumerate(result["data"]["itemList"], start=1)
+        ]
         card = next(
             event["output"]
             for line in response.text.splitlines()
@@ -616,26 +629,28 @@ def test_flyai_poi_search_cards_and_details(
             and event.get("toolCallId") == "recommend"
         )
         assert card == {
-            "poi_id": "00123",
+            "item_id": "query:2",
             "name": "四姑娘山长坪沟景区",
             "image_url": "https://example.com/changping.jpg",
             "reason": "适合想看雪山的人",
         }
-        details = client.get(f"/api/conversations/{conversation_id}/pois/00123")
+        details = client.get(f"/api/conversations/{conversation_id}/pois/query:2")
         assert details.status_code == 200
+        assert details.json()["item_id"] == "query:2"
         assert details.json()["description"] == "沿木栈道走进峡谷。"
         assert details.json()["longitude"] == 102.859271
         assert details.json()["latitude"] == 31.012171
+        assert details.json()["booking_url"] == "https://example.com/booking"
         assert details.json()["ticket"] == {
             "name": None,
             "price": "¥90",
             "price_date": None,
         }
         other = client.post("/api/conversations").json()["id"]
-        assert client.get(f"/api/conversations/{other}/pois/00123").status_code == 404
+        assert client.get(f"/api/conversations/{other}/pois/query:2").status_code == 404
         authenticate(client, "another-traveler")
         assert (
-            client.get(f"/api/conversations/{conversation_id}/pois/00123").status_code
+            client.get(f"/api/conversations/{conversation_id}/pois/query:2").status_code
             == 404
         )
 
@@ -932,67 +947,67 @@ async def test_auto_compaction_persists_and_resumes(
 
 
 @pytest.mark.parametrize(
-    "invalid",
+    ("command", "item"),
     [
-        None,
-        [],
-        [
+        (
+            "keyword-search",
             {
-                "name": "酒店",
-                "description": "说明",
-                "purchase_url": "javascript:alert(1)",
-            }
-        ],
+                "info": {
+                    "title": "测试门票",
+                    "jumpUrl": "https://example.com/ticket",
+                    "price": "¥50 起",
+                    "picUrl": "https://example.com/ticket.png",
+                }
+            },
+        ),
+        (
+            "search-marriott-package",
+            {
+                "name": "测试门票",
+                "detailUrl": "https://example.com/ticket",
+                "price": "¥50 起",
+                "mainPic": "https://example.com/ticket.png",
+            },
+        ),
     ],
 )
 @pytest.mark.anyio
-async def test_present_products_continues_conversation(
-    configured, invalid, tmp_path, store_factory
+async def test_flyai_saves_other_results(
+    configured, command, item, monkeypatch, tmp_path, store_factory
 ):
-    from app.models.products import Product
+    def execute(args, **kwargs):
+        assert args[:2] == ["flyai", command]
+        response = {"status": 0, "data": {"itemList": [item]}}
+        return subprocess.CompletedProcess(args, 0, json.dumps(response), "")
 
-    requests = 0
-    product = {
-        "name": "测试酒店",
-        "description": "近景区",
-        "purchase_url": "https://example.com/hotel",
-    }
+    monkeypatch.setattr(tools.subprocess, "run", execute)
 
     def model(messages, info):
-        nonlocal requests
-        requests += 1
-        assert "present_products" in {tool.name for tool in info.function_tools}
-        if requests == 1:
-            return ModelResponse(
-                parts=[
-                    TextPart("推荐这家酒店："),
-                    ToolCallPart(
-                        "present_products",
-                        {"products": [product] if invalid is None else invalid},
-                    ),
-                ]
+        last = messages[-1].parts[-1]
+        if isinstance(last, UserPromptPart):
+            part = ToolCallPart(
+                "call_flyai", {"args": [command]}, tool_call_id="find-other"
             )
-        result = next(p for p in messages[-1].parts if isinstance(p, ToolReturnPart))
-        if invalid is None:
-            assert result.content == [Product.model_validate(product)]
         else:
-            assert result.outcome == "retried"
-        return ModelResponse(parts=[TextPart("你希望再比较一下吗？")])
+            assert last.tool_name == "call_flyai"
+            assert last.content["data"]["itemList"] == [
+                {**item, "item_id": "find-other:1"}
+            ]
+            part = TextPart("查询完成")
+        return ModelResponse(parts=[part])
 
     agent = agent_module.create_agent()
+    store = await store_factory(tmp_path / "other.db")
     with agent.override(model=FunctionModel(model)):
-        store = await store_factory(tmp_path / "products.db")
-        assert (
-            await agent.run(
-                "推荐酒店",
-                deps=TravelRun(store, "products-test"),
-                conversation_id="model-history",
-            )
-        ).output == "你希望再比较一下吗？"
-        assert len(await store.products.list("products-test")) == (
-            1 if invalid is None else 0
-        )
-    assert requests == 2
+        result = await agent.run("查找门票", deps=TravelRun(store, "other-test"))
+    assert result.output == "查询完成"
+    rows = await store.flyai.get_items("other-test", "other", ["find-other:1"])
+    row = rows["find-other:1"]
+    assert (row.raw_data, row.price, row.purchase_url) == (
+        item,
+        Decimal("50.00"),
+        "https://example.com/ticket",
+    )
 
 
 @pytest.mark.anyio
@@ -1020,6 +1035,8 @@ async def test_flyai_transport_resolves_complete_options_by_id(
     )
     direct = {**first, "arrStationName": "实际到达站"}
     journeys = [{"segments": [first, second]}]
+    expected_price = Decimal("1200.50") if kind == "flight" else Decimal("601.00")
+    expected_display_price = "¥1200.5" if kind == "flight" else "¥601"
     if kind == "flight":
         journeys.append(
             {
@@ -1039,8 +1056,11 @@ async def test_flyai_transport_resolves_complete_options_by_id(
                 {"journeys": []},
                 {
                     "journeys": journeys,
-                    "adultPrice": "¥1,200.50 起",
-                    **({"ticketPrice": "1200.50"} if kind == "flight" else {}),
+                    **(
+                        {"ticketPrice": "1200.50"}
+                        if kind == "flight"
+                        else {"price": "601.00"}
+                    ),
                     "jumpUrl": "https://example.com/bundle",
                     "extraOfferData": {"providerValue": "  原样保留  "},
                 },
@@ -1079,7 +1099,7 @@ async def test_flyai_transport_resolves_complete_options_by_id(
         elif len(returned) == 1:
             options = returned[0]["data"]["itemList"]
             assert options == [
-                {**item, "option_id": f"search_abc:{index}"}
+                {**item, "item_id": f"search_abc:{index}"}
                 for index, item in enumerate(response["data"]["itemList"], start=1)
             ]
             part = ToolCallPart(
@@ -1089,8 +1109,8 @@ async def test_flyai_transport_resolves_complete_options_by_id(
                     "arrival_city": "用户的目的地",
                     "departure_date": "2026-12-01",
                     "options": [
-                        {"option_id": "search_abc:3"},
-                        {"option_id": "search_abc:2"},
+                        {"item_id": "search_abc:3"},
+                        {"item_id": "search_abc:2"},
                     ],
                 },
             )
@@ -1098,20 +1118,18 @@ async def test_flyai_transport_resolves_complete_options_by_id(
             card = returned[1]
             assert isinstance(card, card_type)
             payload = card.model_dump(mode="json")
-            tickets = payload.pop("options")
+            tickets = payload.pop("recommendations")
             assert payload == {
                 "departure_city": "用户的出发地点",
                 "arrival_city": "用户的目的地",
                 "departure_date": "2026-12-01",
             }
             direct_ticket, bundle = tickets
-            assert direct_ticket["option_id"] == "search_abc:3"
+            assert direct_ticket["item_id"] == "search_abc:3"
             assert direct_ticket["price"] == "待定"
-            assert set(bundle) == {"option_id", "journeys", "price", "purchase_url"}
-            assert bundle["option_id"] == "search_abc:2"
-            assert bundle["price"] == (
-                "1200.50" if kind == "flight" else "¥1,200.50 起"
-            )
+            assert set(bundle) == {"item_id", "journeys", "price", "purchase_url"}
+            assert bundle["item_id"] == "search_abc:2"
+            assert bundle["price"] == expected_display_price
             assert bundle["purchase_url"] == "https://example.com/bundle"
             assert len(bundle["journeys"]) == len(journeys)
             outbound = bundle["journeys"][0]["segments"]
@@ -1138,35 +1156,46 @@ async def test_flyai_transport_resolves_complete_options_by_id(
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
         result = await agent.run("比较交通方案", deps=TravelRun(store, "trip"))
-    assert result.output == "推荐完成"
+        assert result.output == "推荐完成"
+
+        def unexpected_cli(*args, **kwargs):
+            pytest.fail("已保存的调用重试时应直接读取原有方案")
+
+        monkeypatch.setattr(tools.subprocess, "run", unexpected_cli)
+        retry = await agent.run("比较交通方案", deps=TravelRun(store, "trip"))
+        assert retry.output == "推荐完成"
 
     items = response["data"]["itemList"]
     expected = [
-        {**item, "option_id": f"search_abc:{index}"}
+        {**item, "item_id": f"search_abc:{index}"}
         for index, item in enumerate(items, start=1)
     ]
     assert (
-        await store.transport.save("trip", "search_abc", kind, items[::-1] * 2)
-        == expected
+        await store.flyai.save("trip", "search_abc", kind, items[::-1] * 2) == expected
     )
-    assert await store.transport.save("trip", "search_abc", kind, []) == expected
-    assert await store.transport.save("trip", "search_empty", kind, []) == []
+    assert await store.flyai.save("trip", "search_abc", kind, []) == expected
+    assert await store.flyai.save("trip", "search_empty", kind, []) == []
     async with AsyncSession(store.engine) as session:
-        rows = await session.scalars(select(Transport).order_by(Transport.id))
+        rows = list(await session.scalars(select(FlyaiResult).order_by(FlyaiResult.id)))
+        assert [row.price for row in rows] == [None, expected_price, None]
         assert [(row.id, row.type, row.raw_data) for row in rows] == [
-            (option["option_id"], kind, item) for option, item in zip(expected, items)
+            (option["item_id"], kind, item) for option, item in zip(expected, items)
         ]
 
-    assert await store.transport.get_options("other-trip", kind, ["search_abc:2"]) == {}
+    rows[1].price = None
+    assert display_price(rows[1]) == expected_display_price
+
+    assert await store.flyai.get_items("other-trip", kind, ["search_abc:2"]) == {}
     other_kind = "train" if kind == "flight" else "flight"
-    assert await store.transport.get_options("trip", other_kind, ["search_abc:2"]) == {}
+    assert await store.flyai.get_items("trip", other_kind, ["search_abc:2"]) == {}
     await store.delete_conversation("trip")
-    assert await store.transport.get_options("trip", kind, ["search_abc:2"]) == {}
+    assert await store.flyai.get_items("trip", kind, ["search_abc:2"]) == {}
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("command", ["search-hotel", "search-marriott-hotel"])
 async def test_flyai_hotel_search_persists_cards(
-    configured, monkeypatch, tmp_path, store_factory
+    configured, monkeypatch, tmp_path, store_factory, command
 ):
     store = await store_factory(tmp_path / "hotels.db")
     response = {
@@ -1192,15 +1221,14 @@ async def test_flyai_hotel_search_persists_cards(
         },
     }
 
-    def execute(command, **kwargs):
-        assert command[:2] == ["flyai", "search-hotel"]
-        return subprocess.CompletedProcess(command, 0, json.dumps(response), "")
+    def execute(args, **kwargs):
+        assert args[:2] == ["flyai", command]
+        return subprocess.CompletedProcess(args, 0, json.dumps(response), "")
 
     monkeypatch.setattr(tools.subprocess, "run", execute)
 
     def model(messages, info):
         tool_defs = {tool.name: tool for tool in info.function_tools}
-        assert "present_products" in tool_defs
         schema = tool_defs["display_hotels"].parameters_json_schema
         assert set(schema["properties"]) == {
             "destination",
@@ -1223,7 +1251,7 @@ async def test_flyai_hotel_search_persists_cards(
                 "call_flyai",
                 {
                     "args": [
-                        "search-hotel",
+                        command,
                         "--dest-name",
                         "杭州",
                         "--check-in-date",
@@ -1238,8 +1266,10 @@ async def test_flyai_hotel_search_persists_cards(
                 "status": 0,
                 "data": {
                     "itemList": [
-                        {**item, "option_id": f"find-hotels:{item['shId']}"}
-                        for item in response["data"]["itemList"]
+                        {**item, "item_id": f"find-hotels:{index}"}
+                        for index, item in enumerate(
+                            response["data"]["itemList"], start=1
+                        )
                     ]
                 },
             }
@@ -1250,8 +1280,8 @@ async def test_flyai_hotel_search_persists_cards(
                     "check_in": "2026-12-04",
                     "check_out": "2026-12-06",
                     "hotels": [
-                        {"option_id": "find-hotels:001", "reason": "适合到西湖散步"},
-                        {"option_id": "find-hotels:002", "reason": "另一个住宿选择"},
+                        {"item_id": "find-hotels:2", "reason": "适合到西湖散步"},
+                        {"item_id": "find-hotels:4", "reason": "另一个住宿选择"},
                     ],
                 },
             )
@@ -1260,9 +1290,9 @@ async def test_flyai_hotel_search_persists_cards(
             assert group["destination"] == "杭州"
             assert group["check_in"] == "2026-12-04"
             assert group["check_out"] == "2026-12-06"
-            first, second = group["options"]
+            first, second = group["recommendations"]
             assert first == {
-                "snapshot_id": "find-hotels:001",
+                "item_id": "find-hotels:2",
                 "name": "测试民宿",
                 "reason": "适合到西湖散步",
                 "image_url": "https://example.com/hotel.jpg",
@@ -1283,35 +1313,27 @@ async def test_flyai_hotel_search_persists_cards(
             conversation_id="model-history",
         )
     assert result.output == "推荐完成"
-    hotel = await store.hotels.get("hotel-test", "find-hotels:001")
-    assert hotel is not None
-    assert hotel.raw_data == response["data"]["itemList"][1]
-    unshown = await store.hotels.get("hotel-test", "find-hotels:003")
-    assert unshown is not None
-    assert unshown.raw_data == response["data"]["itemList"][2]
-    await store.hotels.save(
+    rows = await store.flyai.get_items(
+        "hotel-test", "hotel", ["find-hotels:1", "find-hotels:2", "find-hotels:3"]
+    )
+    assert [rows[f"find-hotels:{index}"].raw_data for index in range(1, 4)] == response[
+        "data"
+    ]["itemList"][:3]
+    details = await get_hotel("hotel-test", "find-hotels:2", store)
+    assert details.item_id == "find-hotels:2"
+    assert details.price == "¥513"
+    assert str(details.purchase_url) == "https://example.com/hotel?shId=001"
+    assert "stay" not in details.model_dump()
+    await store.flyai.save(
         "hotel-test",
         "later-hotels",
+        "hotel",
         [{"shId": "001", "name": "测试民宿", "price": "¥680"}],
     )
-    assert (await store.hotels.get("hotel-test", "find-hotels:001")).raw_data[
-        "price"
-    ] == "¥513"
-    assert (await store.hotels.get("hotel-test", "later-hotels:001")).raw_data[
-        "price"
-    ] == "¥680"
-    async with AsyncSession(store.engine) as session, session.begin():
-        session.add(
-            Hotel(
-                conversation_id="hotel-test",
-                id="old-search:001",
-                fetched_at=hotel.fetched_at,
-                raw_data={"item": hotel.raw_data, "stay": {"check_in": "2026-12-04"}},
-            )
-        )
-    old_details = await get_hotel("hotel-test", "old-search:001", store)
-    assert old_details.price == "¥513"
-    assert "stay" not in old_details.model_dump()
-    assert await store.hotels.get("other-trip", "find-hotels:001") is None
-    await store.delete_conversation("hotel-test")
-    assert await store.hotels.get("hotel-test", "find-hotels:001") is None
+    prices = await store.flyai.get_items(
+        "hotel-test", "hotel", ["find-hotels:2", "later-hotels:1"]
+    )
+    assert {id: row.price for id, row in prices.items()} == {
+        "find-hotels:2": Decimal("513.00"),
+        "later-hotels:1": Decimal("680.00"),
+    }

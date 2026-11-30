@@ -202,7 +202,6 @@ async def test_interrupted_conversation_without_workflow_can_continue(
         ("get", "", None),
         ("patch", "", {"title": "杭州"}),
         ("delete", "", None),
-        ("delete", "/products/missing", None),
         ("get", "/chat/stream", None),
         ("post", "/chat/stop", None),
         ("post", "/chat", request("去杭州")),

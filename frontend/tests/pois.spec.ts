@@ -48,7 +48,7 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 	await expect(reply).toContainText(/第一处适合逛古村。.*桃坪羌寨.*第二处适合走溪边。.*小鱼洞/s);
 
 	await recommendations.getByRole('link', { name: '查看桃坪羌寨详情' }).click();
-	await expect(page).toHaveURL(/\/chat\/[^/]+\/pois\/14901$/);
+	await expect(page).toHaveURL(/\/chat\/[^/]+\/pois\/search-pois:1$/);
 	await expect(page.getByRole('heading', { name: '桃坪羌寨', exact: true })).toBeVisible();
 	const detailCover = page.getByRole('img', { name: '桃坪羌寨' });
 	const description = page.getByText('沿着石巷，可以看见羌族碉楼。');

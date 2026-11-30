@@ -1,16 +1,16 @@
 import { error } from '@sveltejs/kit';
-import { api, ApiError, type SavedHotel } from '#lib/api.js';
+import { api, ApiError, type PoiDetail } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, fetch }) => {
-	const { id, snapshotId } = params;
+	const { id, itemId } = params;
 	try {
-		const hotel = await api<SavedHotel>(
-			`/conversations/${encodeURIComponent(id)}/hotels/${encodeURIComponent(snapshotId)}`,
+		const poi = await api<PoiDetail>(
+			`/conversations/${encodeURIComponent(id)}/pois/${encodeURIComponent(itemId)}`,
 			undefined,
 			fetch
 		);
-		return { conversationId: id, hotel };
+		return { conversationId: id, poi };
 	} catch (cause) {
 		if (cause instanceof ApiError) error(cause.status, cause.message);
 		throw cause;

@@ -1,4 +1,4 @@
-"""飞猪住宿详情及推荐工具的输入和输出。"""
+"""飞猪住宿工具的输入、卡片和详情。"""
 
 from datetime import date, datetime
 from typing import Annotated
@@ -29,9 +29,10 @@ OptionalUrl = Annotated[AnyHttpUrl | None, WrapValidator(_optional_field)]
 class HotelSummary(BaseModel):
     model_config = ConfigDict(validate_by_name=True)
 
+    item_id: str
     name: str
     image_url: OptionalUrl = Field(default=None, validation_alias="mainPic")
-    purchase_url: OptionalUrl = Field(default=None, validation_alias="detailUrl")
+    purchase_url: OptionalUrl = None
     price: str | None = None
     rating: Annotated[
         float | None, Field(gt=0, le=5), WrapValidator(_optional_field)
@@ -39,26 +40,24 @@ class HotelSummary(BaseModel):
 
 
 class HotelRecommendation(BaseModel):
-    option_id: str = Field(min_length=1, description="call_flyai 返回的完整 option_id")
+    item_id: str = Field(min_length=1, description="call_flyai 返回的完整 item_id")
     reason: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=36)
     ] = Field(description="一句话说清最贴合用户需求的亮点，尽量在 24 字以内。")
 
 
-class HotelCard(HotelSummary):
-    snapshot_id: str
+class HotelItem(HotelSummary):
     reason: str
 
 
-class HotelCards(BaseModel):
+class HotelCard(BaseModel):
     destination: str
     check_in: date
     check_out: date
-    options: list[HotelCard]
+    recommendations: list[HotelItem]
 
 
-class SavedHotel(HotelSummary):
-    hotel_id: str = Field(validation_alias="shId")
+class HotelDetail(HotelSummary):
     address: str | None = None
     longitude: Annotated[
         float | None, Field(ge=-180, le=180), WrapValidator(_optional_field)

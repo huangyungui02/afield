@@ -1,4 +1,4 @@
-"""会话、景点与住宿详情和商品备选接口。"""
+"""会话、景点与住宿详情接口。"""
 
 from datetime import date
 
@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.chat.workflows import Replies
 from app.db.conversations import ConversationStore
+from app.db.flyai import display_price
 from app.db.tables import Conversation, User
 from app.db.travel import TravelStore
 from app.dependencies import (
@@ -17,9 +18,9 @@ from app.dependencies import (
     require_conversation,
 )
 from app.models.conversations import ConversationSummary, ConversationTitle
-from app.models.hotels import SavedHotel
+from app.models.hotels import HotelDetail
 from app.models.itineraries import ItineraryMap, ItineraryMapStop
-from app.models.pois import SavedPoi
+from app.models.pois import PoiDetail
 from app.settings import Settings
 
 router = APIRouter(
@@ -72,7 +73,6 @@ async def get_conversation(
     checkpoint = await replies.recovery(conversation_id)
     record.outcome = await replies.outcome(conversation_id, record.outcome)
     return {
-        "products": await store.products.list(conversation_id),
         "itineraries": [
             day.card() for day in await store.itineraries.list(conversation_id)
         ],
@@ -118,50 +118,49 @@ async def get_itinerary_map(
 
 
 @router.get(
-    "/{conversation_id}/pois/{poi_id}",
-    response_model=SavedPoi,
+    "/{conversation_id}/pois/{item_id}",
+    response_model=PoiDetail,
     dependencies=[Depends(require_conversation)],
 )
 async def get_poi(
     conversation_id: str,
-    poi_id: str,
+    item_id: str,
     store: TravelStore = Depends(get_store),
 ):
-    poi = await store.pois.get(conversation_id, poi_id)
-    if poi is None:
+    rows = await store.flyai.get_items(conversation_id, "poi", [item_id])
+    if (poi := rows.get(item_id)) is None:
         raise HTTPException(404, "未找到此景点")
-    return SavedPoi.model_validate({**poi.raw_data, "fetched_at": poi.fetched_at})
+    return PoiDetail.model_validate(
+        {
+            **poi.raw_data,
+            "item_id": poi.id,
+            "fetched_at": poi.fetched_at,
+        }
+    )
 
 
 @router.get(
-    "/{conversation_id}/hotels/{snapshot_id}",
-    response_model=SavedHotel,
+    "/{conversation_id}/hotels/{item_id}",
+    response_model=HotelDetail,
     dependencies=[Depends(require_conversation)],
 )
 async def get_hotel(
     conversation_id: str,
-    snapshot_id: str,
+    item_id: str,
     store: TravelStore = Depends(get_store),
 ):
-    hotel = await store.hotels.get(conversation_id, snapshot_id)
-    if hotel is None:
+    rows = await store.flyai.get_items(conversation_id, "hotel", [item_id])
+    if (hotel := rows.get(item_id)) is None:
         raise HTTPException(404, "未找到此住宿")
-    raw_data = hotel.raw_data.get("item", hotel.raw_data)
-    return SavedHotel.model_validate({**raw_data, "fetched_at": hotel.fetched_at})
-
-
-@router.delete(
-    "/{conversation_id}/products/{product_id}",
-    status_code=204,
-    dependencies=[Depends(require_conversation)],
-)
-async def remove_product(
-    conversation_id: str,
-    product_id: str,
-    store: TravelStore = Depends(get_store),
-):
-    if not await store.products.remove(conversation_id, product_id):
-        raise HTTPException(404, "备选商品不存在")
+    return HotelDetail.model_validate(
+        {
+            **hotel.raw_data,
+            "item_id": hotel.id,
+            "price": display_price(hotel),
+            "purchase_url": hotel.purchase_url,
+            "fetched_at": hotel.fetched_at,
+        }
+    )
 
 
 @router.delete(

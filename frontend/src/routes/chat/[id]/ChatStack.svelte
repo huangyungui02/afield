@@ -6,8 +6,8 @@
 	import type { CapRouterOutlet } from '@capgo/capacitor-transitions';
 	import Chat from '#lib/chat/Chat.svelte';
 	import type { LoadedConversation } from '#lib/chat/cache.js';
-	import PoiDetail from './pois/[poiId]/+page.svelte';
-	import HotelDetail from './hotels/[snapshotId]/+page.svelte';
+	import PoiDetail from './pois/[itemId]/+page.svelte';
+	import HotelDetail from './hotels/[itemId]/+page.svelte';
 
 	let { loaded }: { loaded: LoadedConversation } = $props();
 	const transitions = import('@capgo/capacitor-transitions');
@@ -49,8 +49,8 @@
 		}
 
 		if (
-			to.route.id !== '/chat/[id]/pois/[poiId]' &&
-			to.route.id !== '/chat/[id]/hotels/[snapshotId]'
+			to.route.id !== '/chat/[id]/pois/[itemId]' &&
+			to.route.id !== '/chat/[id]/hotels/[itemId]'
 		)
 			return;
 
