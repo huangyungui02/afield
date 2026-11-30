@@ -11,7 +11,7 @@ from app.models.auth import Password, Username
 ROOT = Path(__file__).resolve().parent.parent
 
 
-class Settings(BaseSettings):
+class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=ROOT / ".env",
         env_file_encoding="utf-8",
@@ -19,10 +19,13 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+    database_url: SecretStr = Field(min_length=1)
+
+
+class Settings(DatabaseSettings):
     initial_username: Username
     initial_password: Password
     jwt_secret_key: SecretStr = Field(min_length=32)
-    database_url: SecretStr = Field(min_length=1)
     dbos_database_url: SecretStr | None = None
     dbos_retention_days: int = Field(default=7, ge=1)
     max_concurrent_runs: int = Field(default=4, ge=1)

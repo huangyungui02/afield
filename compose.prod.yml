@@ -16,6 +16,17 @@ services:
       retries: 10
     restart: unless-stopped
 
+  migrate:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres
+    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   afield:
     build: .
     env_file:
@@ -27,8 +38,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 60s
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     init: true
     logging:
       driver: local

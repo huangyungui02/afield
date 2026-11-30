@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary]>=3.3,<4",
     "pwdlib[argon2]>=0.3.1",
     "pyjwt>=2.15.1",
+    "alembic>=1.18,<2",
 ]
 
 [dependency-groups]

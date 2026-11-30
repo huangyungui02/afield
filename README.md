@@ -41,11 +41,13 @@ docker compose up --build
 
 打开 <http://127.0.0.1:5173>，用初始账号登录。后端启动时创建该账号，已有同名账号会保留原密码。其他人可凭邀请码注册。在侧栏选择「邀请好友」即可复制邀请码或注册链接，打开链接会自动填入邀请码。
 
-首次构建会下载依赖。Compose 一次启动 PostgreSQL、FastAPI 和 Vite，镜像已包含飞猪 CLI。改动 `app/`、`frontend/src/` 或 `frontend/static/` 会触发热更新；修改依赖或 Vite 配置后重新运行启动命令。查看日志用 `docker compose logs -f`，停止用 `docker compose down`。本地 API 文档位于 <http://127.0.0.1:7932/docs>。
+首次构建会下载依赖。Compose 启动 PostgreSQL、执行数据库迁移，再启动 FastAPI 和 Vite。镜像已包含飞猪 CLI。改动 `app/`、`frontend/src/` 或 `frontend/static/` 会触发热更新。修改依赖、迁移文件或 Vite 配置后重新运行启动命令。已有旧数据卷时，先按[数据库迁移说明](docs/database-migrations.md)登记基线。查看日志用 `docker compose logs -f`，停止用 `docker compose down`。本地 API 文档位于 <http://127.0.0.1:7932/docs>。
 
 ## Docker 生产部署
 
 在服务器上准备同样的 `.env`，将 `DOMAIN` 改为指向服务器的真实域名，并开放公网 TCP 80、443。生产环境由 Caddy 托管静态页面、代理 API 并申请和续期 HTTPS 证书。
+
+从首次引入 Alembic 之前的版本升级时，先按[数据库迁移说明](docs/database-migrations.md)接管已有库。
 
 ```bash
 docker compose -f compose.prod.yml up -d --build

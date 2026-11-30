@@ -4,9 +4,12 @@ from hashlib import sha256
 from pathlib import Path
 
 import psycopg
+from alembic import command
+from alembic.config import Config
 from psycopg import sql
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
 
@@ -16,6 +19,7 @@ class DatabaseSettings(BaseSettings):
 
 
 DATABASES: set[str] = set()
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 
 def pg_database(path: Path) -> str:
@@ -24,12 +28,23 @@ def pg_database(path: Path) -> str:
     with psycopg.connect(
         url.render_as_string(hide_password=False), autocommit=True
     ) as conn:
-        if not conn.execute(
+        created = not conn.execute(
             "SELECT 1 FROM pg_database WHERE datname = %s", (name,)
-        ).fetchone():
+        ).fetchone()
+        if created:
             conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     DATABASES.add(name)
-    return url.set(database=name).render_as_string(hide_password=False)
+    database = url.set(database=name)
+    if created:
+        engine = create_engine(database.set(drivername="postgresql+psycopg"))
+        try:
+            with engine.begin() as connection:
+                command.upgrade(
+                    Config(ALEMBIC_INI, attributes={"connection": connection}), "head"
+                )
+        finally:
+            engine.dispose()
+    return database.render_as_string(hide_password=False)
 
 
 def drop_test_databases() -> None:

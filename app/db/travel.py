@@ -11,7 +11,7 @@ from app.db.hotels import HotelStore
 from app.db.itineraries import ItineraryStore
 from app.db.pois import PoiStore
 from app.db.products import ProductStore
-from app.db.tables import Base, Conversation, Hotel, Itinerary, Poi, Product
+from app.db.tables import Conversation, Hotel, Itinerary, Poi, Product
 
 
 class TravelStore:
@@ -32,8 +32,6 @@ class TravelStore:
         self.itineraries = ItineraryStore(self.engine)
 
     async def __aenter__(self):
-        async with self.engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
         return self
 
     async def __aexit__(self, *exc_info):

@@ -18,6 +18,17 @@ services:
       retries: 10
     restart: unless-stopped
 
+  migrate:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres
+    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   afield:
     build: .
     ports:
@@ -32,8 +43,8 @@ services:
     volumes:
       - ./app:/app/app:ro
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     init: true
 
   frontend:
