@@ -1,69 +1,90 @@
-"""火车和飞机候选的卡片展示数据。"""
+"""火车和航班展示工具使用的类型。"""
 
-from datetime import date, datetime
+from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+
+TransportKind = Literal["train", "flight"]
 
 
-class _Transport(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
+class TransportOption(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    recommended: bool = Field(default=False, description="推荐此班次时设为 true。")
-    price: float | None = Field(
-        default=None,
-        ge=0,
-        allow_inf_nan=False,
-        description="已查到的人民币票价，单位为元，只填数字。若为起价，在正文说明。",
+    option_id: str = Field(min_length=1, description="call_flyai 返回的完整 option_id")
+
+
+class Segment(BaseModel):
+    model_config = ConfigDict(validate_by_name=True)
+
+    number: str = Field(validation_alias="marketingTransportNo")
+    departure_station: str = Field(validation_alias="depStationName")
+    arrival_station: str = Field(validation_alias="arrStationName")
+    departure_at: str = Field(validation_alias="depDateTime")
+    arrival_at: str = Field(validation_alias="arrDateTime")
+
+
+class TrainSegment(Segment):
+    seat_class: str | None = Field(None, validation_alias="seatClassName")
+
+
+class FlightSegment(Segment):
+    carrier: str | None = Field(None, validation_alias="marketingTransportName")
+    departure_terminal: str | None = Field(None, validation_alias="depTerm")
+    arrival_terminal: str | None = Field(None, validation_alias="arrTerm")
+
+
+class TrainJourney(BaseModel):
+    segments: list[TrainSegment]
+
+
+class FlightJourney(BaseModel):
+    segments: list[FlightSegment]
+
+
+class Ticket(BaseModel):
+    model_config = ConfigDict(validate_by_name=True)
+
+    option_id: str
+    price: str | int | float | None = Field(None, validation_alias="adultPrice")
+    purchase_url: str | None = Field(None, validation_alias="jumpUrl")
+
+
+class TrainTicket(Ticket):
+    journeys: list[TrainJourney]
+
+
+class FlightTicket(Ticket):
+    journeys: list[FlightJourney]
+    price: str | int | float | None = Field(
+        None, validation_alias=AliasChoices("ticketPrice", "adultPrice")
     )
-    purchase_url: HttpUrl | None = Field(
-        default=None, description="飞猪查询结果返回的真实购票链接，未返回时留空。"
-    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def use_adult_price_if_null(cls, data: object) -> object:
+        if (
+            isinstance(data, dict)
+            and "ticketPrice" in data
+            and data["ticketPrice"] is None
+        ):
+            return {key: value for key, value in data.items() if key != "ticketPrice"}
+        return data
 
 
-class Train(_Transport):
-    train_number: str = Field(description="车次，例如 G11。")
-    departure_station: str = Field(description="出发车站，例如北京南站。")
-    departure_at: datetime = Field(description="出发日期和时间，使用北京时间。")
-    arrival_station: str = Field(description="到达车站，例如上海虹桥站。")
-    arrival_at: datetime = Field(
-        description="查询结果中的到达日期和时间，使用北京时间。"
-    )
-    seat_class: str | None = Field(default=None, description="查询结果对应的席别。")
+class _TransportCard(BaseModel):
+    departure_city: str
+    arrival_city: str
+    departure_date: date
 
 
-class _TransportRoute(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
+class TrainCard(_TransportCard):
+    """一组火车候选方案。"""
 
-    departure_city: str = Field(description="本段出发地的城市名，例如成都。")
-    arrival_city: str = Field(description="本段到达地的城市名，例如重庆。")
-    departure_date: date = Field(description="本段的出发日期，使用北京时间。")
+    options: list[TrainTicket]
 
 
-class Trains(_TransportRoute):
-    options: list[Train] = Field(
-        min_length=1,
-        max_length=3,
-        description="同一方向、同一出发日期的候选车次，优先展示已核实可购买的车次。",
-    )
+class FlightCard(_TransportCard):
+    """一组航班候选方案。"""
 
-
-class Flight(_Transport):
-    flight_number: str = Field(description="航班号，例如 CA1883。")
-    airline: str = Field(description="查询结果中该航班号对应的航司。")
-    departure_airport: str = Field(description="出发机场，例如北京首都国际机场。")
-    departure_terminal: str | None = Field(default=None, description="出发航站楼。")
-    departure_at: datetime = Field(description="起飞日期和时间，使用北京时间。")
-    arrival_airport: str = Field(description="到达机场，例如上海浦东国际机场。")
-    arrival_terminal: str | None = Field(default=None, description="到达航站楼。")
-    arrival_at: datetime = Field(
-        description="查询结果中的到达日期和时间，使用北京时间。"
-    )
-    cabin_class: str | None = Field(default=None, description="查询结果对应的舱等。")
-
-
-class Flights(_TransportRoute):
-    options: list[Flight] = Field(
-        min_length=1,
-        max_length=3,
-        description="同一方向、同一出发日期的候选航班，优先展示已核实可购买的航班。",
-    )
+    options: list[FlightTicket]

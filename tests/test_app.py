@@ -19,12 +19,16 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.testclient import TestClient
 
 from app.agents import main as agent_module
 from app.agents import maps, tools
+from app.db.tables import Transport
 from app.db.travel import TravelRun
 from app.models.hotels import HotelStay
+from app.models.transport import FlightCard, TrainCard
 from app.settings import Settings
 
 
@@ -674,8 +678,17 @@ def test_ios_cors(app_factory, configured, tmp_path):
         assert "access-control-allow-origin" not in response.headers
 
 
-def test_web_allows_more_than_50_model_requests(app_factory, configured, tmp_path):
+def test_web_allows_more_than_50_model_requests(
+    app_factory, configured, monkeypatch, tmp_path
+):
     requests = 0
+    monkeypatch.setattr(
+        tools.subprocess,
+        "run",
+        lambda command, **_: subprocess.CompletedProcess(
+            command, 0, '{"status": 0, "data": {"itemList": []}}', ""
+        ),
+    )
 
     async def stream_model(messages, info):
         nonlocal requests
@@ -683,23 +696,8 @@ def test_web_allows_more_than_50_model_requests(app_factory, configured, tmp_pat
         if requests <= 50:
             yield {
                 0: DeltaToolCall(
-                    name="display_trains",
-                    json_args=json.dumps(
-                        {
-                            "departure_city": "成都",
-                            "arrival_city": "重庆",
-                            "departure_date": "2026-12-01",
-                            "options": [
-                                {
-                                    "train_number": "G100",
-                                    "departure_station": "成都东",
-                                    "departure_at": "2026-12-01T09:00:00",
-                                    "arrival_station": "重庆北",
-                                    "arrival_at": "2026-12-01T10:30:00",
-                                }
-                            ],
-                        }
-                    ),
+                    name="call_flyai",
+                    json_args='{"args": ["search-poi", "--query", "西湖"]}',
                     tool_call_id=f"call-{requests}",
                 )
             }
@@ -995,6 +993,175 @@ async def test_present_products_continues_conversation(
             1 if invalid is None else 0
         )
     assert requests == 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["train", "flight"])
+async def test_flyai_transport_resolves_complete_options_by_id(
+    kind, configured, monkeypatch, tmp_path, store_factory
+):
+    def segment(number, departure, arrival, start, end):
+        return {
+            "marketingTransportNo": number,
+            "marketingTransportName": "测试航司" if kind == "flight" else "",
+            "depStationName": departure,
+            "arrStationName": arrival,
+            "depTerm": "T2" if kind == "flight" else "",
+            "depDateTime": start,
+            "arrDateTime": end,
+            "seatClassName": "经济舱" if kind == "flight" else "二等座",
+        }
+
+    first = segment(
+        "A100", "实际出发站", "中转站", "2026-12-01 21:00:00", "2026-12-01 23:00:00"
+    )
+    second = segment(
+        "B200", "换乘出发站", "实际到达站", "2026-12-02 00:00:00", "2026-12-02 01:00:00"
+    )
+    direct = {**first, "arrStationName": "实际到达站"}
+    journeys = [{"segments": [first, second]}]
+    if kind == "flight":
+        journeys.append(
+            {
+                "segments": [
+                    {
+                        **direct,
+                        "depDateTime": "2026-12-03 12:00:00",
+                        "arrDateTime": "2026-12-03 14:00:00",
+                    }
+                ]
+            }
+        )
+    response = {
+        "status": 0,
+        "data": {
+            "itemList": [
+                {"journeys": []},
+                {
+                    "journeys": journeys,
+                    "adultPrice": "¥1,200.50 起",
+                    **({"ticketPrice": "1200.50"} if kind == "flight" else {}),
+                    "jumpUrl": "https://example.com/bundle",
+                    "extraOfferData": {"providerValue": "  原样保留  "},
+                },
+                {
+                    "journeys": [{"segments": [direct]}],
+                    "adultPrice": "待定",
+                    **({"ticketPrice": None} if kind == "flight" else {}),
+                    "jumpUrl": "...",
+                },
+            ]
+        },
+    }
+
+    def execute(command, **kwargs):
+        assert command[:2] == ["flyai", f"search-{kind}"]
+        return subprocess.CompletedProcess(command, 0, json.dumps(response), "")
+
+    monkeypatch.setattr(tools.subprocess, "run", execute)
+    store = await store_factory(tmp_path / "transport")
+    tool_name = f"display_{kind}s"
+    card_type = TrainCard if kind == "train" else FlightCard
+
+    def model(messages, info):
+        returned = [
+            part.content
+            for message in messages
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not returned:
+            part = ToolCallPart(
+                "call_flyai",
+                {"args": [f"search-{kind}", "--origin", "出发地"]},
+                tool_call_id="search_abc",
+            )
+        elif len(returned) == 1:
+            options = returned[0]["data"]["itemList"]
+            assert options == [
+                {**item, "option_id": f"search_abc:{index}"}
+                for index, item in enumerate(response["data"]["itemList"], start=1)
+            ]
+            part = ToolCallPart(
+                tool_name,
+                {
+                    "departure_city": "用户的出发地点",
+                    "arrival_city": "用户的目的地",
+                    "departure_date": "2026-12-01",
+                    "options": [
+                        {"option_id": "search_abc:3"},
+                        {"option_id": "search_abc:2"},
+                    ],
+                },
+            )
+        else:
+            card = returned[1]
+            assert isinstance(card, card_type)
+            payload = card.model_dump(mode="json")
+            tickets = payload.pop("options")
+            assert payload == {
+                "departure_city": "用户的出发地点",
+                "arrival_city": "用户的目的地",
+                "departure_date": "2026-12-01",
+            }
+            direct_ticket, bundle = tickets
+            assert direct_ticket["option_id"] == "search_abc:3"
+            assert direct_ticket["price"] == "待定"
+            assert set(bundle) == {"option_id", "journeys", "price", "purchase_url"}
+            assert bundle["option_id"] == "search_abc:2"
+            assert bundle["price"] == (
+                "1200.50" if kind == "flight" else "¥1,200.50 起"
+            )
+            assert bundle["purchase_url"] == "https://example.com/bundle"
+            assert len(bundle["journeys"]) == len(journeys)
+            outbound = bundle["journeys"][0]["segments"]
+            assert [segment["number"] for segment in outbound] == ["A100", "B200"]
+            assert outbound[0] == {
+                "number": "A100",
+                "departure_station": "实际出发站",
+                "arrival_station": "中转站",
+                "departure_at": "2026-12-01 21:00:00",
+                "arrival_at": "2026-12-01 23:00:00",
+                **(
+                    {
+                        "carrier": "测试航司",
+                        "departure_terminal": "T2",
+                        "arrival_terminal": None,
+                    }
+                    if kind == "flight"
+                    else {"seat_class": "二等座"}
+                ),
+            }
+            part = TextPart("推荐完成")
+        return ModelResponse(parts=[part])
+
+    agent = agent_module.create_agent()
+    with agent.override(model=FunctionModel(model)):
+        result = await agent.run("比较交通方案", deps=TravelRun(store, "trip"))
+    assert result.output == "推荐完成"
+
+    items = response["data"]["itemList"]
+    expected = [
+        {**item, "option_id": f"search_abc:{index}"}
+        for index, item in enumerate(items, start=1)
+    ]
+    assert (
+        await store.transport.save("trip", "search_abc", kind, items[::-1] * 2)
+        == expected
+    )
+    assert await store.transport.save("trip", "search_abc", kind, []) == expected
+    assert await store.transport.save("trip", "search_empty", kind, []) == []
+    async with AsyncSession(store.engine) as session:
+        rows = await session.scalars(select(Transport).order_by(Transport.id))
+        assert [(row.id, row.type, row.raw_data) for row in rows] == [
+            (option["option_id"], kind, item) for option, item in zip(expected, items)
+        ]
+
+    assert await store.transport.get_options("other-trip", kind, ["search_abc:2"]) == {}
+    other_kind = "train" if kind == "flight" else "flight"
+    assert await store.transport.get_options("trip", other_kind, ["search_abc:2"]) == {}
+    await store.delete_conversation("trip")
+    assert await store.transport.get_options("trip", kind, ["search_abc:2"]) == {}
 
 
 @pytest.mark.anyio

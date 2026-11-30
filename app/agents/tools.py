@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import subprocess
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -19,8 +20,10 @@ from app.models.itineraries import DayItinerary, DayItineraryCard
 from app.models.pois import PoiCard, PoiRecommendation
 from app.models.products import Product
 from app.models.questions import Questions
-from app.models.transport import Flights, Trains
+from app.models.transport import FlightCard, TrainCard, TransportKind, TransportOption
 from app.settings import Settings
+
+TransportPlace = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 @DBOS.step()
@@ -100,23 +103,71 @@ async def display_hotels(
 
 
 @DBOS.step()
-async def display_trains(trains: Trains) -> Trains:
-    """在当前正文位置展示已查到的火车或高铁车次。去程、返程和换乘各段分别展示。
+async def display_trains(
+    ctx: RunContext[TravelRun],
+    departure_city: TransportPlace,
+    arrival_city: TransportPlace,
+    departure_date: date,
+    options: Annotated[list[TransportOption], Field(min_length=1, max_length=3)],
+) -> TrainCard:
+    """在正文当前位置展示火车候选方案。
 
-    同一轮内每段集中展示一次，汇总时引用已有班次。
-    用实际乘车站和日期时间，标记推荐车次。优先展示已核实可购买的车次，只填写查询返回的票价和购票链接。
+    填写本段出发地、目的地和出发日期作为卡片标题。候选使用 search-train 返回的完整
+    option_id。每条候选展示整条方案，含所有乘降站、换乘段和该方案的报价。
     """
-    return trains
+    option_ids = [option.option_id for option in options]
+    if len(set(option_ids)) != len(option_ids):
+        raise ModelRetry("请在同一张卡片中只展示一次相同的火车方案。")
+    saved = await ctx.deps.store.transport.get_options(
+        ctx.deps.travel_id, "train", option_ids
+    )
+    for option_id in option_ids:
+        if option_id not in saved:
+            raise ModelRetry(
+                f"找不到火车方案 {option_id}，请核对本次旅行火车查询返回的完整 option_id。"
+            )
+    return TrainCard.model_validate(
+        {
+            "departure_city": departure_city,
+            "arrival_city": arrival_city,
+            "departure_date": departure_date,
+            "options": [saved[option_id] for option_id in option_ids],
+        }
+    )
 
 
 @DBOS.step()
-async def display_flights(flights: Flights) -> Flights:
-    """在当前正文位置展示已查到的航班。去程、返程和中转各段分别展示。
+async def display_flights(
+    ctx: RunContext[TravelRun],
+    departure_city: TransportPlace,
+    arrival_city: TransportPlace,
+    departure_date: date,
+    options: Annotated[list[TransportOption], Field(min_length=1, max_length=3)],
+) -> FlightCard:
+    """在正文当前位置展示航班候选方案。
 
-    同一轮内每段集中展示一次，汇总时引用已有航班。
-    用实际机场和起降日期时间，标记推荐航班。优先展示已核实可购买的航班，只填写查询返回的票价和购票链接。
+    填写本段出发地、目的地和出发日期作为卡片标题。候选使用 search-flight 返回的完整
+    option_id。每条候选展示整条方案，含所有机场、中转段和该方案的报价。
     """
-    return flights
+    option_ids = [option.option_id for option in options]
+    if len(set(option_ids)) != len(option_ids):
+        raise ModelRetry("请在同一张卡片中只展示一次相同的航班方案。")
+    saved = await ctx.deps.store.transport.get_options(
+        ctx.deps.travel_id, "flight", option_ids
+    )
+    for option_id in option_ids:
+        if option_id not in saved:
+            raise ModelRetry(
+                f"找不到航班方案 {option_id}，请核对本次旅行航班查询返回的完整 option_id。"
+            )
+    return FlightCard.model_validate(
+        {
+            "departure_city": departure_city,
+            "arrival_city": arrival_city,
+            "departure_date": departure_date,
+            "options": [saved[option_id] for option_id in option_ids],
+        }
+    )
 
 
 @DBOS.step()
@@ -147,18 +198,20 @@ def register_tools(
     agent.tool(sequential=True)(save_day_itinerary)
     agent.tool(sequential=True)(display_poi)
     agent.tool(sequential=True)(display_hotels)
-    agent.tool_plain(display_trains)
-    agent.tool_plain(display_flights)
+    agent.tool(sequential=True)(display_trains)
+    agent.tool(sequential=True)(display_flights)
 
     # 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
     @agent.tool(sequential=True)
     @DBOS.step(name="create_agent.<locals>.call_flyai")
     async def call_flyai(ctx: RunContext[TravelRun], args: list[str]) -> dict:
-        """根据飞猪 Skill 执行旅行查询，成功时返回飞猪的 JSON 对象。
+        """根据飞猪 Skill 执行旅行查询，成功时返回查询结果。
 
         先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
         不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
         "--destination", "杭州", "--dep-date", "2026-12-01"]。
+        search-train 和 search-flight 返回带 option_id 的完整方案。比较全部分段后，
+        将完整 option_id 交给对应的 display_trains 或 display_flights 展示。
         search-poi 查到的景点可用结果中的 id 交给 display_poi 展示。
         用户选定停留地后，用 search-hotel 按入住、退房日期查询酒店或民宿。返回结果会附上
         search_id，将它和候选的 shId 交给 display_hotels。
@@ -228,6 +281,14 @@ def register_tools(
                 "message": "飞猪服务未能完成查询。",
                 "status": status,
             }
+        if args[0] in {"search-train", "search-flight"}:
+            assert ctx.tool_call_id is not None
+            kind: TransportKind = "train" if args[0] == "search-train" else "flight"
+            options = await ctx.deps.store.transport.save(
+                ctx.deps.travel_id, ctx.tool_call_id, kind, response["data"]["itemList"]
+            )
+            return {"status": 0, "data": {"itemList": options}}
+
         if (
             args[0] in {"search-poi", "search-hotel"}
             and isinstance(data := response.get("data"), dict)

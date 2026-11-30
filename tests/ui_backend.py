@@ -37,53 +37,144 @@ from app.settings import Settings
 
 search_replies: dict[str, anyio.Event] = {}
 
+
+def segment(number, departure, departure_at, arrival, arrival_at, **extra):
+    return {
+        "marketingTransportNo": number,
+        "depStationName": departure,
+        "depDateTime": departure_at,
+        "arrStationName": arrival,
+        "arrDateTime": arrival_at,
+        **extra,
+    }
+
+
 TRANSPORT_OPTIONS = [
     (
         "先看火车车次。",
-        "display_trains",
+        "train",
         "成都",
         "重庆",
         [
             {
-                "train_number": "G100",
-                "departure_station": "成都东",
-                "departure_at": "2026-12-01T09:00:00",
-                "arrival_station": "重庆北",
-                "arrival_at": "2026-12-01T10:30:00",
-                "seat_class": "二等座",
-                "recommended": True,
-                "price": 100.5,
-                "purchase_url": "https://example.com/train",
+                "journeys": [
+                    {
+                        "segments": [
+                            segment(
+                                "G100",
+                                "成都东",
+                                "2026-12-01 09:00:00",
+                                "重庆北",
+                                "2026-12-01 10:30:00",
+                                seatClassName="二等座",
+                            )
+                        ]
+                    }
+                ],
+                "adultPrice": "100.50",
+                "jumpUrl": "https://example.com/train",
             },
             {
-                "train_number": "D200",
-                "departure_station": "成都南",
-                "departure_at": "2026-12-01T11:30:00",
-                "arrival_station": "重庆西",
-                "arrival_at": "2026-12-01T12:20:00",
-                "recommended": True,
+                "journeys": [
+                    {
+                        "segments": [
+                            segment(
+                                "D200",
+                                "成都南",
+                                "2026-12-01T11:30:00",
+                                "重庆西",
+                                "2026-12-01T12:20:00",
+                            )
+                        ]
+                    }
+                ],
             },
         ],
     ),
     (
         "再比较一个航班。",
-        "display_flights",
-        "成都",
+        "flight",
+        "重庆",
         "上海",
         [
             {
-                "flight_number": "CA1883",
-                "airline": "国航",
-                "departure_airport": "成都天府国际机场",
-                "departure_terminal": "T2",
-                "departure_at": "2026-12-01T23:10:00+08:00",
-                "arrival_airport": "上海浦东国际机场",
-                "arrival_terminal": "T1",
-                "arrival_at": "2026-12-02T01:50:00+08:00",
-                "cabin_class": "经济舱",
-            }
+                "ticketPrice": "230.00",
+                "journeys": [
+                    {
+                        "segments": [
+                            segment(
+                                "9C8868",
+                                "江北国际机场",
+                                "2026-12-01T22:20:00+08:00",
+                                "浦东国际机场",
+                                "2026-12-02T00:50:00+08:00",
+                                marketingTransportName="春秋",
+                                depTerm="T2",
+                                arrTerm="T1",
+                                seatClassName="经济舱",
+                            )
+                        ]
+                    }
+                ],
+            },
+            {
+                "ticketPrice": "320.00",
+                "journeys": [
+                    {
+                        "segments": [
+                            segment(
+                                "PN6373",
+                                "江北国际机场",
+                                "2026-12-01T09:20:00+08:00",
+                                "浦东国际机场",
+                                "2026-12-01T11:45:00+08:00",
+                                marketingTransportName="新海航｜西部航空",
+                                depTerm="T3",
+                                arrTerm="T2",
+                            )
+                        ]
+                    }
+                ],
+            },
         ],
     ),
+]
+
+TRANSFER_OPTIONS = [
+    (
+        "这个方案在重庆换乘。",
+        "train",
+        "成都",
+        "贵阳",
+        [
+            {
+                "adultPrice": "238.00 起",
+                "jumpUrl": "https://example.com/transfer",
+                "journeys": [
+                    {
+                        "segments": [
+                            segment(
+                                "D1234",
+                                "成都东",
+                                "2026-12-01T09:00:00",
+                                "重庆北",
+                                "2026-12-01T10:30:00",
+                                seatClassName="一等座",
+                            ),
+                            segment(
+                                "C2345",
+                                "重庆西",
+                                "2026-12-01T12:30:00",
+                                "贵阳北",
+                                "2026-12-01T14:00:00",
+                                seatClassName="二等座",
+                            ),
+                        ]
+                    }
+                ],
+            }
+        ],
+    )
 ]
 
 
@@ -94,16 +185,33 @@ async def stream(messages, info):
         for p in m.parts
         if isinstance(p, UserPromptPart)
     )
-    if prompt == "交通卡片测试":
+    if prompt in {"交通卡片测试", "交通换乘卡片测试"}:
+        groups = TRANSPORT_OPTIONS if prompt == "交通卡片测试" else TRANSFER_OPTIONS
+        last = messages[-1].parts[-1]
+        if isinstance(last, UserPromptPart):
+            yield {
+                0: DeltaToolCall(
+                    name="search_test_transport",
+                    json_args=json.dumps({"transfer": groups is TRANSFER_OPTIONS}),
+                    tool_call_id="search-transport",
+                )
+            }
+            return
         displayed = sum(
             isinstance(part, ToolReturnPart) and part.tool_name.startswith("display_")
             for message in messages
             for part in message.parts
         )
-        if displayed < len(TRANSPORT_OPTIONS):
-            intro, tool, departure_city, arrival_city, options = TRANSPORT_OPTIONS[
-                displayed
-            ]
+        if displayed < len(groups):
+            intro, kind, departure_city, arrival_city, _ = groups[displayed]
+            found = next(
+                part.content
+                for message in messages
+                for part in message.parts
+                if isinstance(part, ToolReturnPart)
+                and part.tool_name == "search_test_transport"
+            )
+            tool = f"display_{kind}s"
             yield intro
             yield {
                 0: DeltaToolCall(
@@ -113,7 +221,9 @@ async def stream(messages, info):
                             "departure_city": departure_city,
                             "arrival_city": arrival_city,
                             "departure_date": "2026-12-01",
-                            "options": options,
+                            "options": [
+                                {"option_id": option_id} for option_id in found[kind]
+                            ],
                         }
                     ),
                     tool_call_id=tool,
@@ -381,8 +491,26 @@ agent.tool(present_products)
 agent.tool(sequential=True)(save_day_itinerary)
 agent.tool(display_poi)
 agent.tool(display_hotels)
-agent.tool_plain(display_trains)
-agent.tool_plain(display_flights)
+agent.tool(display_trains)
+agent.tool(display_flights)
+
+
+@agent.tool
+@DBOS.step()
+async def search_test_transport(
+    ctx: RunContext[TravelRun], transfer: bool
+) -> dict[str, list[str]]:
+    ids = {}
+    for _, kind, _, _, items in TRANSFER_OPTIONS if transfer else TRANSPORT_OPTIONS:
+        search_id = f"{ctx.tool_call_id}-{kind}"
+        saved = await ctx.deps.store.transport.save(
+            ctx.deps.travel_id,
+            search_id,
+            kind,
+            items,
+        )
+        ids[kind] = [option["option_id"] for option in saved]
+    return ids
 
 
 @agent.tool

@@ -118,3 +118,16 @@ class Hotel(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     raw_data: Mapped[dict] = mapped_column(JSONB)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Transport(Base):
+    """会话中查询到的一条完整交通方案。"""
+
+    __tablename__ = "transports"
+
+    conversation_id: Mapped[str] = mapped_column(primary_key=True)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    search_id: Mapped[str]
+    type: Mapped[str]
+    raw_data: Mapped[dict] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

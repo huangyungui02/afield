@@ -44,7 +44,7 @@ flyai search-flight --origin "北京" --destination "上海" --dep-date 2026-03-
   "data": {
     "itemList": [
       {
-        "adultPrice": "¥400.0",
+        "ticketPrice": "400.00",
         "journeys": [
             {
               "journeyType": "直达",

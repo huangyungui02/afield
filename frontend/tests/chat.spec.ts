@@ -1185,14 +1185,53 @@ for (const mobile of [false, true]) {
 	});
 }
 
-test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票链接', async ({ page }) => {
+test('换乘方案逐行展示车次并共用首末站、换乘箭头和报价', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	await page.getByRole('textbox', { name: '旅行需求' }).fill('交通换乘卡片测试');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+
+	const card = page.getByRole('region', { name: '火车 成都 到 贵阳' });
+	await expect(card.getByRole('listitem')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(card.getByText('推荐', { exact: true })).toHaveCount(0);
+	const firstTrain = card.getByText('D1234', { exact: true });
+	const secondTrain = card.getByText('C2345', { exact: true });
+	await expect(firstTrain).toBeVisible();
+	await expect(secondTrain).toBeVisible();
+	const firstTrainBox = (await firstTrain.boundingBox())!;
+	const secondTrainBox = (await secondTrain.boundingBox())!;
+	expect(secondTrainBox.x).toBe(firstTrainBox.x);
+	expect(secondTrainBox.y).toBeGreaterThanOrEqual(firstTrainBox.y + firstTrainBox.height);
+	await expect(card.getByText('D1234+C2345')).toHaveCount(0);
+	const transfer = card.getByText('换乘站重庆北 / 重庆西', { exact: true });
+	await expect(transfer).toBeVisible();
+	await expect(transfer.locator('..')).toHaveClass(/duration-arrow/);
+	const departure = card.getByText('成都东', { exact: true });
+	await expect(departure).toBeVisible();
+	expect((await departure.boundingBox())!.x - firstTrainBox.x).toBeLessThan(86);
+	await expect(card.getByText('贵阳北', { exact: true })).toBeVisible();
+	await expect(card.getByText('09:00', { exact: true })).toBeVisible();
+	await expect(card.getByText('14:00', { exact: true })).toBeVisible();
+	await expect(card.getByText('耗时5h', { exact: true })).toBeVisible();
+	await expect(card.getByText(/一等座|二等座/)).toHaveCount(0);
+	await expect(card.getByText('¥238 起', { exact: true })).toHaveCount(1);
+	const purchase = card.getByRole('link', { name: '点击购票' });
+	await expect(purchase).toHaveCount(1);
+	await expect(purchase).toHaveAttribute('href', 'https://example.com/transfer');
+	await expect(page.getByText('你更想坐哪一种？', { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	await page.reload();
+	await expect(transfer).toBeVisible();
+});
+
+test('交通卡片按正文顺序展示，刷新后保留候选班次和购票链接', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('交通卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 
 	const trains = page.getByRole('region', { name: '火车 成都 到 重庆' });
-	const flights = page.getByRole('region', { name: '航班 成都 到 上海' });
+	const flights = page.getByRole('region', { name: '航班 重庆 到 上海' });
 	const closing = page.getByText('你更想坐哪一种？', { exact: true });
 	await expect(closing).toBeVisible();
 	for (const [first, second] of [
@@ -1209,17 +1248,18 @@ test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票�
 			)
 		).toBe(true);
 	}
-	await expect(trains.getByRole('img', { name: '推荐' })).toHaveCount(2);
 	const trainArrow = trains
 		.getByText('耗时1h30m', { exact: true })
 		.locator('+ [aria-hidden="true"]');
-	for (const [card, destination] of [
-		[trains, '重庆'],
-		[flights, '上海']
+	for (const [card, route] of [
+		[trains, '成都 到 重庆'],
+		[flights, '重庆 到 上海']
 	] as const) {
-		await expect(card.getByRole('heading', { name: `成都 到 ${destination}` })).toBeVisible();
+		await expect(card.getByRole('heading', { name: route })).toBeVisible();
 		await expect(card.locator('time[datetime="2026-12-01"]')).toHaveText('2026-12-01');
+		await expect(card.getByText('推荐', { exact: true })).toHaveCount(0);
 		for (const row of await card.getByRole('listitem').all()) {
+			await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 			const duration = row.getByText(/^耗时\d/);
 			const arrow = duration.locator('+ [aria-hidden="true"]');
 			await expect(arrow).toBeVisible();
@@ -1238,9 +1278,39 @@ test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票�
 	for (const row of await trains.getByRole('listitem').all()) {
 		expect((await row.boundingBox())!.height).toBeLessThan(80);
 	}
-	await expect(flights.getByText('2026-12-02', { exact: true })).toBeVisible();
-	await expect(flights.getByText('耗时2h40m', { exact: true })).toBeVisible();
-	await expect(flights.getByText('T2', { exact: true })).toBeVisible();
+	await page.setViewportSize({ width: 360, height: 844 });
+	const flightNumber = flights.getByText('9C8868', { exact: true });
+	const springFlight = flights.getByRole('listitem').filter({ hasText: '9C8868' });
+	for (const [number, carrier] of [
+		['9C8868', '春秋'],
+		['PN6373', '新海航｜西部航空']
+	]) {
+		const row = flights.getByRole('listitem').filter({ hasText: number });
+		const code = row.getByText(number, { exact: true });
+		const airline = row.getByText(carrier, { exact: true });
+		await expect(code).toHaveCSS('white-space', 'nowrap');
+		await expect(code).toHaveCSS('font-size', '12px');
+		await expect(airline).toBeVisible();
+		const numberBox = (await code.boundingBox())!;
+		const airlineBox = (await airline.boundingBox())!;
+		const rowBox = (await row.boundingBox())!;
+		expect(numberBox.x).toBe(airlineBox.x);
+		expect(airlineBox.y).toBeGreaterThanOrEqual(numberBox.y + numberBox.height);
+		const labelCenter = (numberBox.y + airlineBox.y + airlineBox.height) / 2;
+		expect(Math.abs(labelCenter - (rowBox.y + rowBox.height / 2))).toBeLessThan(1);
+	}
+	await expect(flights.getByText('经济舱', { exact: true })).toHaveCount(0);
+	await expect(flights.locator('time[datetime^="2026-12-02T00:50"]')).toHaveText(
+		/00:50\s*（次日）/
+	);
+	await expect(flights.getByText('耗时2h30m', { exact: true })).toBeVisible();
+	await expect(springFlight.getByText('T2', { exact: true })).toBeVisible();
+	await expect(flights.getByText('¥230', { exact: true })).toBeVisible();
+	for (const name of ['江北国际机场', '浦东国际机场']) {
+		const airport = springFlight.getByText(name, { exact: true });
+		await expect(airport).toBeVisible();
+		expect((await airport.boundingBox())!.height).toBeLessThan(20);
+	}
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	const mobileArrowWidth = (await trainArrow.boundingBox())!.width;
 
@@ -1258,7 +1328,7 @@ test('交通卡片按正文顺序展示，刷新后保留推荐车次和购票�
 	expect(secondRow).not.toBeNull();
 	expect(secondRow!.x).toBe(firstRow!.x);
 	expect(secondRow!.y).toBeGreaterThanOrEqual(firstRow!.y + firstRow!.height);
-	await expect(flights.getByText('国航 CA1883', { exact: true })).toBeVisible();
+	await expect(flightNumber).toBeVisible();
 	await expect(closing).toBeVisible();
 });
 
