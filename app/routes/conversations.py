@@ -130,7 +130,7 @@ async def get_poi(
     poi = await store.pois.get(conversation_id, poi_id)
     if poi is None:
         raise HTTPException(404, "未找到此景点")
-    return poi
+    return SavedPoi.model_validate({**poi.raw_data, "fetched_at": poi.fetched_at})
 
 
 @router.get(
@@ -146,7 +146,8 @@ async def get_hotel(
     hotel = await store.hotels.get(conversation_id, snapshot_id)
     if hotel is None:
         raise HTTPException(404, "未找到此住宿")
-    return hotel
+    raw_data = hotel.raw_data.get("item", hotel.raw_data)
+    return SavedHotel.model_validate({**raw_data, "fetched_at": hotel.fetched_at})
 
 
 @router.delete(

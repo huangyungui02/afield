@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     Field,
     HttpUrl,
     StringConstraints,
@@ -31,9 +32,16 @@ class PoiRecommendation(BaseModel):
     reason: Text = Field(description="用一两句话说明能体验什么，以及为什么适合这次旅行")
 
 
-class PoiCard(PoiRecommendation):
-    name: str
-    image_url: HttpUrl | None
+class PoiSummary(BaseModel):
+    model_config = ConfigDict(validate_by_name=True)
+
+    poi_id: str = Field(validation_alias="id")
+    name: Text
+    image_url: OptionalUrl = Field(default=None, validation_alias="mainPic")
+
+
+class PoiCard(PoiSummary):
+    reason: Text
 
 
 class PoiTicket(BaseModel):
@@ -42,10 +50,7 @@ class PoiTicket(BaseModel):
     price_date: OptionalText = Field(default=None, validation_alias="priceDate")
 
 
-class PoiDetails(BaseModel):
-    poi_id: str = Field(min_length=1, validation_alias="id")
-    name: Text
-    image_url: OptionalUrl = Field(default=None, validation_alias="mainPic")
+class SavedPoi(PoiSummary):
     category: OptionalText = None
     address: OptionalText = None
     longitude: Annotated[
@@ -59,7 +64,4 @@ class PoiDetails(BaseModel):
     ticket: Annotated[PoiTicket | None, WrapValidator(_optional_field)] = Field(
         default=None, validation_alias="ticketInfo"
     )
-
-
-class SavedPoi(PoiDetails):
     fetched_at: datetime

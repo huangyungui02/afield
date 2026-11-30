@@ -1,4 +1,4 @@
-"""业务存储表；业务数据由 Pydantic 模型校验并序列化为 JSON。"""
+"""业务数据与外部查询快照的存储表。"""
 
 from datetime import date as CalendarDate
 from datetime import datetime

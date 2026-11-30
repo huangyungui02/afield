@@ -106,7 +106,6 @@ export interface SavedHotel {
 	rating: number | null;
 	price: string | null;
 	purchase_url: string | null;
-	stay: HotelStay | null;
 	fetched_at: string;
 }
 

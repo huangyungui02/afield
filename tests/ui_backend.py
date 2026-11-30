@@ -31,7 +31,6 @@ from app.agents.tools import (
 from app.chat.streams import record_events
 from app.db.travel import TravelRun
 from app.main import create_app as create_backend
-from app.models.hotels import HotelStay
 from app.models.questions import Questions
 from app.settings import Settings
 
@@ -291,10 +290,18 @@ async def stream(messages, info):
                     name="display_hotels",
                     json_args=json.dumps(
                         {
-                            "search_id": "west-lake",
+                            "destination": "杭州西湖",
+                            "check_in": "2026-12-01",
+                            "check_out": "2026-12-03",
                             "hotels": [
-                                {"hotel_id": "001", "reason": "适合沿湖散步。"},
-                                {"hotel_id": "002", "reason": "适合想住得安静的人。"},
+                                {
+                                    "option_id": "west-lake:001",
+                                    "reason": "适合沿湖散步。",
+                                },
+                                {
+                                    "option_id": "west-lake:002",
+                                    "reason": "适合想住得安静的人。",
+                                },
                             ],
                         }
                     ),
@@ -306,7 +313,16 @@ async def stream(messages, info):
             yield {
                 0: DeltaToolCall(
                     name="display_hotels",
-                    json_args='{"search_id":"linan","hotels":[{"hotel_id":"003","reason":"方便去青山湖。"}]}',
+                    json_args=json.dumps(
+                        {
+                            "destination": "临安",
+                            "check_in": "2026-12-03",
+                            "check_out": "2026-12-04",
+                            "hotels": [
+                                {"option_id": "linan:003", "reason": "方便去青山湖。"}
+                            ],
+                        }
+                    ),
                     tool_call_id="linan-hotels-test",
                 )
             }
@@ -554,9 +570,6 @@ async def search_test_hotels(ctx: RunContext[TravelRun]) -> list[str]:
     await ctx.deps.store.hotels.save(
         ctx.deps.travel_id,
         "west-lake",
-        HotelStay(
-            destination="杭州西湖", check_in="2026-12-01", check_out="2026-12-03"
-        ),
         [
             {
                 "shId": "001",
@@ -575,7 +588,6 @@ async def search_test_hotels(ctx: RunContext[TravelRun]) -> list[str]:
     await ctx.deps.store.hotels.save(
         ctx.deps.travel_id,
         "linan",
-        HotelStay(destination="临安", check_in="2026-12-03", check_out="2026-12-04"),
         [{"shId": "003", "name": "临安测试民宿"}],
     )
     return ["west-lake", "linan"]

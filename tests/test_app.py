@@ -25,10 +25,10 @@ from starlette.testclient import TestClient
 
 from app.agents import main as agent_module
 from app.agents import maps, tools
-from app.db.tables import Transport
+from app.db.tables import Hotel, Transport
 from app.db.travel import TravelRun
-from app.models.hotels import HotelStay
 from app.models.transport import FlightCard, TrainCard
+from app.routes.conversations import get_hotel
 from app.settings import Settings
 
 
@@ -541,7 +541,7 @@ def test_flyai_poi_search_cards_and_details(
                     "latitude": "31.012171",
                     "ticketInfo": {"price": "¥90", "commissionMoneyYuan": "0.00"},
                 },
-                {"name": "没有 ID 的结果"},
+                {"id": "00456"},
             ]
         },
     }
@@ -1186,7 +1186,7 @@ async def test_flyai_hotel_search_persists_cards(
                     "mainPic": "https://example.com/hotel.jpg",
                     "detailUrl": "https://example.com/hotel?shId=001",
                 },
-                {"name": "缺少 ID"},
+                {"shId": "003", "extraOfferData": {"providerValue": "  原样保留  "}},
                 {"shId": "002", "name": "测试酒店", "detailUrl": "", "rate": "0"},
             ]
         },
@@ -1199,9 +1199,19 @@ async def test_flyai_hotel_search_persists_cards(
     monkeypatch.setattr(tools.subprocess, "run", execute)
 
     def model(messages, info):
-        tool_names = {tool.name for tool in info.function_tools}
-        assert "display_hotels" in tool_names
-        assert "present_products" in tool_names
+        tool_defs = {tool.name: tool for tool in info.function_tools}
+        assert "present_products" in tool_defs
+        schema = tool_defs["display_hotels"].parameters_json_schema
+        assert set(schema["properties"]) == {
+            "destination",
+            "check_in",
+            "check_out",
+            "hotels",
+        }
+        for field in ("check_in", "check_out"):
+            assert field in schema["required"]
+            assert schema["properties"][field]["type"] == "string"
+            assert schema["properties"][field]["format"] == "date"
         returned = [
             part.content
             for message in messages
@@ -1224,14 +1234,24 @@ async def test_flyai_hotel_search_persists_cards(
                 tool_call_id="find-hotels",
             )
         elif len(returned) == 1:
-            assert returned[0] == {**response, "search_id": "find-hotels"}
+            assert returned[0] == {
+                "status": 0,
+                "data": {
+                    "itemList": [
+                        {**item, "option_id": f"find-hotels:{item['shId']}"}
+                        for item in response["data"]["itemList"]
+                    ]
+                },
+            }
             part = ToolCallPart(
                 "display_hotels",
                 {
-                    "search_id": "find-hotels",
+                    "destination": "杭州",
+                    "check_in": "2026-12-04",
+                    "check_out": "2026-12-06",
                     "hotels": [
-                        {"hotel_id": "001", "reason": "适合到西湖散步"},
-                        {"hotel_id": "002", "reason": "另一个住宿选择"},
+                        {"option_id": "find-hotels:001", "reason": "适合到西湖散步"},
+                        {"option_id": "find-hotels:002", "reason": "另一个住宿选择"},
                     ],
                 },
             )
@@ -1265,16 +1285,33 @@ async def test_flyai_hotel_search_persists_cards(
     assert result.output == "推荐完成"
     hotel = await store.hotels.get("hotel-test", "find-hotels:001")
     assert hotel is not None
-    assert hotel.address == "西湖区"
-    assert (hotel.longitude, hotel.latitude) == (120.137519, 30.224256)
+    assert hotel.raw_data == response["data"]["itemList"][1]
+    unshown = await store.hotels.get("hotel-test", "find-hotels:003")
+    assert unshown is not None
+    assert unshown.raw_data == response["data"]["itemList"][2]
     await store.hotels.save(
         "hotel-test",
         "later-hotels",
-        HotelStay(destination="杭州", check_in="2026-12-08", check_out="2026-12-09"),
         [{"shId": "001", "name": "测试民宿", "price": "¥680"}],
     )
-    assert (await store.hotels.get("hotel-test", "find-hotels:001")).price == "¥513"
-    assert (await store.hotels.get("hotel-test", "later-hotels:001")).price == "¥680"
+    assert (await store.hotels.get("hotel-test", "find-hotels:001")).raw_data[
+        "price"
+    ] == "¥513"
+    assert (await store.hotels.get("hotel-test", "later-hotels:001")).raw_data[
+        "price"
+    ] == "¥680"
+    async with AsyncSession(store.engine) as session, session.begin():
+        session.add(
+            Hotel(
+                conversation_id="hotel-test",
+                id="old-search:001",
+                fetched_at=hotel.fetched_at,
+                raw_data={"item": hotel.raw_data, "stay": {"check_in": "2026-12-04"}},
+            )
+        )
+    old_details = await get_hotel("hotel-test", "old-search:001", store)
+    assert old_details.price == "¥513"
+    assert "stay" not in old_details.model_dump()
     assert await store.hotels.get("other-trip", "find-hotels:001") is None
     await store.delete_conversation("hotel-test")
     assert await store.hotels.get("hotel-test", "find-hotels:001") is None

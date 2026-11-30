@@ -30,14 +30,8 @@
 
 <div data-detail-scroll class="min-h-0 flex-1 overflow-y-auto px-5 pt-20 sm:px-8 lg:px-12">
 	<article class="mx-auto max-w-prose pb-[max(3rem,env(safe-area-inset-bottom))]">
-		<header class="flex flex-col gap-3 border-l-4 border-primary pl-4 sm:pl-6">
+		<header class="border-l-4 border-primary pl-4 sm:pl-6">
 			<h1 class="font-serif text-4xl leading-tight font-semibold sm:text-6xl">{hotel.name}</h1>
-			{#if hotel.stay}
-				<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground tabular-nums">
-					<span>入住 <time datetime={hotel.stay.check_in}>{hotel.stay.check_in}</time></span>
-					<span>退房 <time datetime={hotel.stay.check_out}>{hotel.stay.check_out}</time></span>
-				</p>
-			{/if}
 		</header>
 
 		{#if hotel.image_url && hotel.image_url !== failedImage}

@@ -1011,10 +1011,10 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 		await expect(page.getByText('你更喜欢哪一家？')).toBeVisible();
 		const hotels = page.getByRole('region', { name: '推荐住宿 杭州西湖' });
 		const linan = page.getByRole('region', { name: '推荐住宿 临安' });
-		await expect(hotels.getByText('入住 2026-12-01')).toBeVisible();
-		await expect(hotels.getByText('退房 2026-12-03')).toBeVisible();
-		await expect(linan.getByText('入住 2026-12-03')).toBeVisible();
-		await expect(linan.getByText('退房 2026-12-04')).toBeVisible();
+		await expect(hotels.getByText('入住 2026-12-01', { exact: true })).toBeVisible();
+		await expect(hotels.getByText('退房 2026-12-03', { exact: true })).toBeVisible();
+		await expect(linan.getByText('入住 2026-12-03', { exact: true })).toBeVisible();
+		await expect(linan.getByText('退房 2026-12-04', { exact: true })).toBeVisible();
 		await expect(linan.getByText('临安测试民宿')).toBeVisible();
 		await expect(hotels.getByText('西湖测试酒店', { exact: true })).toBeVisible();
 		await expect(hotels.getByText('西湖测试民宿', { exact: true })).toBeVisible();
@@ -1042,6 +1042,7 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 	const details = page.getByRole('link', { name: '查看西湖测试酒店详情' });
 	await details.click();
 	await expect(page.getByRole('heading', { name: '西湖测试酒店' })).toBeVisible();
+	await expect(page.locator('[data-detail-scroll]').getByText(/^(入住|退房)/)).toHaveCount(0);
 	await expect(page.getByText('杭州西湖区测试路1号')).toBeVisible();
 	const map = page.getByTitle('西湖测试酒店的高德地图');
 	await expect(map).toHaveAttribute('src', /lng=120\.137519&lat=30\.224256/);

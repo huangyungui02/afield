@@ -2,34 +2,29 @@
 
 from datetime import UTC, datetime
 
-from pydantic import ValidationError
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db.tables import Poi
-from app.models.pois import PoiDetails, SavedPoi
 
 
 class PoiStore:
     def __init__(self, engine: AsyncEngine):
         self.engine = engine
 
-    async def save(self, conversation_id: str, items: list[object]) -> None:
-        records = {}
+    async def save(self, conversation_id: str, items: list[dict]) -> None:
+        if not items:
+            return
         fetched_at = datetime.now(UTC)
-        for item in items:
-            try:
-                details = PoiDetails.model_validate(item)
-            except ValidationError:
-                continue
-            records[details.poi_id] = {
+        records = {
+            item["id"]: {
                 "conversation_id": conversation_id,
-                "id": details.poi_id,
+                "id": item["id"],
                 "raw_data": item,
                 "fetched_at": fetched_at,
             }
-        if not records:
-            return
+            for item in items
+        }
 
         statement = insert(Poi).values(list(records.values()))
         async with AsyncSession(self.engine) as session, session.begin():
@@ -43,13 +38,6 @@ class PoiStore:
                 )
             )
 
-    async def get(self, conversation_id: str, poi_id: str) -> SavedPoi | None:
+    async def get(self, conversation_id: str, poi_id: str) -> Poi | None:
         async with AsyncSession(self.engine) as session:
-            record = await session.get(Poi, (conversation_id, poi_id))
-            return self._to_saved_poi(record) if record is not None else None
-
-    @staticmethod
-    def _to_saved_poi(record: Poi) -> SavedPoi:
-        return SavedPoi.model_validate(
-            {**record.raw_data, "fetched_at": record.fetched_at}
-        )
+            return await session.get(Poi, (conversation_id, poi_id))
