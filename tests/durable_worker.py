@@ -1,9 +1,11 @@
 """独立进程恢复测试：只有官方离线模型和本地工具，不访问网络。"""
 
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from pg_database import pg_database
@@ -11,7 +13,6 @@ from pg_database import pg_database
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import anyio
-from dbos import DBOS
 from mcp.types import Tool
 from pydantic_ai import Agent
 from pydantic_ai.mcp import MCPToolset
@@ -37,10 +38,14 @@ async def model(messages, info):
     if not results:
         yield {
             0: DeltaToolCall(
-                name="query", json_args='{"number": 0}', tool_call_id="query-0"
+                name="call_flyai",
+                json_args='{"args":["search-poi","--query","地点 0"]}',
+                tool_call_id="query-0",
             ),
             1: DeltaToolCall(
-                name="query", json_args='{"number": 1}', tool_call_id="query-1"
+                name="call_flyai",
+                json_args='{"args":["search-poi","--query","地点 1"]}',
+                tool_call_id="query-1",
             ),
             2: DeltaToolCall(
                 name="delegate_task",
@@ -49,11 +54,12 @@ async def model(messages, info):
             ),
         }
         return
-    assert [(p.tool_call_id, p.content) for p in results] == [
-        ("query-0", "工具 0 已完成"),
-        ("query-1", "工具 1 已完成"),
-        ("map", "两个地点已核实"),
+    first, second, map_result = results
+    assert [p.content["data"]["itemList"] for p in (first, second)] == [
+        [{"name": "地点 0", "item_id": "query-0:1"}],
+        [{"name": "地点 1", "item_id": "query-1:1"}],
     ]
+    assert map_result.content == "两个地点已核实"
     if not (folder / "release").exists():
         yield "中断前的部分输出。"
         (folder / "started").touch()
@@ -79,19 +85,21 @@ def create_travel_agent(map_agent):
     )
 
 
-@DBOS.step()
-async def query(number: int) -> str:
-    """离线查询，要求第二个调用在第一个完成前开始。"""
+def run_flyai(command, **kwargs):
+    """离线 CLI，要求第二个查询在第一个完成前开始。"""
+    name = command[-1]
     second_started = folder / "second-tool-started"
-    if number == 0:
-        with anyio.fail_after(5):
-            while not second_started.exists():
-                await anyio.sleep(0.02)
+    if name == "地点 0":
+        deadline = time.monotonic() + 5
+        while not second_started.exists():
+            assert time.monotonic() < deadline, "第二个飞猪查询未并发启动"
+            time.sleep(0.02)
     else:
         second_started.touch()
     with (folder / "tool-calls").open("a") as log:
-        log.write(f"{number}\n")
-    return f"工具 {number} 已完成"
+        log.write(f"{name}\n")
+    stdout = json.dumps({"status": 0, "data": {"itemList": [{"name": name}]}})
+    return subprocess.CompletedProcess(command, 0, stdout, "")
 
 
 class OfflineMapToolset(MCPToolset):
@@ -160,15 +168,15 @@ settings = Settings(
 with patch("app.agents.maps.MCPToolset", OfflineMapToolset):
     map_agent = create_map_agent(FunctionModel(map_model), settings)
 agent = create_travel_agent(map_agent)
-agent.tool_plain(query)
-register_tools(agent, settings)
+register_tools(agent)
 with (
     patch("app.main.Settings", return_value=settings),
     patch("app.main.create_agent", return_value=agent),
 ):
     backend = create_app()
 
-with TestClient(backend) as client:
+cli = SimpleNamespace(run=run_flyai, TimeoutExpired=subprocess.TimeoutExpired)
+with patch("app.agents.tools.subprocess", cli), TestClient(backend) as client:
     from auth_helpers import authenticate
 
     authenticate(client)

@@ -24,6 +24,7 @@ from app.agents.tools import (
     display_flights,
     display_hotels,
     display_poi,
+    display_products,
     display_trains,
     save_day_itinerary,
 )
@@ -229,6 +230,58 @@ async def stream(messages, info):
             }
         else:
             yield "你更想坐哪一种？"
+        return
+    if prompt == "商品卡片测试":
+        last = messages[-1].parts[-1]
+        if isinstance(last, UserPromptPart):
+            yield {
+                0: DeltaToolCall(
+                    name="search_test_products",
+                    json_args="{}",
+                    tool_call_id="find-products",
+                )
+            }
+        elif (
+            isinstance(last, ToolReturnPart)
+            and last.tool_name == "search_test_products"
+        ):
+            yield "上午入园可以选成人票。"
+            yield {
+                0: DeltaToolCall(
+                    name="display_products",
+                    json_args=json.dumps(
+                        {
+                            "item_ids": [
+                                last.content[1],
+                                last.content[0],
+                                last.content[2],
+                            ],
+                            "category": "门票",
+                        }
+                    ),
+                    tool_call_id="show-ticket",
+                )
+            }
+        elif isinstance(last, ToolReturnPart) and last.tool_call_id == "show-ticket":
+            yield "回程可以比较景区直通车。"
+            found = next(
+                p.content
+                for message in messages
+                for p in message.parts
+                if isinstance(p, ToolReturnPart)
+                and p.tool_name == "search_test_products"
+            )
+            yield {
+                0: DeltaToolCall(
+                    name="display_products",
+                    json_args=json.dumps(
+                        {"item_ids": [found[3]], "category": "景区直通车"}
+                    ),
+                    tool_call_id="show-bus",
+                )
+            }
+        else:
+            yield "直通车的发车时间还待核实。"
         return
     if prompt == "景点卡片测试":
         last = messages[-1].parts[-1]
@@ -479,6 +532,7 @@ agent = Agent(
 
 agent.tool(sequential=True)(save_day_itinerary)
 agent.tool(display_poi)
+agent.tool(display_products)
 agent.tool(display_hotels)
 agent.tool(display_trains)
 agent.tool(display_flights)
@@ -500,6 +554,30 @@ async def search_test_transport(
         )
         ids[kind] = [option["item_id"] for option in saved]
     return ids
+
+
+@agent.tool
+@DBOS.step()
+async def search_test_products(ctx: RunContext[TravelRun]) -> list[str]:
+    saved = await ctx.deps.store.flyai.save(
+        ctx.deps.travel_id,
+        "find-products",
+        "other",
+        [
+            {"info": {"title": "青山景区早场门票"}},
+            {
+                "info": {
+                    "title": "青山景区成人门票",
+                    "price": "¥50 起",
+                    "picUrl": "https://example.com/ticket.svg",
+                    "jumpUrl": "https://example.com/ticket",
+                }
+            },
+            {"info": {"title": "青山景区免排队门票"}},
+            {"info": {"title": "青山景区直通车"}},
+        ],
+    )
+    return [item["item_id"] for item in saved]
 
 
 @agent.tool

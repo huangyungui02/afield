@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
         }
     )
     agent = create_agent(settings)
-    replies = Replies(agent=agent, store=store)
+    replies = Replies(agent=agent, store=store, settings=settings)
 
     @asynccontextmanager
     async def lifespan(api: FastAPI):

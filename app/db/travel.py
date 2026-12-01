@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.db.conversations import ConversationStore
 from app.db.flyai import FlyaiStore
 from app.db.itineraries import ItineraryStore
+from app.settings import Settings
 
 
 class TravelStore:
@@ -39,3 +40,4 @@ class TravelStore:
 class TravelRun:
     store: TravelStore
     travel_id: str
+    settings: Settings

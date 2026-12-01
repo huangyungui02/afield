@@ -6,11 +6,11 @@ import os
 import subprocess
 from datetime import date
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 from dbos import DBOS
 from httpx2 import AsyncClient, HTTPError, InvalidURL
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, ValidationError
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.flyai import FlyaiType, display_price
@@ -18,10 +18,10 @@ from app.db.tables import FlyaiResult
 from app.db.travel import TravelRun
 from app.models.hotels import HotelCard, HotelRecommendation
 from app.models.itineraries import DayItinerary, DayItineraryCard
-from app.models.pois import PoiCard, PoiRecommendation
+from app.models.pois import PoiCard, PoiRecommendation, Text
+from app.models.products import ProductCard
 from app.models.questions import Questions
 from app.models.transport import FlightCard, TrainCard, TransportRecommendation
-from app.settings import Settings
 
 TransportPlace = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -60,6 +60,43 @@ async def display_poi(ctx: RunContext[TravelRun], poi: PoiRecommendation) -> Poi
     return PoiCard.model_validate(
         {**record.raw_data, "item_id": record.id, "reason": poi.reason}
     )
+
+
+@DBOS.step()
+async def display_products(
+    ctx: RunContext[TravelRun],
+    category: Text,
+    item_ids: Annotated[list[Text], Field(min_length=1, max_length=3)],
+) -> ProductCard:
+    """在相关正文之后，用一张卡片展示最多三个同类型的商品候选。
+
+    先用飞猪 keyword-search 查找符合日期、地点和出行条件的商品。
+    category 填写这组候选共同的简短类型，如「门票」「景区直通车」或「旅行套餐」。
+    item_ids 按推荐顺序填写同类型商品在查询结果中的完整 item_id。遇到其他类型时另开一张卡片。
+    各商品的名称、可用封面、参考价和预订入口来自查询结果。
+    """
+    if len(set(item_ids)) != len(item_ids):
+        raise ModelRetry("请在同一张卡片中只展示一次相同的商品。")
+
+    rows = await _flyai_items(ctx, "other", item_ids)
+    recommendations = []
+    for row in rows:
+        product = row.raw_data.get("info", row.raw_data)
+        recommendations.append(
+            {
+                "item_id": row.id,
+                "title": product.get("title") or product.get("name"),
+                "price": display_price(row),
+                "image_url": product.get("picUrl") or product.get("mainPic"),
+                "purchase_url": row.purchase_url,
+            }
+        )
+    try:
+        return ProductCard.model_validate(
+            {"category": category, "recommendations": recommendations}
+        )
+    except ValidationError as exc:
+        raise ModelRetry("请只展示有完整名称的商品候选。") from exc
 
 
 @DBOS.step()
@@ -186,166 +223,167 @@ async def save_day_itinerary(
     填写建议开始时间，结束时间不确定时留空；描述可附已核实的信息来源和日期，无法核实的内容明确说明。
     修改某天时重新提交该天完整内容，覆盖当天而保留其他日期；卡片展示后正文不重复时间线。
     """
-    assert ctx.tool_call_id is not None
+    call_id = cast(str, ctx.tool_call_id)
     saved = await ctx.deps.store.itineraries.save(
-        ctx.deps.travel_id, itinerary, ctx.tool_call_id
+        ctx.deps.travel_id, itinerary, call_id
     )
     return saved.card()
 
 
+# 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
+# 保留已有工作流的持久步骤名。
+@DBOS.step(name="create_agent.<locals>.call_flyai")
+async def call_flyai(ctx: RunContext[TravelRun], args: list[str]) -> dict:
+    """根据飞猪 Skill 执行旅行查询，成功时返回查询结果。
+
+    先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
+    不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
+    "--destination", "杭州", "--dep-date", "2026-12-01"]。
+    search-train 和 search-flight 返回带 item_id 的完整方案。比较全部分段后，
+    将完整 item_id 交给对应的 display_trains 或 display_flights 展示。
+    景点查询的候选使用 item_id 调用 display_poi。关键词查询可核实班次、票价和预订渠道，
+    查到匹配的门票、车票或旅行套餐时，可按类型选出商品，用 item_ids 调用 display_products。
+    用户选定停留地后，按入住、退房日期查询住宿，将候选的
+    item_id 和查询使用的目的地及日期交给 display_hotels。
+    失败时根据返回的 error 和 message 说明查询情况。
+    """
+    if not args or (args[0] not in FLYAI_RESULT_TYPES and args[0] != "ai-search"):
+        raise ModelRetry("请阅读飞猪 Skill 的对应命令参考，传入查询子命令及参数。")
+    kind = FLYAI_RESULT_TYPES.get(args[0])
+    # PydanticAI 执行工具时会将 ToolCallPart 的 ID 放入 RunContext。
+    call_id = cast(str, ctx.tool_call_id)
+    if kind:
+        saved = await ctx.deps.store.flyai.get_batch(ctx.deps.travel_id, call_id, kind)
+        if saved:
+            return {"status": 0, "data": {"itemList": saved}}
+    env = os.environ.copy()
+    if key := ctx.deps.settings.flyai_api_key.get_secret_value():
+        env["FLYAI_API_KEY"] = key
+    try:
+        result = await asyncio.to_thread(
+            subprocess.run,
+            ["flyai", *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
+            cwd=Path(__file__).with_name("skills"),
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "error": "timeout",
+            "message": "飞猪查询超过 60 秒，尚未取得结果。",
+        }
+    except FileNotFoundError:
+        return {
+            "error": "cli_not_found",
+            "message": "未找到 flyai CLI，请先安装 @fly-ai/flyai-cli。",
+        }
+    except OSError:
+        return {"error": "cli_unavailable", "message": "暂时无法运行 flyai CLI。"}
+
+    if result.returncode:
+        message = result.stderr.strip() or "飞猪查询失败。"
+        if key := env.get("FLYAI_API_KEY"):
+            message = message.replace(key, "[REDACTED]")
+        return {
+            "error": "command_failed",
+            "message": message,
+            "returncode": result.returncode,
+        }
+
+    try:
+        response = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        response = None
+    if not isinstance(response, dict):
+        return {
+            "error": "invalid_response",
+            "message": "飞猪未返回有效的 JSON 对象。",
+        }
+    if isinstance(status := response.get("status"), int) and status != 0:
+        return {
+            "error": "query_failed",
+            "message": "飞猪服务未能完成查询。",
+            "status": status,
+        }
+    if kind:
+        data = response["data"]
+        data["itemList"] = await ctx.deps.store.flyai.save(
+            ctx.deps.travel_id, call_id, kind, data["itemList"]
+        )
+    return response
+
+
+@DBOS.step(name="get_weather_forecast")
+async def get_weather_forecast(
+    ctx: RunContext[TravelRun],
+    location: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)],
+    adm: str | None = None,
+    days: Annotated[int, Field(ge=1, le=10)] = 10,
+) -> dict:
+    """查询国内城市或区县的逐日天气预报，最多 10 天。
+
+    用于查询目的地天气或安排室内外活动。回复中说明实际匹配的地区和预报日期。
+
+    Args:
+        location: 城市或区县名称，例如杭州、朝阳区。
+        adm: 已知的上级行政区，例如浙江或北京市。未知时省略。
+        days: 从今天起查询的预报天数，含今天，范围 1–10 天，默认 10 天。
+    """
+    params = {"location": location, "range": "cn", "lang": "zh"}
+    if adm and adm.strip():
+        params["adm"] = adm.strip()
+
+    settings = ctx.deps.settings
+    try:
+        async with AsyncClient(
+            base_url=f"https://{settings.qweather_api_host}",
+            headers={"X-QW-Api-Key": settings.qweather_api_key.get_secret_value()},
+            timeout=10,
+        ) as client:
+            geo = await client.get("/geo/v2/city/lookup", params=params)
+            lookup = (
+                {"code": "404"}
+                if geo.status_code == 404
+                else geo.raise_for_status().json()
+            )
+            if lookup["code"] == "404" or (
+                lookup["code"] == "200" and not lookup["location"]
+            ):
+                return {"message": "和风天气未查到该地区，请核对地名和上级行政区。"}
+            if lookup["code"] != "200":
+                raise ValueError("和风天气地区查询失败")
+
+            place = lookup["location"][0]
+            latitude, longitude = float(place["lat"]), float(place["lon"])
+            response = await client.get(
+                f"/weather/v1/daily/{latitude:.2f}/{longitude:.2f}",
+                params={"days": days, "localTime": "true", "lang": "zh"},
+            )
+
+        return {
+            "location": " ".join(
+                dict.fromkeys(
+                    filter(None, (place["adm1"], place["adm2"], place["name"]))
+                )
+            ),
+            "forecast": response.raise_for_status().json(),
+        }
+    except HTTPError, InvalidURL, KeyError, TypeError, ValueError:
+        return {"message": "暂时无法取得和风天气预报，请稍后再查。"}
+
+
 def register_tools(
     agent: Agent[TravelRun, str | Questions],
-    settings: Settings,
 ) -> None:
     """将业务工具注册到旅行 Agent。"""
     agent.tool(sequential=True)(save_day_itinerary)
     agent.tool(sequential=True)(display_poi)
+    agent.tool(sequential=True)(display_products)
     agent.tool(sequential=True)(display_hotels)
     agent.tool(sequential=True)(display_trains)
     agent.tool(sequential=True)(display_flights)
-
-    # 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
-    @agent.tool(sequential=True)
-    @DBOS.step(name="create_agent.<locals>.call_flyai")
-    async def call_flyai(ctx: RunContext[TravelRun], args: list[str]) -> dict:
-        """根据飞猪 Skill 执行旅行查询，成功时返回查询结果。
-
-        先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
-        不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
-        "--destination", "杭州", "--dep-date", "2026-12-01"]。
-        search-train 和 search-flight 返回带 item_id 的完整方案。比较全部分段后，
-        将完整 item_id 交给对应的 display_trains 或 display_flights 展示。
-        景点查询的候选使用 item_id 调用 display_poi。关键词查询可用于核实班次、票价和预订渠道。
-        用户选定停留地后，按入住、退房日期查询住宿，将候选的
-        item_id 和查询使用的目的地及日期交给 display_hotels。
-        失败时根据返回的 error 和 message 说明查询情况。
-        """
-        if not args or (args[0] not in FLYAI_RESULT_TYPES and args[0] != "ai-search"):
-            raise ModelRetry("请阅读飞猪 Skill 的对应命令参考，传入查询子命令及参数。")
-        kind = FLYAI_RESULT_TYPES.get(args[0])
-        if kind:
-            assert ctx.tool_call_id is not None
-            saved = await ctx.deps.store.flyai.get_batch(
-                ctx.deps.travel_id, ctx.tool_call_id, kind
-            )
-            if saved:
-                return {"status": 0, "data": {"itemList": saved}}
-        env = os.environ.copy()
-        if key := settings.flyai_api_key.get_secret_value():
-            env["FLYAI_API_KEY"] = key
-        try:
-            result = await asyncio.to_thread(
-                subprocess.run,
-                ["flyai", *args],
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=60,
-                env=env,
-                cwd=Path(__file__).with_name("skills"),
-            )
-        except subprocess.TimeoutExpired:
-            return {
-                "error": "timeout",
-                "message": "飞猪查询超过 60 秒，尚未取得结果。",
-            }
-        except FileNotFoundError:
-            return {
-                "error": "cli_not_found",
-                "message": "未找到 flyai CLI，请先安装 @fly-ai/flyai-cli。",
-            }
-        except OSError:
-            return {"error": "cli_unavailable", "message": "暂时无法运行 flyai CLI。"}
-
-        if result.returncode:
-            message = result.stderr.strip() or "飞猪查询失败。"
-            if key := env.get("FLYAI_API_KEY"):
-                message = message.replace(key, "[REDACTED]")
-            return {
-                "error": "command_failed",
-                "message": message,
-                "returncode": result.returncode,
-            }
-
-        try:
-            response = json.loads(result.stdout)
-        except json.JSONDecodeError:
-            response = None
-        if not isinstance(response, dict):
-            return {
-                "error": "invalid_response",
-                "message": "飞猪未返回有效的 JSON 对象。",
-            }
-        if isinstance(status := response.get("status"), int) and status != 0:
-            return {
-                "error": "query_failed",
-                "message": "飞猪服务未能完成查询。",
-                "status": status,
-            }
-        if kind:
-            assert ctx.tool_call_id is not None
-            data = response["data"]
-            data["itemList"] = await ctx.deps.store.flyai.save(
-                ctx.deps.travel_id, ctx.tool_call_id, kind, data["itemList"]
-            )
-        return response
-
-    @agent.tool
-    @DBOS.step(name="get_weather_forecast")
-    async def get_weather_forecast(
-        _ctx: RunContext[TravelRun],
-        location: Annotated[
-            str, StringConstraints(strip_whitespace=True, min_length=1)
-        ],
-        adm: str | None = None,
-        days: Annotated[int, Field(ge=1, le=10)] = 10,
-    ) -> dict:
-        """查询国内城市或区县的逐日天气预报，最多 10 天。
-
-        用于查询目的地天气或安排室内外活动。回复中说明实际匹配的地区和预报日期。
-
-        Args:
-            location: 城市或区县名称，例如杭州、朝阳区。
-            adm: 已知的上级行政区，例如浙江或北京市。未知时省略。
-            days: 从今天起查询的预报天数，含今天，范围 1–10 天，默认 10 天。
-        """
-        params = {"location": location, "range": "cn", "lang": "zh"}
-        if adm and adm.strip():
-            params["adm"] = adm.strip()
-
-        try:
-            async with AsyncClient(
-                base_url=f"https://{settings.qweather_api_host}",
-                headers={"X-QW-Api-Key": settings.qweather_api_key.get_secret_value()},
-                timeout=10,
-            ) as client:
-                geo = await client.get("/geo/v2/city/lookup", params=params)
-                lookup = (
-                    {"code": "404"}
-                    if geo.status_code == 404
-                    else geo.raise_for_status().json()
-                )
-                if lookup["code"] == "404" or (
-                    lookup["code"] == "200" and not lookup["location"]
-                ):
-                    return {"message": "和风天气未查到该地区，请核对地名和上级行政区。"}
-                if lookup["code"] != "200":
-                    raise ValueError("和风天气地区查询失败")
-
-                place = lookup["location"][0]
-                latitude, longitude = float(place["lat"]), float(place["lon"])
-                response = await client.get(
-                    f"/weather/v1/daily/{latitude:.2f}/{longitude:.2f}",
-                    params={"days": days, "localTime": "true", "lang": "zh"},
-                )
-
-            return {
-                "location": " ".join(
-                    dict.fromkeys(
-                        filter(None, (place["adm1"], place["adm2"], place["name"]))
-                    )
-                ),
-                "forecast": response.raise_for_status().json(),
-            }
-        except (HTTPError, InvalidURL, KeyError, TypeError, ValueError):
-            return {"message": "暂时无法取得和风天气预报，请稍后再查。"}
+    agent.tool(call_flyai)
+    agent.tool(get_weather_forecast)

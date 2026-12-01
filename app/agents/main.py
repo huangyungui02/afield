@@ -74,5 +74,5 @@ def create_agent(
         ],
     )
 
-    register_tools(agent, settings)
+    register_tools(agent)
     return agent

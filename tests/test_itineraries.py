@@ -117,7 +117,8 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
         conversation = client.post("/api/conversations").json()["id"]
         store = backend.state.store
         context = SimpleNamespace(
-            deps=TravelRun(store, conversation), tool_call_id="with-map"
+            deps=TravelRun(store, conversation, backend.state.settings),
+            tool_call_id="with-map",
         )
         card = client.portal.call(
             save_day_itinerary, context, DayItinerary.model_validate(MAP_DAY)

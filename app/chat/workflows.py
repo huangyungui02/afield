@@ -21,6 +21,7 @@ from pydantic_ai.usage import UsageLimits
 
 from app.db.travel import TravelRun, TravelStore
 from app.models.questions import Questions
+from app.settings import Settings
 
 from .streams import STREAM, partial_messages, snapshot
 
@@ -34,10 +35,12 @@ class Replies(DBOSConfiguredInstance):
         self,
         agent: Agent[TravelRun, str | Questions],
         store: TravelStore,
+        settings: Settings,
     ):
         super().__init__("afield")
         self.agent = agent
         self.store = store
+        self.settings = settings
 
     async def latest(self, conversation_id: str):
         runs = await DBOS.list_workflows_async(
@@ -181,7 +184,7 @@ class Replies(DBOSConfiguredInstance):
             message_history=messages,
             conversation_id=agent_conversation_id,
             run_id=run_id,
-            deps=TravelRun(self.store, conversation_id),
+            deps=TravelRun(self.store, conversation_id, self.settings),
             usage_limits=UsageLimits(request_limit=None),
         )
         await DBOS.write_stream_async(

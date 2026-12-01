@@ -5,6 +5,7 @@
 	import Markdown from './Markdown.svelte';
 	import DayItineraryCard from './DayItineraryCard.svelte';
 	import PoiCard, { type PoiCard as PoiCardData } from './PoiCard.svelte';
+	import ProductCard, { type ProductCard as ProductCardData } from './ProductCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
 	import HotelCards, { type HotelCard } from './HotelCards.svelte';
@@ -30,6 +31,7 @@
 		| { key: string; type: 'text'; text: string }
 		| { key: string; type: 'hotels'; hotels: HotelCard }
 		| { key: string; type: 'poi'; poi: PoiCardData }
+		| { key: string; type: 'products'; products: ProductCardData }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
 		| { key: string; type: 'tools'; tools: Tool[] };
@@ -57,6 +59,12 @@
 						key: part.toolCallId,
 						type: 'poi',
 						poi: part.output as PoiCardData
+					});
+				} else if (name === 'display_products' && part.state === 'output-available') {
+					result.push({
+						key: part.toolCallId,
+						type: 'products',
+						products: part.output as ProductCardData
 					});
 				} else if (
 					part.state === 'output-available' &&
@@ -116,6 +124,8 @@
 					<section aria-label="推荐景点" class="my-2 min-w-0">
 						<PoiCard poi={group.poi} conversationId={detail.summary.id} />
 					</section>
+				{:else if group.type === 'products'}
+					<ProductCard products={group.products} />
 				{:else if group.type === 'transport'}
 					<TransportCards name={group.name} transport={group.transport} />
 				{:else}

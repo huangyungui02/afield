@@ -42,7 +42,8 @@ async def _save_history(
 
 class MapAgent(Agent[TravelRun, str]):
     async def run(self, user_prompt=None, *, deps: TravelRun | None = None, **kwargs):
-        assert deps is not None
+        if deps is None:
+            raise ValueError("地图 Agent 运行需要 TravelRun 依赖。")
         history = await _load_history(deps)
         kwargs.update(
             conversation_id=history.conversation_id, message_history=history.messages
