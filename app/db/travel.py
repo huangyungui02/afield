@@ -2,14 +2,12 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import delete
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.db.conversations import ConversationStore
 from app.db.flyai import FlyaiStore
 from app.db.itineraries import ItineraryStore
-from app.db.tables import Conversation
 
 
 class TravelStore:
@@ -19,7 +17,7 @@ class TravelStore:
         if url.get_backend_name() != "postgresql":
             raise ValueError("DATABASE_URL 必须使用 PostgreSQL")
         self.engine = create_async_engine(
-            url.set(drivername="postgresql+psycopg"),
+            url.set(drivername="postgresql+asyncpg"),
             pool_pre_ping=True,
             hide_parameters=True,
         )
@@ -34,10 +32,7 @@ class TravelStore:
         await self.engine.dispose()
 
     async def delete_conversation(self, conversation_id: str) -> None:
-        async with AsyncSession(self.engine) as session, session.begin():
-            await session.execute(
-                delete(Conversation).where(Conversation.id == conversation_id)
-            )
+        await self.conversations.delete_travel(conversation_id)
 
 
 @dataclass(frozen=True)

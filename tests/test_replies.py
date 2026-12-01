@@ -233,18 +233,18 @@ def test_startup_failure_ends_stream_and_releases_queue(
     backend = app_factory(settings, Agent(FunctionModel(stream_function=model)))
     with TestClient(backend) as client:
         cid = client.post("/api/conversations").json()["id"]
-        original = backend.state.store.conversations.load
+        original = backend.state.store.conversations.load_agent
 
         async def unavailable(conversation_id, **kwargs):
             raise RuntimeError("临时存储故障")
 
         with monkeypatch.context() as patch:
-            patch.setattr(backend.state.store.conversations, "load", unavailable)
+            patch.setattr(backend.state.store.conversations, "load_agent", unavailable)
             response = client.post(
                 f"/api/conversations/{cid}/chat", json=request("去杭州")
             )
             assert "回复执行失败" in response.text
             assert "[DONE]" in response.text
-        assert backend.state.store.conversations.load == original
+        assert backend.state.store.conversations.load_agent == original
         response = client.post(f"/api/conversations/{cid}/chat", json=request("继续"))
         assert "可以继续咨询" in response.text

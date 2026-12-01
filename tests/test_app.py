@@ -935,7 +935,7 @@ async def test_auto_compaction_persists_and_resumes(
             for part in message.parts
         )
         saved.messages = compacted
-        await store.conversations.save(saved)
+        await store.conversations.save_agent(trip.id, saved)
         saved = await store.conversations.load_agent(trip.id)
         resumed = await agent.run("酒店还没买", conversation=saved, deps=deps)
         assert resumed.output == summary

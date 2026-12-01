@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim AS node
 
 FROM ghcr.io/astral-sh/uv:0.13.6 AS uv
 
-FROM python:3.13-slim-trixie
+FROM python:3.14-slim-trixie
 COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm

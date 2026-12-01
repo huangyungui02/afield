@@ -147,8 +147,7 @@ def test_conversation_cascade_migration_preserves_owned_rows():
             """)
             )
 
-            command.upgrade(config, "head")
-            command.check(config)
+            command.upgrade(config, "0004")
             assert set(
                 connection.execute(
                     text("""

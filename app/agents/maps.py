@@ -16,7 +16,7 @@ from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
 
-from app.db.travel import TravelRun, TravelStore
+from app.db.travel import TravelRun
 from app.settings import Settings
 
 
@@ -27,15 +27,15 @@ async def _load_history(deps: TravelRun) -> Conversation:
 
 @DBOS.step()
 async def _save_history(
-    store: TravelStore, history: Conversation, run_id: str, messages: list[ModelMessage]
+    deps: TravelRun, history: Conversation, run_id: str, messages: list[ModelMessage]
 ) -> None:
     try:
-        await store.conversations.save(
-            replace(history, messages=[*history.messages, *messages])
+        await deps.store.conversations.save_agent(
+            deps.travel_id, replace(history, messages=[*history.messages, *messages])
         )
     except ConversationConflict:
         # 恢复时业务提交可能已完成，但 DBOS 尚未记录步骤结果。
-        latest = await store.conversations.load(history.conversation_id)
+        latest = await deps.store.conversations.load_agent(deps.travel_id, "map")
         if latest is None or not any(m.run_id == run_id for m in latest.messages):
             raise
 
@@ -48,7 +48,7 @@ class MapAgent(Agent[TravelRun, str]):
             conversation_id=history.conversation_id, message_history=history.messages
         )
         result = await super().run(user_prompt, deps=deps, **kwargs)
-        await _save_history(deps.store, history, result.run_id, result.new_messages())
+        await _save_history(deps, history, result.run_id, result.new_messages())
         return result
 
 

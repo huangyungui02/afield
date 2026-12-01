@@ -10,7 +10,6 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     Numeric,
     UniqueConstraint,
@@ -42,38 +41,9 @@ class AgentConversation(Base):
     conversation_id: Mapped[str] = mapped_column(
         ForeignKey("conversations.id", ondelete="CASCADE")
     )
-    # 独立的 PydanticAI fork 继承旅行归属，但不占用 Agent 的常用历史。
     agent_key: Mapped[str | None]
-    scope: Mapped[str | None]
-    revision: Mapped[str]
-    record_data: Mapped[dict] = mapped_column(JSONB)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (
-        UniqueConstraint("conversation_id", "agent_key"),
-        Index("ix_agent_conversations_scope_recent", "scope", updated_at.desc(), "id"),
-    )
-
-
-class ConversationEntry(Base):
-    __tablename__ = "conversation_entries"
-
-    id: Mapped[str] = mapped_column(primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(
-        ForeignKey("conversations.id", ondelete="CASCADE")
-    )
-    parent_id: Mapped[str | None] = mapped_column(index=True)
-    message_data: Mapped[dict] = mapped_column(JSONB)
-
-    __table_args__ = (
-        UniqueConstraint("conversation_id", "id"),
-        ForeignKeyConstraint(
-            ["conversation_id", "parent_id"],
-            ["conversation_entries.conversation_id", "conversation_entries.id"],
-            deferrable=True,
-            initially="DEFERRED",
-        ),
-    )
+    __table_args__ = (UniqueConstraint("conversation_id", "agent_key"),)
 
 
 class User(Base):

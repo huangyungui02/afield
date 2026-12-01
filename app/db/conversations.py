@@ -1,205 +1,82 @@
-"""基于 PydanticAI ConversationStore 的 SQLAlchemy 消息日志与会话管理。"""
+"""旅行会话元数据与官方 PostgreSQL 消息存储。"""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import logfire
-from pydantic import TypeAdapter
 from pydantic_ai import Conversation
-from pydantic_ai.conversation_store import (
-    ConversationConflict,
-    ConversationEntry,
-    ConversationRecord,
-)
-from pydantic_ai.conversation_store import (
-    ConversationStore as BaseConversationStore,
-)
 from pydantic_ai.direct import model_request
 from pydantic_ai.messages import ModelMessage, ModelRequest, TextPart, UserPromptPart
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
-from sqlalchemy import delete, select, update
+from pydantic_ai_harness.conversation_store import PostgresConversationStore
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from app.db import tables
 
-RECORD = TypeAdapter(ConversationRecord)
-MESSAGE = TypeAdapter(ModelMessage)
+HISTORY_TABLE = "agent_history"
 
 
-TRAVEL_AGENT = "travel"
+class _HistoryPool:
+    """按 Harness 的连接池协议复用 SQLAlchemy 持有的 asyncpg 连接。"""
+
+    def __init__(self, source: AsyncEngine | AsyncConnection):
+        self.source = source
+
+    @asynccontextmanager
+    async def acquire(self):
+        # 使用已经开始事务的连接时，Harness 的内部事务会成为 asyncpg savepoint。
+        context = (
+            self.source.connect()
+            if isinstance(self.source, AsyncEngine)
+            else nullcontext(self.source)
+        )
+        async with context as connection:
+            yield (await connection.get_raw_connection()).driver_connection
 
 
-def _record_values(record: ConversationRecord) -> dict:
-    return {
-        "scope": record.scope,
-        "revision": record.revision,
-        "record_data": RECORD.dump_python(record, mode="json"),
-        "updated_at": record.updated_at,
-    }
-
-
-def _new_agent_values(conversation_id: str, agent_key: str) -> dict:
-    record = ConversationRecord(
-        conversation_id=str(uuid4()), head_id=None, scope=conversation_id
-    )
-    return {
-        **_record_values(record),
-        "id": record.conversation_id,
-        "conversation_id": conversation_id,
-        "agent_key": agent_key,
-    }
-
-
-class ConversationStore(BaseConversationStore):
-    """同一旅行的 Agent 分支共享消息日志，日志随旅行删除。"""
-
+class ConversationStore:
     def __init__(self, engine: AsyncEngine):
         self.engine = engine
+        self._history = PostgresConversationStore(
+            _HistoryPool(engine), table=HISTORY_TABLE, media_store=None
+        )
 
-    async def read_record(self, conversation_id: str) -> ConversationRecord | None:
-        async with AsyncSession(self.engine) as session:
-            row = await session.get(tables.AgentConversation, conversation_id)
-            return RECORD.validate_python(row.record_data) if row else None
-
-    async def read_records(
-        self, *, scope: str | None = None, limit: int | None = None
-    ) -> Sequence[ConversationRecord]:
-        async with AsyncSession(self.engine) as session:
-            query = select(tables.AgentConversation).order_by(
-                tables.AgentConversation.updated_at.desc(), tables.AgentConversation.id
-            )
-            if scope is not None:
-                query = query.where(tables.AgentConversation.scope == scope)
-            if limit is not None:
-                query = query.limit(limit)
-            return [
-                RECORD.validate_python(row.record_data)
-                for row in (await session.scalars(query))
-            ]
-
-    async def read_entry(self, entry_id: str) -> ConversationEntry:
-        async with AsyncSession(self.engine) as session:
-            row = await session.get(tables.ConversationEntry, entry_id)
-            if row is None:
-                raise LookupError(entry_id)
-            return ConversationEntry(
-                id=row.id,
-                parent_id=row.parent_id,
-                message=MESSAGE.validate_python(row.message_data),
-            )
-
-    async def write_record(
-        self,
-        record: ConversationRecord,
-        *,
-        new_entries: Sequence[ConversationEntry] = (),
-        expected_revision: str | None,
-    ) -> None:
-        async with AsyncSession(self.engine) as session:
-            values = _record_values(record)
-            try:
-                if expected_revision is None:
-                    # Agent 历史由旅行创建或首次委托登记，fork 则沿用源历史的旅行归属。
-                    source = (
-                        await session.get(tables.AgentConversation, record.forked_from)
-                        if record.forked_from is not None
-                        else None
-                    )
-                    if source is None:
-                        raise ConversationConflict(record.conversation_id)
-                    travel_id = source.conversation_id
-                    session.add(
-                        tables.AgentConversation(
-                            id=record.conversation_id,
-                            conversation_id=travel_id,
-                            **values,
-                        )
-                    )
-                    await session.flush()
-                else:
-                    result = await session.execute(
-                        update(tables.AgentConversation)
-                        .where(
-                            tables.AgentConversation.id == record.conversation_id,
-                            tables.AgentConversation.revision == expected_revision,
-                        )
-                        .values(**values)
-                        .returning(tables.AgentConversation.conversation_id)
-                    )
-                    travel_id = result.scalar_one_or_none()
-                    if travel_id is None:
-                        raise ConversationConflict(record.conversation_id)
-                # revision 条件更新持有会话行锁，日志追加与记录更新在同一事务提交。
-                if (
-                    record.head_id is not None
-                    and record.head_id not in {entry.id for entry in new_entries}
-                    and await session.scalar(
-                        select(tables.ConversationEntry.conversation_id).where(
-                            tables.ConversationEntry.id == record.head_id
-                        )
-                    )
-                    != travel_id
-                ):
-                    raise ConversationConflict(record.conversation_id)
-                session.add_all(
-                    [
-                        tables.ConversationEntry(
-                            id=entry.id,
-                            conversation_id=travel_id,
-                            parent_id=entry.parent_id,
-                            message_data=MESSAGE.dump_python(
-                                entry.message, mode="json"
-                            ),
-                        )
-                        for entry in new_entries
-                    ]
-                )
-                await session.commit()
-            except IntegrityError as error:
-                raise ConversationConflict(record.conversation_id) from error
-
-    async def delete_record(
-        self, conversation_id: str, *, expected_revision: str
-    ) -> None:
-        """保留同一旅行下的共享消息日志。"""
-        async with AsyncSession(self.engine) as session:
-            result = await session.execute(
-                delete(tables.AgentConversation)
-                .where(
-                    tables.AgentConversation.id == conversation_id,
-                    tables.AgentConversation.revision == expected_revision,
-                )
-                .returning(tables.AgentConversation.id)
-            )
-            if result.scalar_one_or_none() is None:
-                raise ConversationConflict(conversation_id)
-            await session.commit()
+    @staticmethod
+    def _transaction_history(connection: AsyncConnection) -> PostgresConversationStore:
+        return PostgresConversationStore(
+            _HistoryPool(connection), table=HISTORY_TABLE, media_store=None
+        )
 
     async def create(self, *, user_id: str) -> tables.Conversation:
-        conversation = tables.Conversation(
+        travel = tables.Conversation(
             id=str(uuid4()), user_id=user_id, updated_at=datetime.now(UTC)
         )
+        agent_id = str(uuid4())
         async with (
             AsyncSession(self.engine, expire_on_commit=False) as session,
             session.begin(),
         ):
-            session.add(conversation)
+            session.add(travel)
             await session.flush()
             session.add(
                 tables.AgentConversation(
-                    **_new_agent_values(conversation.id, TRAVEL_AGENT)
+                    id=agent_id, conversation_id=travel.id, agent_key="travel"
                 )
             )
-        return conversation
+            await session.flush()
+            await self._transaction_history(await session.connection()).save(
+                Conversation(conversation_id=agent_id), scope=travel.id
+            )
+        return travel
 
     async def load_agent(
-        self, conversation_id: str, agent_key: str = TRAVEL_AGENT
+        self, conversation_id: str, agent_key: str = "travel"
     ) -> Conversation | None:
         async with AsyncSession(self.engine) as session:
             agent_id = await session.scalar(
@@ -208,7 +85,11 @@ class ConversationStore(BaseConversationStore):
                     tables.AgentConversation.agent_key == agent_key,
                 )
             )
-        return await self.load(agent_id, scope=conversation_id) if agent_id else None
+        return (
+            await self._history.load(agent_id, scope=conversation_id)
+            if agent_id is not None
+            else None
+        )
 
     async def load_or_create_agent(
         self, conversation_id: str, agent_key: str
@@ -216,15 +97,43 @@ class ConversationStore(BaseConversationStore):
         if (history := await self.load_agent(conversation_id, agent_key)) is not None:
             return history
         async with AsyncSession(self.engine) as session, session.begin():
-            await session.execute(
+            agent_id = await session.scalar(
                 insert(tables.AgentConversation)
-                .values(**_new_agent_values(conversation_id, agent_key))
+                .values(
+                    id=str(uuid4()),
+                    conversation_id=conversation_id,
+                    agent_key=agent_key,
+                )
                 .on_conflict_do_nothing(index_elements=["conversation_id", "agent_key"])
+                .returning(tables.AgentConversation.id)
             )
+            if agent_id is not None:
+                history = Conversation(conversation_id=agent_id)
+                await self._transaction_history(await session.connection()).save(
+                    history, scope=conversation_id
+                )
+                return history
         history = await self.load_agent(conversation_id, agent_key)
         if history is None:
             raise LookupError(conversation_id)
         return history
+
+    async def save_agent(self, travel_id: str, history: Conversation) -> None:
+        await self._history.save(history, scope=travel_id)
+
+    async def delete_travel(self, conversation_id: str) -> None:
+        async with AsyncSession(self.engine) as session, session.begin():
+            travel = await session.get(
+                tables.Conversation, conversation_id, with_for_update=True
+            )
+            if travel is None:
+                return
+            history = self._transaction_history(await session.connection())
+            for record in await history.list_conversations(scope=conversation_id):
+                await history.delete_record(
+                    record.conversation_id, expected_revision=record.revision
+                )
+            await session.delete(travel)
 
     async def get(self, conversation_id: str) -> tables.Conversation:
         async with AsyncSession(self.engine) as session:
@@ -253,14 +162,15 @@ class ConversationStore(BaseConversationStore):
         outcome: str,
     ) -> None:
         conversation.messages = messages
-        await self.save(conversation)
-        async with AsyncSession(self.engine) as session:
+        async with AsyncSession(self.engine) as session, session.begin():
             await session.execute(
                 update(tables.Conversation)
                 .where(tables.Conversation.id == conversation_id)
                 .values(outcome=outcome, updated_at=datetime.now(UTC))
             )
-            await session.commit()
+            await self._transaction_history(await session.connection()).save(
+                conversation, scope=conversation_id
+            )
 
     async def rename(self, conversation_id: str, title: str) -> None:
         async with AsyncSession(self.engine) as session:

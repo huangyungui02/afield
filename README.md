@@ -77,7 +77,7 @@ docker compose -f compose.prod.yml logs -f
 
 开发约定见 [AGENTS.md](AGENTS.md)。本地服务使用上面的 Compose 命令启动；前端检查和浏览器测试见 [前端 README](frontend/README.md)。
 
-后端离线测试需要 Python 3.12+、uv 和允许测试角色创建数据库的 PostgreSQL。可在另一终端启动仅监听本机的临时测试库：
+后端离线测试需要 Python 3.14+、uv 和允许测试角色创建数据库的 PostgreSQL。项目默认使用 Python 3.14，与 Docker 镜像一致。可在另一终端启动仅监听本机的临时测试库：
 
 ```bash
 docker run --rm --name afield-test-postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:18-bookworm
