@@ -56,7 +56,7 @@ def app_factory(monkeypatch):
                 patch.setattr(app, "Settings", lambda: settings)
             if agent is not None:
                 from pydantic_ai.capabilities import CombinedCapability
-                from pydantic_ai.durable_exec.dbos import DBOSDurability
+                from pydantic_ai_harness.dbos import DBOSDurability
 
                 from app.chat.streams import record_events
 

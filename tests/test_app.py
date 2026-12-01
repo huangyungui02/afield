@@ -91,7 +91,7 @@ def configured(monkeypatch):
 
     # 保留官方 MCP capability 的筛选及前缀逻辑，只替换本地工具来源。
     monkeypatch.setattr(maps, "MCPToolset", lambda *args, **kwargs: local_map_tools())
-    from pydantic_ai.durable_exec.dbos import DBOSDurability
+    from pydantic_ai_harness.dbos import DBOSDurability
 
     create_agent = agent_module.create_agent
     create_map_agent = agent_module.create_map_agent

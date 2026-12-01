@@ -4,12 +4,12 @@ from pathlib import Path
 
 from pydantic_ai import Agent, ToolOutput
 from pydantic_ai.capabilities import WebSearch
-from pydantic_ai.durable_exec.dbos import DBOSDurability
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.providers.alibaba import AlibabaProvider
 from pydantic_ai.workspaces import LocalWorkspaceBackend
 from pydantic_ai_harness import Skills
 from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_events
+from pydantic_ai_harness.dbos import DBOSDurability
 
 from app.chat.streams import record_events
 from app.db.travel import TravelRun

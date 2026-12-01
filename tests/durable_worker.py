@@ -14,10 +14,10 @@ import anyio
 from dbos import DBOS
 from mcp.types import Tool
 from pydantic_ai import Agent
-from pydantic_ai.durable_exec.dbos import DBOSDurability
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+from pydantic_ai_harness.dbos import DBOSDurability
 from starlette.testclient import TestClient
 from test_server import request
 

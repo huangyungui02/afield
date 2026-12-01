@@ -9,7 +9,6 @@ import anyio
 from dbos import DBOS
 from pg_database import pg_database
 from pydantic_ai import Agent, RunContext, ToolOutput
-from pydantic_ai.durable_exec.dbos import DBOSDurability
 from pydantic_ai.messages import (
     ModelResponse,
     NativeToolCallPart,
@@ -19,6 +18,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
+from pydantic_ai_harness.dbos import DBOSDurability
 
 from app.agents.tools import (
     display_flights,
