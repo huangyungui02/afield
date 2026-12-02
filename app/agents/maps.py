@@ -13,6 +13,7 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 from pydantic_ai.tools import ToolDefinition
+from pydantic_ai_harness import ReportToolErrors
 from pydantic_ai_harness.dbos import DBOSDurability
 from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
 
@@ -86,6 +87,7 @@ def create_map_agent(model: Model, settings: Settings) -> MapAgent:
         .joinpath("map_instructions.md")
         .read_text(encoding="utf-8"),
         capabilities=[
+            ReportToolErrors(),
             DBOSDurability(
                 model_step_config={"preemptible": True},
                 mcp_step_config={"preemptible": True},

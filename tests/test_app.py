@@ -122,6 +122,11 @@ def configured(monkeypatch):
                 return ModelResponse(
                     parts=[ToolCallPart("amap_maps_direction_transit_integrated", {})]
                 )
+            if any(
+                isinstance(p, ToolReturnPart) and p.outcome == "failed"
+                for p in messages[-1].parts
+            ):
+                return ModelResponse(parts=[TextPart("暂时无法核实公交路线")])
             return ModelResponse(parts=[TextPart("车站到酒店：公交预计 30 分钟")])
 
         agent.model = FunctionModel(model)
@@ -293,6 +298,52 @@ async def test_map_delegation_continues_only_its_own_travel_history(
     await store.delete_conversation(first.id)
     assert await store.conversations.load_agent(first.id, "map") is None
     assert await store.conversations.load_agent(second.id, "map") is not None
+
+
+@pytest.mark.anyio
+async def test_mcp_tool_timeout_keeps_reply_running(
+    configured, monkeypatch, tmp_path, store_factory, create_travel
+):
+    create_toolset = maps.MCPToolset
+
+    def timeout_mcp(*args, **kwargs):
+        toolset = create_toolset(*args, **kwargs)
+
+        async def timeout(*args, **kwargs):
+            raise TimeoutError("internal endpoint")
+
+        monkeypatch.setattr(toolset, "call_tool", timeout)
+        return toolset
+
+    monkeypatch.setattr(maps, "MCPToolset", timeout_mcp)
+
+    def model(messages, info):
+        for part in messages[-1].parts:
+            if isinstance(part, ToolReturnPart):
+                assert "暂时无法核实公交路线" in str(part.content)
+                return ModelResponse(parts=[TextPart("公交路线暂时无法核实。")])
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    "delegate_task", {"agent_name": "map", "task": "核实公交路线"}
+                )
+            ]
+        )
+
+    store = await store_factory(tmp_path / "map-timeout")
+    trip = await create_travel(store)
+    agent = agent_module.create_agent()
+    with agent.override(model=FunctionModel(model)):
+        result = await agent.run(
+            "酒店怎么去", deps=TravelRun(store, trip.id, Settings())
+        )
+
+    assert result.output == "公交路线暂时无法核实。"
+    parts = configured[-1][0][-1].parts
+    failure = next(part for part in parts if isinstance(part, ToolReturnPart))
+    assert failure.outcome == "failed"
+    assert "TimeoutError" in str(failure.content)
+    assert "internal endpoint" not in str(failure.content)
 
 
 def test_main_agent_has_no_amap_tools(configured):

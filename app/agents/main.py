@@ -7,7 +7,7 @@ from pydantic_ai.capabilities import WebSearch
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.providers.alibaba import AlibabaProvider
 from pydantic_ai.workspaces import LocalWorkspaceBackend
-from pydantic_ai_harness import Skills
+from pydantic_ai_harness import ReportToolErrors, Skills
 from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_events
 from pydantic_ai_harness.dbos import DBOSDurability
 
@@ -48,6 +48,7 @@ def create_agent(
         .read_text(encoding="utf-8"),
         capabilities=[
             *map_delegation(map_agent),
+            ReportToolErrors(),
             DBOSDurability(
                 event_stream_handler=record_events,
                 model_step_config={"preemptible": True},
