@@ -19,7 +19,7 @@
 	aria-label="每日行程"
 	class="flex min-w-0 flex-col gap-4 rounded-xl bg-card/70 p-4 shadow-xs"
 >
-	<header class="flex flex-wrap items-start justify-between gap-2">
+	<header class="flex flex-wrap items-center justify-between gap-2">
 		<div class="flex min-w-0 flex-col gap-1">
 			<time datetime={itinerary.date} class="text-sm text-muted-foreground">{itinerary.date}</time>
 			<h3 class="font-medium break-words">{itinerary.title}</h3>

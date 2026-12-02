@@ -591,6 +591,7 @@ async def search_test_pois(ctx: RunContext[TravelRun]) -> list[str]:
             {
                 "id": "14901",
                 "name": "桃坪羌寨",
+                "listRank": "阿坝本地人推荐景点榜第2名",
                 "mainPic": "https://example.com/village.svg",
                 "category": "古镇古村",
                 "address": "四川省阿坝州理县桃坪镇",

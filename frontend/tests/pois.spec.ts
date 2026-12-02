@@ -18,6 +18,9 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 
 	const recommendations = page.getByRole('region', { name: '推荐景点' });
 	await expect(recommendations.getByRole('img', { name: '桃坪羌寨' })).toBeVisible();
+	const rank = recommendations.getByText('阿坝本地人推荐景点榜第2名', { exact: true });
+	await expect(rank).toBeVisible();
+	await expect(rank).toHaveCount(1);
 	await expect(recommendations.getByText('沿着石巷看碉楼，适合慢慢逛。')).toBeVisible();
 	await expect(recommendations.getByText('小鱼洞', { exact: true })).toBeVisible();
 	await expect(recommendations.getByText('暂无封面')).toBeVisible();
@@ -35,6 +38,7 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.reload();
 	await expect(cover).toBeVisible();
+	await expect(rank).toBeVisible();
 	const desktopCover = (await cover.boundingBox())!;
 	const desktopCard = (await recommendations.first().boundingBox())!;
 	const desktopText = (await reply.locator('.prose').first().boundingBox())!;

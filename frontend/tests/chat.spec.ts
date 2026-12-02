@@ -1019,8 +1019,7 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 		await expect(hotels.getByText('西湖测试酒店', { exact: true })).toBeVisible();
 		await expect(hotels.getByText('西湖测试民宿', { exact: true })).toBeVisible();
 		await expect(hotels.getByText('杭州西湖区测试路1号')).toHaveCount(0);
-		await expect(hotels.getByText('评分 4.6')).toBeVisible();
-		await expect(hotels.getByText(/评分/)).toHaveCount(1);
+		await expect(hotels.getByText(/评分/)).toHaveCount(0);
 		await expect(hotels.getByText('¥513', { exact: true })).toBeVisible();
 		await expect(hotels.getByText('适合沿湖散步。')).toBeVisible();
 		const cover = hotels.getByRole('link', { name: '查看西湖测试酒店详情' }).locator('img');

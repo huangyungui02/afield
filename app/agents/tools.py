@@ -309,9 +309,16 @@ async def call_flyai(ctx: RunContext[TravelRun], args: list[str]) -> dict:
             "status": status,
         }
     if kind:
-        data = response["data"]
+        data = response.get("data")
+        if not isinstance(data, dict) or not isinstance(
+            items := data.get("itemList"), list
+        ):
+            return {
+                "error": "invalid_response",
+                "message": "飞猪未返回可用的候选列表。",
+            }
         data["itemList"] = await ctx.deps.store.flyai.save(
-            ctx.deps.travel_id, call_id, kind, data["itemList"]
+            ctx.deps.travel_id, call_id, kind, items
         )
     return response
 

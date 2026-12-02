@@ -23,7 +23,9 @@
 
 <section aria-label="推荐商品" class="@container my-2 min-w-0">
 	<Card.Root size="sm" class="gap-0 py-0">
-		<Card.Header class="border-b border-border/70 bg-muted/20 px-3 py-2 @lg:px-4">
+		<Card.Header
+			class="border-b border-border/70 bg-muted/20 px-3 pt-(--card-spacing) [--card-spacing:--spacing(3)] @lg:px-4"
+		>
 			<h3 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
 				<Ticket aria-hidden="true" class="size-4 shrink-0 text-primary" />
 				<span>{products.category}</span>

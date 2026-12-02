@@ -466,6 +466,11 @@ def test_tool_constraints(configured, tool, args):
         "cli_not_found",
         "invalid_json",
         "json_list",
+        "null_data",
+        "missing_data",
+        "missing_item_list",
+        "null_item_list",
+        "invalid_item_list",
         "query_failed",
     ],
 )
@@ -485,6 +490,11 @@ async def test_flyai_execution_errors(
         stdout = {
             "invalid_json": "原始输出",
             "json_list": "[]",
+            "null_data": '{"status": 0, "data": null}',
+            "missing_data": '{"status": 0}',
+            "missing_item_list": '{"status": 0, "data": {}}',
+            "null_item_list": '{"status": 0, "data": {"itemList": null}}',
+            "invalid_item_list": '{"status": 0, "data": {"itemList": {}}}',
             "query_failed": '{"status": 1, "message": "error"}',
         }[outcome]
         return subprocess.CompletedProcess(command, 0, stdout, "")
@@ -518,12 +528,13 @@ async def test_flyai_execution_errors(
                 "returncode": 2,
                 "message": "查询失败",
             }
-        elif outcome in {"invalid_json", "json_list"}:
-            assert result["error"] == "invalid_response"
-        else:
+        elif outcome == "query_failed":
             assert result["error"] == outcome
-        if outcome == "query_failed":
             assert result["status"] == 1
+        elif outcome in {"timeout", "cli_not_found"}:
+            assert result["error"] == outcome
+        else:
+            assert result["error"] == "invalid_response"
         return ModelResponse(parts=[TextPart("已说明查询失败")])
 
     agent = agent_module.create_agent()
@@ -556,6 +567,7 @@ def test_flyai_poi_search_cards_and_details(
                 {
                     "id": "00123",
                     "name": "四姑娘山长坪沟景区",
+                    "listRank": "阿坝本地人推荐景点榜第2名",
                     "mainPic": "https://example.com/changping.jpg",
                     "description": "沿木栈道走进峡谷。",
                     "longitude": "102.859271",
@@ -645,6 +657,7 @@ def test_flyai_poi_search_cards_and_details(
             "name": "四姑娘山长坪沟景区",
             "image_url": "https://example.com/changping.jpg",
             "reason": "适合想看雪山的人",
+            "list_rank": "阿坝本地人推荐景点榜第2名",
         }
         details = client.get(f"/api/conversations/{conversation_id}/pois/query:2")
         assert details.status_code == 200

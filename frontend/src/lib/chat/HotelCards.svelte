@@ -6,7 +6,6 @@
 		image_url: string | null;
 		purchase_url: string | null;
 		price: string | null;
-		rating: number | null;
 	};
 	export type HotelCard = {
 		destination: string;
@@ -24,16 +23,12 @@
 
 	let { hotels, conversationId }: { hotels: HotelCard; conversationId: string } = $props();
 	let failedImages = $state<Record<string, boolean>>({});
-	const scoreFormat = new Intl.NumberFormat('zh-CN', {
-		minimumFractionDigits: 1,
-		maximumFractionDigits: 2
-	});
 </script>
 
 <section aria-label={`推荐住宿 ${hotels.destination}`} class="@container my-2 min-w-0">
 	<Card.Root size="sm" class="gap-0 py-0">
 		<Card.Header
-			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/70 bg-muted/20 px-3 py-2 @lg:px-4"
+			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/70 bg-muted/20 px-3 pt-(--card-spacing) [--card-spacing:--spacing(3)] @lg:px-4"
 		>
 			<h3 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
 				<BedDouble aria-hidden="true" class="size-4 shrink-0 text-primary" />
@@ -80,11 +75,6 @@
 								<p class="text-sm leading-snug font-semibold wrap-anywhere group-hover:underline">
 									{item.name}
 								</p>
-								{#if item.rating != null}
-									<p class="text-xs font-medium text-primary tabular-nums">
-										评分 {scoreFormat.format(item.rating)}
-									</p>
-								{/if}
 								<p class="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
 									{item.reason}
 								</p>

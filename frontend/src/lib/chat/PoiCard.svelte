@@ -4,6 +4,7 @@
 		name: string;
 		image_url: string | null;
 		reason: string;
+		list_rank?: string | null;
 	};
 </script>
 
@@ -50,6 +51,9 @@
 			>
 				{poi.name}
 			</Card.Title>
+			{#if poi.list_rank}
+				<p class="text-xs font-medium text-primary">{poi.list_rank}</p>
+			{/if}
 			<Card.Description>{poi.reason}</Card.Description>
 		</Card.Header>
 	</Card.Root>

@@ -42,6 +42,7 @@ class PoiSummary(BaseModel):
 
 class PoiCard(PoiSummary):
     reason: Text
+    list_rank: OptionalText = Field(default=None, validation_alias="listRank")
 
 
 class PoiTicket(BaseModel):
