@@ -27,7 +27,7 @@ openssl rand -hex 32
 | --- | --- |
 | `INITIAL_USERNAME`、`INITIAL_PASSWORD` | 初始账号。用户名支持字母、数字、下划线、点和连字符，统一转为小写；密码为 8 至 128 个字符。 |
 | `JWT_SECRET_KEY` | 至少 32 个字符的随机签名密钥。 |
-| `DASHSCOPE_API_KEY` | [阿里云百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)。默认模型为 `qwen3.8-flash`，默认接入地址为北京地域；使用其他地域或业务空间时按控制台配置 `DASHSCOPE_BASE_URL`。 |
+| `DASHSCOPE_API_KEY` | [阿里云百炼 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)。默认模型为 `qwen4-max`，默认接入地址为北京地域；使用其他地域或业务空间时按控制台配置 `DASHSCOPE_BASE_URL`。 |
 | `AMAP_MAPS_API_KEY` | 地点和路线查询使用的[高德 Web 服务 Key](https://console.amap.com/)。 |
 | `AMAP_JSAPI_KEY`、`AMAP_JSAPI_SECURITY_CODE` | 每日行程地图使用的[高德 Web 端 JS API Key 和安全密钥](https://lbs.amap.com/api/javascript-api-v2/guide/abc/jscode)。按实际访问地址配置 Key 的域名限制。 |
 | `QWEATHER_API_HOST`、`QWEATHER_API_KEY` | [和风天气控制台](https://console.qweather.com/)分配的 API Host 和 Key。Host 只填域名。 |

@@ -30,7 +30,7 @@ class Settings(DatabaseSettings):
     dbos_retention_days: int = Field(default=7, ge=1)
     max_concurrent_runs: int = Field(default=4, ge=1)
     cors_origins: list[str] = Field(default_factory=list)
-    travel_model: str = "qwen3.8-flash"
+    travel_model: str = "qwen4-max"
     compact_max_tokens: int = Field(default=500_000, ge=1)
     dashscope_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     dashscope_api_key: SecretStr = Field(

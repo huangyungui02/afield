@@ -17,7 +17,7 @@
 - 飞猪查询成功后，按上游返回结构直接保存和读取结果，无需额外清洗或校验。需要附加本地标识时保留原有字段，展示所需的格式化在渲染时处理。
 - 回复使用 DBOS 工作流和官方 `DBOSDurability` capability，队列控制并发与会话去重，原生持久流保存事件；当前保持单节点、单进程和 PostgreSQL，不维护内存运行注册表。
 - 不自建 Agent 调度器、Skill 加载器、MCP 客户端、checkpoint 框架或通用工具抽象。
-- 默认使用百炼 `qwen3.8-flash`，通过 `OpenAIResponsesModel` / `AlibabaProvider` 接入，开启思考（reasoning effort 为 medium），使用官方 `WebSearch` capability 启用原生搜索。
+- 默认使用百炼 `qwen4-max`，通过 `OpenAIResponsesModel` / `AlibabaProvider` 接入，开启思考（reasoning effort 为 medium），使用官方 `WebSearch` capability 启用原生搜索。
 - 时间等动态信息通过工具按需获取，避免注入不断变化的系统指令。
 - `app/agents/skills/flyai/` 尽量保留上游内容；更新时在 `app/agents/skills/UPSTREAM.md` 记录来源与本地变更，不为调整措辞改写上游 Skill 或官方工具描述。
 

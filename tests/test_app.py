@@ -65,7 +65,7 @@ def configured(monkeypatch):
     monkeypatch.setattr(conversations, "model_request", local_title_request)
     monkeypatch.setenv("AMAP_MAPS_API_KEY", "test-key")
     monkeypatch.setenv("DASHSCOPE_API_KEY", "test-dashscope-key")
-    monkeypatch.setenv("TRAVEL_MODEL", "qwen3.8-flash")
+    monkeypatch.setenv("TRAVEL_MODEL", "qwen4-max")
     monkeypatch.setenv("PYDANTIC_AI_NO_BANNER", "1")
 
     def local_map_tools():
@@ -795,6 +795,7 @@ def test_settings_dotenv_and_environment(monkeypatch, tmp_path):
     ]:
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=env_file)
+    assert settings.travel_model == "qwen3.8-flash"
     assert settings.dashscope_api_key.get_secret_value() == "file-secret"
     assert settings.amap_jsapi_key.get_secret_value() == "file-jsapi-key"
     assert settings.amap_jsapi_security_code.get_secret_value() == "file-jsapi-code"
@@ -812,6 +813,7 @@ def test_settings_dotenv_and_environment(monkeypatch, tmp_path):
 @pytest.mark.parametrize("streaming", [False, True])
 def test_bailian_native_tools_request(configured, monkeypatch, streaming):
     """真实适配器 + HTTP Mock：原生搜索与函数工具共存，普通/流式响应均可读。"""
+    monkeypatch.delenv("TRAVEL_MODEL", raising=False)
     provider_class = agent_module.AlibabaProvider
     captured = []
     message = {
@@ -825,7 +827,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
         "id": "resp_test",
         "object": "response",
         "created_at": 1793836800,
-        "model": "qwen3.8-flash",
+        "model": "qwen4-max",
         "status": "completed",
         "error": None,
         "output": [message],
@@ -885,7 +887,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
                     http_client=client,
                 ),
             )
-            agent = agent_module.create_agent()
+            agent = agent_module.create_agent(Settings(_env_file=None))
             if streaming:
                 async with agent.run_stream("测试网页工具配置") as result:
                     assert await result.get_output() == "测试完成"
@@ -894,7 +896,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
 
     asyncio.run(run())
     body = captured[0]
-    assert body["model"] == "qwen3.8-flash"
+    assert body["model"] == "qwen4-max"
     assert body["reasoning"]["effort"] == "medium"
     assert {t["type"] for t in body["tools"]} == {"web_search", "function"}
     assert {t["name"] for t in body["tools"] if t["type"] == "function"} >= {
