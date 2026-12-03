@@ -248,7 +248,77 @@ async def test_skill_reference_cli_and_maps(
     assert prompt == "核实杭州东站到酒店的公交路线"
     assert "检查旅行工具链" not in repr(map_request)
     assert "amap_maps_direction_transit_integrated" not in repr(result.all_messages())
-    assert result.usage.requests == 7
+    assert result.usage.requests == 5
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tool_fails", [False, True])
+async def test_map_delegation_stops_at_its_usage_limit(
+    configured,
+    monkeypatch,
+    tmp_path,
+    store_factory,
+    create_travel,
+    tool_fails,
+):
+    create_toolset = maps.MCPToolset
+    create_map_agent = agent_module.create_map_agent
+    requests = 0
+    calls = 0
+
+    def counted_mcp(*args, **kwargs):
+        toolset = create_toolset(*args, **kwargs)
+        call_tool = toolset.call_tool
+
+        async def counted_call(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if tool_fails:
+                raise TimeoutError("测试查询超时")
+            return await call_tool(*args, **kwargs)
+
+        monkeypatch.setattr(toolset, "call_tool", counted_call)
+        return toolset
+
+    def map_model(messages, info):
+        nonlocal requests
+        requests += 1
+        return ModelResponse(
+            parts=[ToolCallPart("amap_maps_text_search", {}) for _ in range(5)]
+        )
+
+    def looping_map_agent(*args, **kwargs):
+        agent = create_map_agent(*args, **kwargs)
+        agent.model = FunctionModel(map_model)
+        return agent
+
+    def model(messages, info):
+        for part in messages[-1].parts:
+            if isinstance(part, ToolReturnPart):
+                assert "reached its usage budget" in str(part.content)
+                return ModelResponse(parts=[TextPart("部分地点暂时无法核实。")])
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    "delegate_task", {"agent_name": "map", "task": "核实行程地点"}
+                )
+            ]
+        )
+
+    monkeypatch.setattr(maps, "MCPToolset", counted_mcp)
+    monkeypatch.setattr(agent_module, "create_map_agent", looping_map_agent)
+    store = await store_factory(tmp_path / "map-budget")
+    trip = await create_travel(store)
+    agent = agent_module.create_agent()
+    with agent.override(model=FunctionModel(model)):
+        result = await agent.run(
+            "核实行程地点",
+            deps=TravelRun(store, trip.id, Settings()),
+        )
+
+    assert requests == 20
+    assert calls == 50
+    assert result.output == "部分地点暂时无法核实。"
 
 
 @pytest.mark.anyio
@@ -769,31 +839,35 @@ def test_ios_cors(app_factory, configured, tmp_path):
         assert "access-control-allow-origin" not in response.headers
 
 
-def test_web_allows_more_than_50_model_requests(
+def test_web_allows_more_than_50_tool_calls(
     app_factory, configured, monkeypatch, tmp_path
 ):
     requests = 0
-    monkeypatch.setattr(
-        tools.subprocess,
-        "run",
-        lambda command, **_: subprocess.CompletedProcess(
+    tool_calls = 0
+
+    def execute(command, **kwargs):
+        nonlocal tool_calls
+        tool_calls += 1
+        return subprocess.CompletedProcess(
             command, 0, '{"status": 0, "data": {"itemList": []}}', ""
-        ),
-    )
+        )
+
+    monkeypatch.setattr(tools.subprocess, "run", execute)
 
     async def stream_model(messages, info):
         nonlocal requests
         requests += 1
-        if requests <= 50:
+        if requests <= 26:
             yield {
-                0: DeltaToolCall(
+                index: DeltaToolCall(
                     name="call_flyai",
                     json_args='{"args": ["search-poi", "--query", "西湖"]}',
-                    tool_call_id=f"call-{requests}",
+                    tool_call_id=f"call-{requests}-{index}",
                 )
+                for index in range(2)
             }
         else:
-            yield "超过50次请求后正常完成"
+            yield "超过50次工具调用后正常完成"
 
     agent = agent_module.create_agent()
 
@@ -822,8 +896,9 @@ def test_web_allows_more_than_50_model_requests(
             },
         )
     assert response.status_code == 200
-    assert "超过50次请求后正常完成" in response.text
-    assert requests == 51
+    assert "超过50次工具调用后正常完成" in response.text
+    assert requests == 27
+    assert tool_calls == 52
 
 
 def test_settings_dotenv_and_environment(monkeypatch, tmp_path):

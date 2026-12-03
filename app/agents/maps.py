@@ -13,7 +13,8 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 from pydantic_ai.tools import ToolDefinition
-from pydantic_ai_harness import ReportToolErrors
+from pydantic_ai.usage import UsageLimits
+from pydantic_ai_harness import ReportToolErrors, ToolBudgets
 from pydantic_ai_harness.dbos import DBOSDurability
 from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
 
@@ -67,7 +68,15 @@ def map_delegation(
 
     # 在当前工作流中委托，地图 Agent 的模型和 MCP 调用各自使用 DBOS 步骤。
     return (
-        SubAgents(agents=[SubAgent(map_agent)]),
+        SubAgents(
+            agents=[
+                SubAgent(
+                    map_agent,
+                    usage_limits=UsageLimits(request_limit=20),
+                )
+            ],
+            forward_usage=False,
+        ),
         Hooks(
             id="map_delegation",
             prepare_tools=sequence_delegation,
@@ -87,6 +96,7 @@ def create_map_agent(model: Model, settings: Settings) -> MapAgent:
         .joinpath("map_instructions.md")
         .read_text(encoding="utf-8"),
         capabilities=[
+            ToolBudgets(total=50),
             ReportToolErrors(),
             DBOSDurability(
                 model_step_config={"preemptible": True},

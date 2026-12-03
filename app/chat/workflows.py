@@ -17,7 +17,6 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.run import AgentRunResultEvent
 from pydantic_ai.ui.vercel_ai import VercelAIAdapter
 from pydantic_ai.ui.vercel_ai.request_types import SubmitMessage, TextUIPart
-from pydantic_ai.usage import UsageLimits
 
 from app.db.travel import TravelRun, TravelStore
 from app.models.questions import Questions
@@ -185,7 +184,6 @@ class Replies(DBOSConfiguredInstance):
             conversation_id=agent_conversation_id,
             run_id=run_id,
             deps=TravelRun(self.store, conversation_id, self.settings),
-            usage_limits=UsageLimits(request_limit=None),
         )
         await DBOS.write_stream_async(
             STREAM, ("result", "result", AgentRunResultEvent(result))

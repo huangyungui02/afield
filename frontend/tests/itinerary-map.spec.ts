@@ -56,7 +56,9 @@ for (const mobile of [false, true]) {
 		await expect(close).toHaveCSS('width', '44px');
 		await expect(close).toHaveCSS('height', '44px');
 		const stops = dialog.getByRole('list', { name: '行程地点' });
-		await expect(stops.getByRole('listitem')).toHaveCount(3);
+		await expect(stops.getByRole('listitem')).toHaveCount(5);
+		const lunch = stops.getByRole('button', { name: /午餐/ });
+		await expect(lunch).toHaveAccessibleName('2 午餐 12:00');
 		await expect(stops.getByRole('button', { name: /西湖散步/ })).toContainText(
 			'09:30–12:00 · 西湖'
 		);
@@ -72,6 +74,7 @@ for (const mobile of [false, true]) {
 		}
 		const map = dialog.getByLabel('高德行程地图');
 		await expect(map.getByRole('button')).toHaveCount(2);
+		await expect(map.getByTitle('杭州植物园')).toHaveText('3');
 		const mapSize = await map.evaluate((element) => ({
 			width: element.clientWidth,
 			height: element.clientHeight,
@@ -96,6 +99,9 @@ for (const mobile of [false, true]) {
 		await expect(map).toHaveAttribute('data-center', '120.126,30.254');
 		await expect(stops.getByText('在园内散步。')).toBeVisible();
 		await expect(stops.getByText('打车约30分钟，预留休息时间。')).toHaveCount(0);
+		await lunch.click();
+		await expect(stops.getByText('按当天情况选择餐厅。')).toBeVisible();
+		await expect(map).toHaveAttribute('data-center', '120.126,30.254');
 		await expect(dialog.getByRole('link', { name: '在高德地图中打开' })).toHaveCount(0);
 		await close.click();
 		await expect(dialog).toHaveCount(0);

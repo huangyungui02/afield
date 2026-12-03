@@ -18,6 +18,7 @@
 		$props();
 	let open = $state(false);
 	let data = $state.raw<ItineraryMapData>();
+	const placesByIndex = $derived(new Map(data?.stops.map((stop) => [stop.item_index, stop.place])));
 	let requestError = $state<ApiError | Error>();
 	let selection = $state<number>();
 	let mapStatus = $state<'loading' | 'ready' | 'failed'>('loading');
@@ -164,33 +165,33 @@
 						</div>
 						<div class="min-h-0 overflow-y-auto max-sm:px-3">
 							<ol bind:this={stopList} aria-label="行程地点" class="flex flex-col gap-2">
-								{#each data.stops as stop, index (stop.item_index)}
-									{@const item = itinerary.items[stop.item_index]}
-									<li data-stop={stop.item_index}>
+								{#each itinerary.items as item, index (item)}
+									{@const place = placesByIndex.get(index)}
+									<li data-stop={index}>
 										<Button
 											class="h-auto w-full justify-start gap-3 px-2 py-2 text-left whitespace-normal"
-											variant={selection === stop.item_index ? 'secondary' : 'ghost'}
-											aria-expanded={selection === stop.item_index}
+											variant={selection === index ? 'secondary' : 'ghost'}
+											aria-expanded={selection === index}
 											onclick={() => {
-												void selectStop(stop.item_index);
-												if (stop.place) map?.setCenter([stop.place.longitude, stop.place.latitude]);
+												void selectStop(index);
+												if (place) map?.setCenter([place.longitude, place.latitude]);
 											}}
 										>
 											<span class="shrink-0 text-muted-foreground">{index + 1}</span>
 											<span class="flex min-w-0 flex-col gap-1">
-												<span>{stop.title}</span>
+												<span>{item.title}</span>
 												<span class="text-xs text-muted-foreground">
 													<span class="whitespace-nowrap">
-														<time datetime={stop.start_time}>{stop.start_time.slice(0, 5)}</time
-														>{#if item?.end_time}–<time datetime={item.end_time}
+														<time datetime={item.start_time}>{item.start_time.slice(0, 5)}</time
+														>{#if item.end_time}–<time datetime={item.end_time}
 																>{item.end_time.slice(0, 5)}</time
 															>{/if}
 													</span>
-													{#if stop.place?.name}· {stop.place.name}{/if}
+													{#if place}· {place.name}{/if}
 												</span>
 											</span>
 										</Button>
-										{#if selection === stop.item_index && item?.description}
+										{#if selection === index && item.description}
 											<div class="min-w-0 px-6 pt-1 pb-2">
 												<Markdown text={item.description} />
 											</div>

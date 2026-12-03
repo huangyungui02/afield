@@ -52,13 +52,13 @@ export function itineraryMarkers(
 	select: (itemIndex: number) => void
 ): Marker[] {
 	const seen = new Set<string>();
-	return stops.flatMap(({ place, item_index }, index) => {
+	return stops.flatMap(({ place, item_index }) => {
 		if (seen.has(place.amap_place_id)) return [];
 		seen.add(place.amap_place_id);
 		const content = document.createElement('span');
 		content.className =
 			'grid size-7 place-items-center rounded-full border-2 border-background bg-primary text-xs font-semibold text-primary-foreground shadow';
-		content.textContent = String(index + 1);
+		content.textContent = String(item_index + 1);
 		const marker = new sdk.Marker({
 			position: [place.longitude, place.latitude],
 			content,
