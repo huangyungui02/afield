@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.agents.tools import save_day_itinerary
+from app.agents.tools import TravelTools
 from app.db.travel import TravelRun
 from app.models.itineraries import DayItinerary, SavedDayItinerary
 
@@ -116,12 +116,13 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
     with TestClient(backend) as client:
         conversation = client.post("/api/conversations").json()["id"]
         store = backend.state.store
+        tools = TravelTools(store, backend.state.settings)
         context = SimpleNamespace(
-            deps=TravelRun(store, conversation, backend.state.settings),
+            deps=TravelRun(conversation),
             tool_call_id="with-map",
         )
         card = client.portal.call(
-            save_day_itinerary, context, DayItinerary.model_validate(MAP_DAY)
+            tools.save_day_itinerary, context, DayItinerary.model_validate(MAP_DAY)
         )
         assert card.has_map
         detail = client.get(f"/api/conversations/{conversation}").json()
@@ -139,7 +140,7 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
 
         context.tool_call_id = "text-only"
         card = client.portal.call(
-            save_day_itinerary, context, DayItinerary.model_validate(DAY)
+            tools.save_day_itinerary, context, DayItinerary.model_validate(DAY)
         )
         assert not card.has_map
         assert client.get(path, params={"itinerary_id": "with-map"}).status_code == 409

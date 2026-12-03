@@ -1,91 +1,60 @@
-"""旅行地图子 Agent 及其独立会话。"""
+"""旅行地图子 Agent 与高德地点缓存。"""
 
-from dataclasses import replace
+import json
+from functools import partial
 from pathlib import Path
 from urllib.parse import urlencode
 
 from dbos import DBOS
-from pydantic_ai import Agent, Conversation, RunContext
-from pydantic_ai.capabilities import MCP, Hooks
-from pydantic_ai.conversation_store import ConversationConflict
-from pydantic_ai.mcp import MCPToolset
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai import Agent, RunContext
+from pydantic_ai.capabilities import MCP
+from pydantic_ai.mcp import CallToolFunc, MCPToolset, ToolResult
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
-from pydantic_ai.tools import ToolDefinition
-from pydantic_ai.usage import UsageLimits
 from pydantic_ai_harness import ReportToolErrors, ToolBudgets
 from pydantic_ai_harness.dbos import DBOSDurability
-from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
 
+from app.db.amap import AmapPoiStore
 from app.db.travel import TravelRun
 from app.settings import Settings
 
 
 @DBOS.step()
-async def _load_history(deps: TravelRun) -> Conversation:
-    return await deps.store.conversations.load_or_create_agent(deps.travel_id, "map")
+async def _cached_poi_instructions(
+    cache: AmapPoiStore, ctx: RunContext[TravelRun]
+) -> str | None:
+    if pois := await cache.list(ctx.deps.travel_id):
+        return "当前对话已核实的高德地点数据：\n" + json.dumps(pois, ensure_ascii=False)
+    return None
 
 
-@DBOS.step()
-async def _save_history(
-    deps: TravelRun, history: Conversation, run_id: str, messages: list[ModelMessage]
-) -> None:
-    try:
-        await deps.store.conversations.save_agent(
-            deps.travel_id, replace(history, messages=[*history.messages, *messages])
-        )
-    except ConversationConflict:
-        # 恢复时业务提交可能已完成，但 DBOS 尚未记录步骤结果。
-        latest = await deps.store.conversations.load_agent(deps.travel_id, "map")
-        if latest is None or not any(m.run_id == run_id for m in latest.messages):
-            raise
+async def _cache_poi_detail(
+    cache: AmapPoiStore,
+    ctx: RunContext[TravelRun],
+    call_tool: CallToolFunc,
+    name: str,
+    args: dict,
+) -> ToolResult:
+    if name != "maps_search_detail":
+        return await call_tool(name, args)
+
+    # 官方 MCP hook 在 DBOS 持久工具步骤内执行，恢复时复用同一次调用的结果。
+    if (cached := await cache.get(ctx.deps.travel_id, args["id"])) is not None:
+        return cached
+    result = await call_tool(name, args)
+    if (
+        isinstance(result, dict)
+        and isinstance(poi_id := result.get("id"), str)
+        and poi_id
+    ):
+        await cache.save(ctx.deps.travel_id, result)
+    return result
 
 
-class MapAgent(Agent[TravelRun, str]):
-    async def run(self, user_prompt=None, *, deps: TravelRun | None = None, **kwargs):
-        if deps is None:
-            raise ValueError("地图 Agent 运行需要 TravelRun 依赖。")
-        history = await _load_history(deps)
-        kwargs.update(
-            conversation_id=history.conversation_id, message_history=history.messages
-        )
-        result = await super().run(user_prompt, deps=deps, **kwargs)
-        await _save_history(deps, history, result.run_id, result.new_messages())
-        return result
-
-
-def map_delegation(
-    map_agent: MapAgent,
-) -> tuple[SubAgents[TravelRun], Hooks[TravelRun]]:
-    async def sequence_delegation(
-        _ctx: RunContext[TravelRun], tool_defs: list[ToolDefinition]
-    ) -> list[ToolDefinition]:
-        return [
-            replace(tool, sequential=True) if tool.name == "delegate_task" else tool
-            for tool in tool_defs
-        ]
-
-    # 在当前工作流中委托，地图 Agent 的模型和 MCP 调用各自使用 DBOS 步骤。
-    return (
-        SubAgents(
-            agents=[
-                SubAgent(
-                    map_agent,
-                    usage_limits=UsageLimits(request_limit=20),
-                )
-            ],
-            forward_usage=False,
-        ),
-        Hooks(
-            id="map_delegation",
-            prepare_tools=sequence_delegation,
-        ),
-    )
-
-
-def create_map_agent(model: Model, settings: Settings) -> MapAgent:
-    return MapAgent(
+def create_map_agent(
+    model: Model, settings: Settings, cache: AmapPoiStore
+) -> Agent[TravelRun, str]:
+    agent = Agent(
         model,
         name="map",
         description="在制定或调整每日行程时，用高德核实地点、坐标和路线。",
@@ -109,6 +78,7 @@ def create_map_agent(model: Model, settings: Settings) -> MapAgent:
                     + urlencode({"key": settings.amap_maps_api_key.get_secret_value()}),
                     id="mcp.amap.com",
                     include_instructions=False,
+                    process_tool_call=partial(_cache_poi_detail, cache),
                 ),
                 allowed_tools=[
                     "maps_text_search",
@@ -124,3 +94,5 @@ def create_map_agent(model: Model, settings: Settings) -> MapAgent:
             ),
         ],
     )
+    agent.instructions(partial(_cached_poi_instructions, cache))
+    return agent

@@ -32,7 +32,7 @@ def create_app() -> FastAPI:
             "enable_otlp": bool(settings.logfire_token.get_secret_value()),
         }
     )
-    agent = create_agent(settings)
+    agent = create_agent(settings, store)
     replies = Replies(agent=agent, store=store, settings=settings)
 
     @asynccontextmanager

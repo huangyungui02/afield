@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.db.amap import AmapPoiStore
 from app.db.conversations import ConversationStore
 from app.db.flyai import FlyaiStore
 from app.db.itineraries import ItineraryStore
-from app.settings import Settings
 
 
 class TravelStore:
@@ -25,6 +25,7 @@ class TravelStore:
         self.conversations = ConversationStore(self.engine)
         self.flyai = FlyaiStore(self.engine)
         self.itineraries = ItineraryStore(self.engine)
+        self.amap_pois = AmapPoiStore(self.engine)
 
     async def __aenter__(self):
         return self
@@ -38,6 +39,4 @@ class TravelStore:
 
 @dataclass(frozen=True)
 class TravelRun:
-    store: TravelStore
     travel_id: str
-    settings: Settings

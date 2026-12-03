@@ -20,14 +20,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
 from pydantic_ai_harness.dbos import DBOSDurability
 
-from app.agents.tools import (
-    display_flights,
-    display_hotels,
-    display_poi,
-    display_products,
-    display_trains,
-    save_day_itinerary,
-)
+from app.agents.tools import TravelTools
 from app.chat.streams import record_events
 from app.db.travel import TravelRun
 from app.main import create_app as create_backend
@@ -511,142 +504,135 @@ async def stream(messages, info):
         yield "\n\n请告诉我具体出发日期，我们先选交通和住宿。"
 
 
-agent = Agent(
-    FunctionModel(stream_function=stream),
-    deps_type=TravelRun,
-    output_type=[
-        str,
-        ToolOutput(Questions, name="ask_question"),
-    ],
-    end_strategy="early",
-    name="offline-ui",
-    capabilities=[
-        DBOSDurability(
-            event_stream_handler=record_events,
-            model_step_config={"preemptible": True},
-            parallel_execution_mode="sequential",
-        )
-    ],
-)
+def create_ui_agent(settings, store, title):
+    agent = Agent(
+        FunctionModel(stream_function=stream),
+        deps_type=TravelRun,
+        output_type=[
+            str,
+            ToolOutput(Questions, name="ask_question"),
+        ],
+        end_strategy="early",
+        name="offline-ui",
+        capabilities=[
+            DBOSDurability(
+                event_stream_handler=record_events,
+                model_step_config={"preemptible": True},
+                parallel_execution_mode="sequential",
+            )
+        ],
+    )
 
+    TravelTools(store, settings).register_tools(agent)
 
-agent.tool(sequential=True)(save_day_itinerary)
-agent.tool(display_poi)
-agent.tool(display_products)
-agent.tool(display_hotels)
-agent.tool(display_trains)
-agent.tool(display_flights)
+    @agent.tool
+    @DBOS.step()
+    async def search_test_transport(
+        ctx: RunContext[TravelRun], transfer: bool
+    ) -> dict[str, list[str]]:
+        ids = {}
+        for _, kind, _, _, items in TRANSFER_OPTIONS if transfer else TRANSPORT_OPTIONS:
+            search_id = f"{ctx.tool_call_id}-{kind}"
+            saved = await store.flyai.save(
+                ctx.deps.travel_id,
+                search_id,
+                kind,
+                items,
+            )
+            ids[kind] = [option["item_id"] for option in saved]
+        return ids
 
-
-@agent.tool
-@DBOS.step()
-async def search_test_transport(
-    ctx: RunContext[TravelRun], transfer: bool
-) -> dict[str, list[str]]:
-    ids = {}
-    for _, kind, _, _, items in TRANSFER_OPTIONS if transfer else TRANSPORT_OPTIONS:
-        search_id = f"{ctx.tool_call_id}-{kind}"
-        saved = await ctx.deps.store.flyai.save(
+    @agent.tool
+    @DBOS.step()
+    async def search_test_products(ctx: RunContext[TravelRun]) -> list[str]:
+        saved = await store.flyai.save(
             ctx.deps.travel_id,
-            search_id,
-            kind,
-            items,
+            "find-products",
+            "other",
+            [
+                {"info": {"title": "青山景区早场门票"}},
+                {
+                    "info": {
+                        "title": "青山景区成人门票",
+                        "price": "¥50 起",
+                        "picUrl": "https://example.com/ticket.svg",
+                        "jumpUrl": "https://example.com/ticket",
+                    }
+                },
+                {"info": {"title": "青山景区免排队门票"}},
+                {"info": {"title": "青山景区直通车"}},
+            ],
         )
-        ids[kind] = [option["item_id"] for option in saved]
-    return ids
+        return [item["item_id"] for item in saved]
 
+    @agent.tool
+    @DBOS.step()
+    async def search_test_pois(ctx: RunContext[TravelRun]) -> list[str]:
+        saved = await store.flyai.save(
+            ctx.deps.travel_id,
+            "search-pois",
+            "poi",
+            [
+                {
+                    "id": "14901",
+                    "name": "桃坪羌寨",
+                    "listRank": "阿坝本地人推荐景点榜第2名",
+                    "mainPic": "https://example.com/village.svg",
+                    "category": "古镇古村",
+                    "address": "四川省阿坝州理县桃坪镇",
+                    "longitude": "103.442845",
+                    "latitude": "31.564535",
+                    "description": "沿着石巷，可以看见羌族碉楼。",
+                    "ticketInfo": {"ticketName": "成人票", "price": "¥60"},
+                    "jumpUrl": "https://example.com/booking",
+                },
+                {
+                    "id": "14902",
+                    "name": "小鱼洞",
+                    "mainPic": "https://example.com/missing.jpg",
+                },
+            ],
+        )
+        return [item["item_id"] for item in saved]
 
-@agent.tool
-@DBOS.step()
-async def search_test_products(ctx: RunContext[TravelRun]) -> list[str]:
-    saved = await ctx.deps.store.flyai.save(
-        ctx.deps.travel_id,
-        "find-products",
-        "other",
-        [
-            {"info": {"title": "青山景区早场门票"}},
-            {
-                "info": {
-                    "title": "青山景区成人门票",
-                    "price": "¥50 起",
-                    "picUrl": "https://example.com/ticket.svg",
-                    "jumpUrl": "https://example.com/ticket",
-                }
-            },
-            {"info": {"title": "青山景区免排队门票"}},
-            {"info": {"title": "青山景区直通车"}},
-        ],
-    )
-    return [item["item_id"] for item in saved]
+    @agent.tool_plain
+    @DBOS.step()
+    def current_time() -> str:
+        """浏览器测试的本地时间工具。"""
+        return "2026-11-06 10:00"
 
+    @agent.tool
+    @DBOS.step()
+    async def search_test_hotels(ctx: RunContext[TravelRun]) -> list[str]:
+        await store.flyai.save(
+            ctx.deps.travel_id,
+            "west-lake",
+            "hotel",
+            [
+                {
+                    "shId": "001",
+                    "name": "西湖测试酒店",
+                    "address": "杭州西湖区测试路1号",
+                    "latitude": "30.224256",
+                    "longitude": "120.137519",
+                    "rate": "4.6",
+                    "price": "¥513",
+                    "detailUrl": "https://example.com/hotel?hotelId=001",
+                    "mainPic": "https://example.com/hotel.png",
+                },
+                {"shId": "002", "name": "西湖测试民宿", "rate": "0"},
+            ],
+        )
+        await store.flyai.save(
+            ctx.deps.travel_id,
+            "linan",
+            "hotel",
+            [{"shId": "003", "name": "临安测试民宿"}],
+        )
+        return ["west-lake", "linan"]
 
-@agent.tool
-@DBOS.step()
-async def search_test_pois(ctx: RunContext[TravelRun]) -> list[str]:
-    saved = await ctx.deps.store.flyai.save(
-        ctx.deps.travel_id,
-        "search-pois",
-        "poi",
-        [
-            {
-                "id": "14901",
-                "name": "桃坪羌寨",
-                "listRank": "阿坝本地人推荐景点榜第2名",
-                "mainPic": "https://example.com/village.svg",
-                "category": "古镇古村",
-                "address": "四川省阿坝州理县桃坪镇",
-                "longitude": "103.442845",
-                "latitude": "31.564535",
-                "description": "沿着石巷，可以看见羌族碉楼。",
-                "ticketInfo": {"ticketName": "成人票", "price": "¥60"},
-                "jumpUrl": "https://example.com/booking",
-            },
-            {
-                "id": "14902",
-                "name": "小鱼洞",
-                "mainPic": "https://example.com/missing.jpg",
-            },
-        ],
-    )
-    return [item["item_id"] for item in saved]
-
-
-@agent.tool_plain
-@DBOS.step()
-def current_time() -> str:
-    """浏览器测试的本地时间工具。"""
-    return "2026-11-06 10:00"
-
-
-@agent.tool
-@DBOS.step()
-async def search_test_hotels(ctx: RunContext[TravelRun]) -> list[str]:
-    await ctx.deps.store.flyai.save(
-        ctx.deps.travel_id,
-        "west-lake",
-        "hotel",
-        [
-            {
-                "shId": "001",
-                "name": "西湖测试酒店",
-                "address": "杭州西湖区测试路1号",
-                "latitude": "30.224256",
-                "longitude": "120.137519",
-                "rate": "4.6",
-                "price": "¥513",
-                "detailUrl": "https://example.com/hotel?hotelId=001",
-                "mainPic": "https://example.com/hotel.png",
-            },
-            {"shId": "002", "name": "西湖测试民宿", "rate": "0"},
-        ],
-    )
-    await ctx.deps.store.flyai.save(
-        ctx.deps.travel_id,
-        "linan",
-        "hotel",
-        [{"shId": "003", "name": "临安测试民宿"}],
-    )
-    return ["west-lake", "linan"]
+    agent.model.function = title
+    return agent
 
 
 def create_app():
@@ -661,7 +647,6 @@ def create_app():
         )
         return ModelResponse(parts=[TextPart(prompt)])
 
-    agent.model.function = title
     settings = Settings(
         _env_file=None,
         jwt_secret_key="offline-signing-key-for-tests-only-32",
@@ -678,7 +663,10 @@ def create_app():
     )
     with (
         patch("app.main.Settings", return_value=settings),
-        patch("app.main.create_agent", return_value=agent),
+        patch(
+            "app.main.create_agent",
+            side_effect=lambda settings, store: create_ui_agent(settings, store, title),
+        ),
     ):
         backend = create_backend()
 

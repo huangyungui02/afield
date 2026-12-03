@@ -8,7 +8,9 @@ from decimal import Decimal
 import httpx2
 import pytest
 from auth_helpers import authenticate
+from mcp.types import Tool
 from pg_database import pg_database
+from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import (
     CompactionPart,
     ModelRequest,
@@ -27,8 +29,8 @@ from starlette.testclient import TestClient
 from app.agents import main as agent_module
 from app.agents import maps, tools
 from app.db.flyai import display_price
-from app.db.tables import FlyaiResult
-from app.db.travel import TravelRun
+from app.db.tables import AmapPoi, FlyaiResult
+from app.db.travel import TravelRun, TravelStore
 from app.models.transport import FlightCard, TrainCard
 from app.routes.conversations import get_hotel
 from app.settings import Settings
@@ -134,8 +136,10 @@ def configured(monkeypatch):
 
     monkeypatch.setattr(agent_module, "create_map_agent", offline_map_agent)
 
-    def offline_agent(*args, **kwargs):
-        agent = create_agent(*args, **kwargs)
+    def offline_agent(settings=None, store=None):
+        settings = settings or Settings()
+        store = store or TravelStore(settings.database_url.get_secret_value())
+        agent = create_agent(settings, store)
         agent._root_capability = agent.root_capability.visit_and_replace(
             lambda cap: None if isinstance(cap, DBOSDurability) else cap
         )
@@ -216,13 +220,13 @@ async def test_skill_reference_cli_and_maps(
         return ModelResponse(parts=[TextPart("测试完成")])
 
     store = await store_factory(tmp_path / "map-context")
-    agent = agent_module.create_agent()
+    agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
         trip = await create_travel(store)
         travel = await store.conversations.load_agent(trip.id)
         result = await agent.run(
             "检查旅行工具链",
-            deps=TravelRun(store, trip.id, Settings()),
+            deps=TravelRun(trip.id),
             conversation_id=travel.conversation_id,
         )
     results = [
@@ -309,11 +313,11 @@ async def test_map_delegation_stops_at_its_usage_limit(
     monkeypatch.setattr(agent_module, "create_map_agent", looping_map_agent)
     store = await store_factory(tmp_path / "map-budget")
     trip = await create_travel(store)
-    agent = agent_module.create_agent()
+    agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
         result = await agent.run(
             "核实行程地点",
-            deps=TravelRun(store, trip.id, Settings()),
+            deps=TravelRun(trip.id),
         )
 
     assert requests == 20
@@ -322,52 +326,118 @@ async def test_map_delegation_stops_at_its_usage_limit(
 
 
 @pytest.mark.anyio
-async def test_map_delegation_continues_only_its_own_travel_history(
-    configured, tmp_path, store_factory, create_travel
+async def test_map_reuses_only_its_conversation_poi_cache(
+    monkeypatch, tmp_path, store_factory, create_travel
 ):
+    poi = {
+        "id": "west-lake",
+        "name": "杭州西湖风景名胜区",
+        "alias": "西湖景区",
+        "city": "杭州市",
+        "location": "120.121358,30.222692",
+        "cost": "",
+    }
+    search = "maps_text_search"
+    detail = "maps_search_detail"
+    remote_calls = []
+
+    class OfflineMapToolset(MCPToolset):
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def list_tools(self):
+            return [
+                Tool(
+                    name=name,
+                    inputSchema={
+                        "type": "object",
+                        "properties": {arg: {"type": "string"}},
+                        "required": [arg],
+                    },
+                )
+                for name, arg in ((search, "keywords"), (detail, "id"))
+            ]
+
+        async def direct_call_tool(self, name, args, **kwargs):
+            remote_calls.append(name)
+            if name == search:
+                return {"pois": [{"id": poi["id"], "name": poi["name"]}]}
+            assert args == {"id": poi["id"]}
+            return poi
 
     def model(messages, info):
-        if any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
-            return ModelResponse(parts=[TextPart("查询完成")])
+        if returned := [
+            part for part in messages[-1].parts if isinstance(part, ToolReturnPart)
+        ]:
+            assert len(returned) == 1
+            result = returned[0]
+            if result.tool_name == f"amap_{detail}":
+                assert result.content == poi
+                return ModelResponse(parts=[TextPart("地点已核实")])
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        f"amap_{detail}", {"id": result.content["pois"][0]["id"]}
+                    )
+                ]
+            )
+        assert len(messages) == 1
+        prompt = next(
+            part.content
+            for part in messages[0].parts
+            if isinstance(part, UserPromptPart)
+        )
+        if prompt == "按 POI ID 核实西湖景区":
+            return ModelResponse(
+                parts=[ToolCallPart(f"amap_{detail}", {"id": poi["id"]})]
+            )
+        assert prompt == "核实杭州的西湖景区"
+        for part in info.model_request_parameters.instruction_parts:
+            if part.content.startswith("当前对话已核实的高德地点数据：\n"):
+                assert json.loads(part.content.split("\n", 1)[1]) == [poi]
+                return ModelResponse(parts=[TextPart("使用上下文中的地点")])
         return ModelResponse(
-            parts=[
-                ToolCallPart(
-                    "delegate_task", {"agent_name": "map", "task": "核实公交路线"}
-                )
-            ]
+            parts=[ToolCallPart(f"amap_{search}", {"keywords": "西湖景区"})]
         )
 
-    store = await store_factory(tmp_path / "map-history")
-    agent = agent_module.create_agent()
-    with agent.override(model=FunctionModel(model)):
-        first = await create_travel(store)
-        second = await create_travel(store)
-        for trip in (first, first, second):
-            travel = await store.conversations.load_agent(trip.id)
-            await agent.run(
-                "主会话的消息",
-                deps=TravelRun(store, trip.id, Settings()),
-                conversation_id=travel.conversation_id,
-            )
+    monkeypatch.setattr(maps, "MCPToolset", OfflineMapToolset)
+    store = await store_factory(tmp_path / "map-cache")
+    first = await create_travel(store)
+    second = await create_travel(store)
+    settings = Settings()
+    agent = maps.create_map_agent(FunctionModel(model), settings, store.amap_pois)
 
-    assert len(configured) == 5
-    for index, expected in ((0, 0), (2, 1), (3, 0)):
-        messages, _ = configured[index]
-        assert "主会话的消息" not in repr(messages)
-        assert (
-            sum(
-                isinstance(part, ToolReturnPart)
-                for message in messages
-                for part in message.parts
-            )
-            == expected
-        )
-    history = await store.conversations.load_agent(first.id, "map")
-    assert history is not None
-    assert len({message.run_id for message in history.messages}) == 2
-    await store.delete_conversation(first.id)
+    async def run(trip, prompt="核实杭州的西湖景区"):
+        return await agent.run(prompt, deps=TravelRun(trip.id))
+
+    assert (await run(first)).output == "地点已核实"
+    assert await store.amap_pois.get(first.id, poi["id"]) == poi
+    assert await store.amap_pois.list(second.id) == []
+    first_poi = (first.id, poi["id"])
+    async with AsyncSession(store.engine) as session:
+        updated_at = (await session.get(AmapPoi, first_poi)).updated_at
+    assert (await run(first)).output == "使用上下文中的地点"
+    assert (await run(first, "按 POI ID 核实西湖景区")).output == "地点已核实"
+    assert remote_calls == [search, detail]
+    async with AsyncSession(store.engine) as session:
+        assert (await session.get(AmapPoi, first_poi)).updated_at == updated_at
+
+    assert (await run(second)).output == "地点已核实"
+    assert remote_calls == [search, detail, search, detail]
     assert await store.conversations.load_agent(first.id, "map") is None
-    assert await store.conversations.load_agent(second.id, "map") is not None
+    assert await store.conversations.load_agent(second.id, "map") is None
+    refreshed = {**poi, "cost": "10"}
+    await store.amap_pois.save(first.id, refreshed)
+    async with AsyncSession(store.engine) as session:
+        cached = await session.get(AmapPoi, first_poi)
+        assert cached.raw_data == refreshed
+        assert cached.updated_at > updated_at
+    await store.delete_conversation(first.id)
+    assert await store.amap_pois.list(first.id) == []
+    assert await store.amap_pois.list(second.id) == [poi]
 
 
 @pytest.mark.anyio
@@ -402,11 +472,9 @@ async def test_mcp_tool_timeout_keeps_reply_running(
 
     store = await store_factory(tmp_path / "map-timeout")
     trip = await create_travel(store)
-    agent = agent_module.create_agent()
+    agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run(
-            "酒店怎么去", deps=TravelRun(store, trip.id, Settings())
-        )
+        result = await agent.run("酒店怎么去", deps=TravelRun(trip.id))
 
     assert result.output == "公交路线暂时无法核实。"
     parts = configured[-1][0][-1].parts
@@ -528,12 +596,10 @@ async def test_weather_lookup(configured, monkeypatch, outcome, store_factory):
         return ModelResponse(parts=[TextPart("测试完成")])
 
     settings = Settings()
-    agent = agent_module.create_agent(settings)
     store = await store_factory(settings.database_url.get_secret_value())
+    agent = agent_module.create_agent(settings, store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run(
-            "朝阳区天气如何", deps=TravelRun(store, "trip", settings)
-        )
+        result = await agent.run("朝阳区天气如何", deps=TravelRun("trip"))
     assert result.output == "测试完成"
     assert calls == ["/geo/v2/city/lookup"] + (
         ["/weather/v1/daily/39.92/116.44"]
@@ -658,10 +724,10 @@ async def test_flyai_execution_errors(
             assert result["error"] == "invalid_response"
         return ModelResponse(parts=[TextPart("已说明查询失败")])
 
-    agent = agent_module.create_agent()
     store = await store_factory(tmp_path / "flyai-errors.db")
+    agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("查询酒店", deps=TravelRun(store, "trip", Settings()))
+        result = await agent.run("查询酒店", deps=TravelRun("trip"))
     assert result.output == "已说明查询失败"
     async with AsyncSession(store.engine) as session:
         assert await session.scalar(select(FlyaiResult.id)) is None
@@ -734,13 +800,12 @@ def test_flyai_poi_search_cards_and_details(
         else:
             yield "推荐完成"
 
-    agent = agent_module.create_agent()
+    settings = Settings(database_url=pg_database(tmp_path / "test.db"))
+    agent = agent_module.create_agent(settings)
     with (
         agent.override(model=FunctionModel(stream_function=stream_model)),
         TestClient(
-            app_factory(
-                Settings(database_url=pg_database(tmp_path / "test.db")), agent
-            ),
+            app_factory(settings, agent),
             base_url="http://127.0.0.1",
         ) as client,
     ):
@@ -869,14 +934,13 @@ def test_web_allows_more_than_50_tool_calls(
         else:
             yield "超过50次工具调用后正常完成"
 
-    agent = agent_module.create_agent()
+    settings = Settings(database_url=pg_database(tmp_path / "test.db"))
+    agent = agent_module.create_agent(settings)
 
     with (
         agent.override(model=FunctionModel(stream_function=stream_model)),
         TestClient(
-            app_factory(
-                Settings(database_url=pg_database(tmp_path / "test.db")), agent
-            ),
+            app_factory(settings, agent),
             base_url="http://127.0.0.1",
         ) as client,
     ):
@@ -1042,7 +1106,6 @@ async def test_auto_compaction_persists_and_resumes(
     configured, monkeypatch, tmp_path, store_factory, create_travel
 ):
     monkeypatch.setenv("COMPACT_MAX_TOKENS", "2000")
-    agent = agent_module.create_agent()
     requests = []
     summary = "上海往返杭州，两人预算3000元，酒店未购买，等待确认方案。"
 
@@ -1065,9 +1128,10 @@ async def test_auto_compaction_persists_and_resumes(
     history.append(ModelRequest(parts=[UserPromptPart("最近需求：酒店未购买")]))
 
     store = await store_factory(tmp_path / "history.db")
+    agent = agent_module.create_agent(store=store)
     trip = await create_travel(store)
     saved = await store.conversations.load_agent(trip.id)
-    deps = TravelRun(store, trip.id, Settings())
+    deps = TravelRun(trip.id)
     with agent.override(model=FunctionModel(respond, stream_function=stream)):
         result = await agent.run(
             "继续安排",
@@ -1168,11 +1232,11 @@ async def test_flyai_saves_and_displays_products(
             part = TextPart("查询完成")
         return ModelResponse(parts=[part])
 
-    agent = agent_module.create_agent()
     store = await store_factory(tmp_path / "other.db")
+    agent = agent_module.create_agent(store=store)
     trip = await create_travel(store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("查找门票", deps=TravelRun(store, trip.id, Settings()))
+        result = await agent.run("查找门票", deps=TravelRun(trip.id))
     assert result.output == "查询完成"
     rows = await store.flyai.get_items(trip.id, "other", ["find-other:1"])
     row = rows["find-other:1"]
@@ -1327,20 +1391,16 @@ async def test_flyai_transport_resolves_complete_options_by_id(
             part = TextPart("推荐完成")
         return ModelResponse(parts=[part])
 
-    agent = agent_module.create_agent()
+    agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run(
-            "比较交通方案", deps=TravelRun(store, trip.id, Settings())
-        )
+        result = await agent.run("比较交通方案", deps=TravelRun(trip.id))
         assert result.output == "推荐完成"
 
         def unexpected_cli(*args, **kwargs):
             pytest.fail("已保存的调用重试时应直接读取原有方案")
 
         monkeypatch.setattr(tools.subprocess, "run", unexpected_cli)
-        retry = await agent.run(
-            "比较交通方案", deps=TravelRun(store, trip.id, Settings())
-        )
+        retry = await agent.run("比较交通方案", deps=TravelRun(trip.id))
         assert retry.output == "推荐完成"
 
     items = response["data"]["itemList"]
@@ -1484,11 +1544,11 @@ async def test_flyai_hotel_search_persists_cards(
             part = TextPart("推荐完成")
         return ModelResponse(parts=[part])
 
-    agent = agent_module.create_agent()
+    agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
         result = await agent.run(
             "推荐西湖附近的住宿",
-            deps=TravelRun(store, trip.id, Settings()),
+            deps=TravelRun(trip.id),
             conversation_id="model-history",
         )
     assert result.output == "推荐完成"

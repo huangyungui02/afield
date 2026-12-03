@@ -183,7 +183,7 @@ class Replies(DBOSConfiguredInstance):
             message_history=messages,
             conversation_id=agent_conversation_id,
             run_id=run_id,
-            deps=TravelRun(self.store, conversation_id, self.settings),
+            deps=TravelRun(conversation_id),
         )
         await DBOS.write_stream_async(
             STREAM, ("result", "result", AgentRunResultEvent(result))

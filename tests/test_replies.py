@@ -155,8 +155,12 @@ def test_capacity_queues_instead_of_rejecting(app_factory, tmp_path):
         assert wait_detail(client, first, "completed")
 
 
-@pytest.mark.parametrize("graceful", [False, True])
-def test_process_restart_recovers_steps_and_replaces_partial_output(tmp_path, graceful):
+@pytest.mark.parametrize(
+    ("graceful", "pause_map"), [(False, False), (True, False), (False, True)]
+)
+def test_process_restart_recovers_steps_and_replaces_partial_output(
+    tmp_path, graceful, pause_map
+):
     pg_database(tmp_path / "travel.db")
     import json
     import subprocess
@@ -164,6 +168,8 @@ def test_process_restart_recovers_steps_and_replaces_partial_output(tmp_path, gr
     from pathlib import Path
 
     worker = Path(__file__).with_name("durable_worker.py")
+    if pause_map:
+        (tmp_path / "pause-map").touch()
 
     def wait_file(name, process):
         deadline = time.monotonic() + 40
@@ -179,7 +185,7 @@ def test_process_restart_recovers_steps_and_replaces_partial_output(tmp_path, gr
             [sys.executable, str(worker), str(tmp_path)], stdout=log, stderr=log
         )
         try:
-            wait_file("started", process)
+            wait_file("map-started" if pause_map else "started", process)
             if graceful:
                 (tmp_path / "shutdown").touch()
                 assert process.wait(timeout=10) == 0
@@ -206,12 +212,15 @@ def test_process_restart_recovers_steps_and_replaces_partial_output(tmp_path, gr
     assert sorted((tmp_path / "map-tool-calls").read_text().splitlines()) == [
         "place-0",
         "place-1",
+        "place-2",
     ]
-    assert (tmp_path / "model-calls").read_text().splitlines() == [
-        "tool",
-        "response",
-        "response",
-    ]
+    first_map = (tmp_path / "place-0-workflow").read_text()
+    second_map = (tmp_path / "place-1-workflow").read_text()
+    assert first_map != second_map
+    assert first_map == (tmp_path / "place-2-workflow").read_text()
+    assert (tmp_path / "model-calls").read_text().splitlines() == ["tool"] + [
+        "response"
+    ] * (1 if pause_map else 2)
     detail = json.loads((tmp_path / "done").read_text())
     assert detail["summary"]["outcome"] == "completed"
     assert [m["role"] for m in detail["messages"]].count("user") == 1

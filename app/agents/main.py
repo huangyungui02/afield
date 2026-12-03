@@ -3,27 +3,29 @@
 from pathlib import Path
 
 from pydantic_ai import Agent, ToolOutput
-from pydantic_ai.capabilities import WebSearch
+from pydantic_ai.capabilities import SetToolMetadata, WebSearch
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.providers.alibaba import AlibabaProvider
+from pydantic_ai.usage import UsageLimits
 from pydantic_ai.workspaces import LocalWorkspaceBackend
 from pydantic_ai_harness import ReportToolErrors, Skills
 from pydantic_ai_harness.compaction import SummarizingCompaction, drain_summary_events
 from pydantic_ai_harness.dbos import DBOSDurability
+from pydantic_ai_harness.sub_agents import SubAgent, SubAgents
 
 from app.chat.streams import record_events
-from app.db.travel import TravelRun
+from app.db.travel import TravelRun, TravelStore
 from app.models.questions import Questions
 from app.settings import Settings
 
-from .maps import create_map_agent, map_delegation
-from .tools import register_tools
+from .maps import create_map_agent
+from .tools import TravelTools
 
 
 def create_agent(
-    settings: Settings | None = None,
+    settings: Settings,
+    store: TravelStore,
 ) -> Agent[TravelRun, str | Questions]:
-    settings = settings or Settings()
     model = OpenAIResponsesModel(
         settings.travel_model,
         provider=AlibabaProvider(
@@ -31,7 +33,7 @@ def create_agent(
             base_url=settings.dashscope_base_url,
         ),
     )
-    map_agent = create_map_agent(model, settings)
+    map_agent = create_map_agent(model, settings, store.amap_pois)
     agent = Agent(
         model,
         name="出走 Afield",
@@ -47,7 +49,13 @@ def create_agent(
         .joinpath("instructions.md")
         .read_text(encoding="utf-8"),
         capabilities=[
-            *map_delegation(map_agent),
+            SubAgents(
+                agents=[
+                    SubAgent(map_agent, usage_limits=UsageLimits(request_limit=20))
+                ],
+                forward_usage=False,
+            ),
+            SetToolMetadata(tools=["delegate_task"], dbos={"child_workflow": {}}),
             ReportToolErrors(),
             DBOSDurability(
                 event_stream_handler=record_events,
@@ -75,5 +83,5 @@ def create_agent(
         ],
     )
 
-    register_tools(agent)
+    TravelTools(store, settings).register_tools(agent)
     return agent

@@ -75,7 +75,7 @@ def app_factory(monkeypatch):
                 agent._root_capability = CombinedCapability(
                     [*([root] if root else []), durability]
                 )
-                patch.setattr(app, "create_agent", lambda settings: agent)
+                patch.setattr(app, "create_agent", lambda settings, store: agent)
             return app.create_app()
 
     return create
