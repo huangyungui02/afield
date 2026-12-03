@@ -12,6 +12,13 @@ export interface ItineraryMapInstance {
 
 interface Marker {
 	on(event: 'click', listener: () => void): void;
+	setTop(isTop: boolean): void;
+}
+
+interface ItineraryMarker {
+	marker: Marker;
+	content: HTMLElement;
+	firstIndex: number;
 }
 
 interface AMap {
@@ -50,14 +57,19 @@ export function itineraryMarkers(
 	sdk: AMap,
 	stops: ItineraryMapStop[],
 	select: (itemIndex: number) => void
-): Marker[] {
-	const seen = new Set<string>();
-	return stops.flatMap(({ place, item_index }) => {
-		if (seen.has(place.amap_place_id)) return [];
-		seen.add(place.amap_place_id);
+) {
+	const markersByPlace = new Map<string, ItineraryMarker>();
+	const markersByStop = new Map<number, ItineraryMarker>();
+	let selectedIndex: number | undefined;
+	for (const { place, item_index } of stops) {
+		const sharedMarker = markersByPlace.get(place.amap_place_id);
+		if (sharedMarker) {
+			markersByStop.set(item_index, sharedMarker);
+			continue;
+		}
 		const content = document.createElement('span');
 		content.className =
-			'grid size-7 place-items-center rounded-full border-2 border-background bg-primary text-xs font-semibold text-primary-foreground shadow';
+			'grid size-7 place-items-center rounded-full border-2 border-primary/55 bg-card text-xs font-semibold text-primary shadow data-selected:border-card data-selected:bg-primary data-selected:text-primary-foreground';
 		content.textContent = String(item_index + 1);
 		const marker = new sdk.Marker({
 			position: [place.longitude, place.latitude],
@@ -65,9 +77,38 @@ export function itineraryMarkers(
 			title: place.name,
 			anchor: 'center'
 		});
-		marker.on('click', () => select(item_index));
-		return [marker];
-	});
+		const stop = { marker, content, firstIndex: item_index };
+		marker.on('click', () => {
+			select(
+				selectedIndex !== undefined && markersByStop.get(selectedIndex) === stop
+					? selectedIndex
+					: stop.firstIndex
+			);
+		});
+		markersByPlace.set(place.amap_place_id, stop);
+		markersByStop.set(item_index, stop);
+	}
+
+	return {
+		markers: [...markersByPlace.values()].map(({ marker }) => marker),
+		setSelectedStop(itemIndex: number | undefined) {
+			if (itemIndex === selectedIndex) return;
+			const previous = selectedIndex === undefined ? undefined : markersByStop.get(selectedIndex);
+			const next = itemIndex === undefined ? undefined : markersByStop.get(itemIndex);
+			selectedIndex = itemIndex;
+
+			if (previous && previous !== next) {
+				previous.marker.setTop(false);
+				delete previous.content.dataset.selected;
+				previous.content.textContent = String(previous.firstIndex + 1);
+			}
+			if (next && itemIndex !== undefined) {
+				next.content.dataset.selected = '';
+				next.content.textContent = String(itemIndex + 1);
+				if (next !== previous) next.marker.setTop(true);
+			}
+		}
+	};
 }
 
 export function amapPlaceUrl(

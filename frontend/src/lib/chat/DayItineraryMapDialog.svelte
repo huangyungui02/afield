@@ -16,6 +16,7 @@
 
 	let { conversationId, itinerary }: { conversationId: string; itinerary: SavedDayItinerary } =
 		$props();
+	const dialogId = $props.id();
 	let open = $state(false);
 	let data = $state.raw<ItineraryMapData>();
 	const placesByIndex = $derived(new Map(data?.stops.map((stop) => [stop.item_index, stop.place])));
@@ -24,6 +25,7 @@
 	let mapStatus = $state<'loading' | 'ready' | 'failed'>('loading');
 	let mapAttempt = $state(0);
 	let map: ItineraryMapInstance | undefined;
+	let setSelectedMarker: ReturnType<typeof itineraryMarkers>['setSelectedStop'] | undefined;
 	let request: AbortController | undefined;
 	let stopList = $state<HTMLOListElement>();
 
@@ -61,6 +63,7 @@
 
 	async function selectStop(itemIndex: number) {
 		selection = itemIndex;
+		setSelectedMarker?.(itemIndex);
 		await tick();
 		if (selection !== itemIndex) return;
 		stopList?.querySelector(`[data-stop="${itemIndex}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -80,7 +83,7 @@
 				if (disposed) return;
 				const activeMap = new sdk.Map(container, { viewMode: '2D' });
 				instance = map = activeMap;
-				const markers = itineraryMarkers(sdk, snapshot.stops, selectStop);
+				const { markers, setSelectedStop } = itineraryMarkers(sdk, snapshot.stops, selectStop);
 				activeMap.on('complete', () => {
 					if (disposed) return;
 					activeMap.setFitView(markers, true, [28, 28, 28, 28], 16);
@@ -88,6 +91,8 @@
 					mapStatus = 'ready';
 				});
 				activeMap.add(markers);
+				setSelectedMarker = setSelectedStop;
+				setSelectedStop(selection);
 			})
 			.catch(() => {
 				if (disposed) return;
@@ -99,7 +104,10 @@
 			disposed = true;
 			clearTimeout(timer);
 			instance?.destroy();
-			if (map === instance) map = undefined;
+			if (map === instance) {
+				map = undefined;
+				setSelectedMarker = undefined;
+			}
 		};
 	}
 </script>
@@ -167,19 +175,30 @@
 							<ol bind:this={stopList} aria-label="行程地点" class="flex flex-col gap-2">
 								{#each itinerary.items as item, index (item)}
 									{@const place = placesByIndex.get(index)}
-									<li data-stop={index}>
+									{@const selected = selection === index}
+									{@const descriptionId = `${dialogId}-stop-${index}`}
+									<li
+										data-stop={index}
+										data-selected={selected || undefined}
+										class="group/stop rounded-lg hover:bg-secondary/35 data-selected:bg-secondary/35"
+									>
 										<Button
-											class="h-auto w-full justify-start gap-3 px-2 py-2 text-left whitespace-normal"
-											variant={selection === index ? 'secondary' : 'ghost'}
-											aria-expanded={selection === index}
+											class="h-auto w-full items-start justify-start gap-2.5 bg-transparent! px-2.5 py-2 text-left whitespace-normal"
+											variant="ghost"
+											aria-current={selected ? 'step' : undefined}
+											aria-expanded={item.description ? selected : undefined}
+											aria-controls={item.description ? descriptionId : undefined}
 											onclick={() => {
 												void selectStop(index);
 												if (place) map?.setCenter([place.longitude, place.latitude]);
 											}}
 										>
-											<span class="shrink-0 text-muted-foreground">{index + 1}</span>
-											<span class="flex min-w-0 flex-col gap-1">
-												<span>{item.title}</span>
+											<span
+												class="grid size-6 shrink-0 place-items-center rounded-full text-xs text-muted-foreground tabular-nums group-data-selected/stop:bg-primary group-data-selected/stop:text-primary-foreground"
+												>{index + 1}</span
+											>
+											<span class="flex min-w-0 flex-col gap-1 pt-0.5">
+												<span class="leading-snug wrap-anywhere">{item.title}</span>
 												<span class="text-xs text-muted-foreground">
 													<span class="whitespace-nowrap">
 														<time datetime={item.start_time}>{item.start_time.slice(0, 5)}</time
@@ -191,9 +210,18 @@
 												</span>
 											</span>
 										</Button>
-										{#if selection === index && item.description}
-											<div class="min-w-0 px-6 pt-1 pb-2">
-												<Markdown text={item.description} />
+										{#if item.description}
+											<div
+												id={descriptionId}
+												hidden={!selected}
+												class="mr-3 ml-11 min-w-0 border-t pt-2 pb-3"
+											>
+												{#if selected}
+													<Markdown
+														text={item.description}
+														class="text-[0.8125rem] leading-relaxed [--tw-prose-body:var(--muted-foreground)] prose-p:my-1.5 prose-li:my-0.5"
+													/>
+												{/if}
 											</div>
 										{/if}
 									</li>

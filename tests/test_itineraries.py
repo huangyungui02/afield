@@ -20,7 +20,12 @@ DAY = {
             "title": "西湖散步",
             "description": "打车约30分钟，预留休息时间。",
         },
-        {"start_time": "12:00", "title": "午餐", "description": "按当天情况选择餐厅。"},
+        {
+            "start_time": "12:00",
+            "end_time": "13:00",
+            "title": "午餐",
+            "description": "按当天情况选择餐厅。",
+        },
     ],
     "notes": "开放信息尚需核实。",
 }
@@ -45,17 +50,20 @@ MAP_DAY = {
         DAY["items"][1],
         {
             "start_time": "13:30",
+            "end_time": "15:30",
             "title": "逛植物园",
             "description": "在园内散步。",
             "map_stop": GARDEN,
         },
         {
             "start_time": "16:00",
+            "end_time": "17:00",
             "title": "取寄存行李",
             "description": "等确认寄存地点。",
         },
         {
             "start_time": "17:30",
+            "end_time": "18:30",
             "title": "傍晚再去湖边",
             "description": "留时间看日落。",
             "map_stop": LAKE,
@@ -78,11 +86,14 @@ def test_invalid_item_time_is_rejected(field):
         DayItinerary.model_validate({**DAY, "items": [item]})
 
 
-def test_optional_end_time():
-    day = DayItinerary.model_validate(DAY)
-    assert day.items[0].start_time.isoformat() == "09:30:00"
-    assert day.items[0].end_time.isoformat() == "12:00:00"
-    assert day.items[1].end_time is None
+@pytest.mark.parametrize("field", ["start_time", "end_time"])
+def test_new_itinerary_requires_both_times(field):
+    item = DAY["items"][0].copy()
+    del item[field]
+    with pytest.raises(ValidationError, match=field):
+        DayItinerary.model_validate({**DAY, "items": [item]})
+    with pytest.raises(ValidationError, match=field):
+        DayItinerary.model_validate({**DAY, "items": [{**item, field: None}]})
 
 
 def test_text_only_itinerary_has_no_map():

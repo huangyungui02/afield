@@ -21,12 +21,7 @@ for (const mobile of [false, true]) {
 		await page.reload();
 		await expect(cards).toHaveCount(2);
 		await expect(cards.first().getByText('09:30–12:00', { exact: true })).toBeVisible();
-		await expect(
-			cards
-				.first()
-				.locator('p')
-				.filter({ hasText: /^12:00$/ })
-		).toBeVisible();
+		await expect(cards.first().getByText('12:00–13:00', { exact: true })).toBeVisible();
 		const url = page.url();
 		const id = url.split('/').at(-1);
 		let detail = await (await page.request.get(`/api/conversations/${id}`)).json();

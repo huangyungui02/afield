@@ -24,6 +24,7 @@ const offlineMap = `
 				this.element.append(content);
 			}
 			on(event, listener) { this.element.addEventListener(event, listener); }
+			setTop(isTop) { this.element.dataset.top = String(isTop); }
 		}
 	};
 	window.___onAPILoaded();
@@ -58,12 +59,12 @@ for (const mobile of [false, true]) {
 		const stops = dialog.getByRole('list', { name: '行程地点' });
 		await expect(stops.getByRole('listitem')).toHaveCount(5);
 		const lunch = stops.getByRole('button', { name: /午餐/ });
-		await expect(lunch).toHaveAccessibleName('2 午餐 12:00');
+		await expect(lunch).toHaveAccessibleName('2 午餐 12:00–13:00');
 		await expect(stops.getByRole('button', { name: /西湖散步/ })).toContainText(
 			'09:30–12:00 · 西湖'
 		);
 		await expect(stops.getByRole('button', { name: /逛植物园/ })).toContainText(
-			'13:30 · 杭州植物园'
+			'13:30–15:30 · 杭州植物园'
 		);
 		await expect(stops.getByText('位置待核实', { exact: false })).toHaveCount(0);
 		if (mobile) {
@@ -75,6 +76,7 @@ for (const mobile of [false, true]) {
 		const map = dialog.getByLabel('高德行程地图');
 		await expect(map.getByRole('button')).toHaveCount(2);
 		await expect(map.getByTitle('杭州植物园')).toHaveText('3');
+		if (mobile) await expect(map.getByTitle('杭州植物园')).toHaveAttribute('data-top', 'true');
 		const mapSize = await map.evaluate((element) => ({
 			width: element.clientWidth,
 			height: element.clientHeight,
@@ -89,17 +91,34 @@ for (const mobile of [false, true]) {
 		const proxyResponse = await page.request.post('/_AMapService/v3/map/example');
 		expect(proxyResponse.status()).toBe(405);
 		expect(proxyResponse.headers().allow).toBe('GET');
-		await map.getByTitle('西湖').click();
+		const lakeMarker = map.getByTitle('西湖');
+		const lakeNumber = lakeMarker.locator('span');
+		const defaultColor = await lakeNumber.evaluate(
+			(element) => getComputedStyle(element).backgroundColor
+		);
+		await lakeMarker.click();
+		await expect(lakeMarker).toHaveAttribute('data-top', 'true');
+		await expect(lakeNumber).not.toHaveCSS('background-color', defaultColor);
 		await expect(stops.getByRole('button', { name: /西湖散步/ })).toHaveAttribute(
 			'aria-expanded',
 			'true'
 		);
 		await expect(stops.getByText('打车约30分钟，预留休息时间。')).toBeVisible();
+		await stops.getByRole('button', { name: /傍晚再去湖边/ }).click();
+		await expect(lakeMarker).toHaveText('5');
+		await expect(lakeMarker).toHaveAttribute('data-top', 'true');
+		await lakeMarker.click();
+		await expect(stops.getByText('留时间看日落。')).toBeVisible();
 		await stops.getByRole('button', { name: /逛植物园/ }).click();
+		await expect(lakeMarker).toHaveAttribute('data-top', 'false');
+		await expect(lakeMarker).toHaveText('1');
+		await expect(lakeNumber).toHaveCSS('background-color', defaultColor);
+		await expect(map.getByTitle('杭州植物园')).toHaveAttribute('data-top', 'true');
 		await expect(map).toHaveAttribute('data-center', '120.126,30.254');
 		await expect(stops.getByText('在园内散步。')).toBeVisible();
 		await expect(stops.getByText('打车约30分钟，预留休息时间。')).toHaveCount(0);
 		await lunch.click();
+		await expect(map.getByTitle('杭州植物园')).toHaveAttribute('data-top', 'false');
 		await expect(stops.getByText('按当天情况选择餐厅。')).toBeVisible();
 		await expect(map).toHaveAttribute('data-center', '120.126,30.254');
 		await expect(dialog.getByRole('link', { name: '在高德地图中打开' })).toHaveCount(0);
