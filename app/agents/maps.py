@@ -57,7 +57,10 @@ def create_map_agent(
     agent = Agent(
         model,
         name="map",
-        description="在制定或调整每日行程时，用高德核实地点、坐标和路线。",
+        description=(
+            "通过高德地图核实具体地点详情、周边设施、行程点位坐标，以及步行、骑行、驾车或公交地铁路线、换乘与预计耗时。"
+            "委托时请写明城市、相关地点、交通方式、已知限制及需要核实的字段。"
+        ),
         deps_type=TravelRun,
         model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="none"),
         instructions=Path(__file__)

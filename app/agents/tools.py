@@ -58,10 +58,10 @@ class TravelTools:
     async def display_poi(
         self, ctx: RunContext[TravelRun], poi: PoiRecommendation
     ) -> PoiCard:
-        """在对应的正文介绍之后展示一张景点卡片。
+        """在对应景点的正文介绍之后，展示单张景点卡片。
 
-        先用飞猪 search-poi 查到与推荐地点匹配的记录，再传入完整 item_id 和本次推荐理由。
-        卡片会自动展示景点名称、可用封面和详情入口。没有匹配记录时，用正文介绍该景点。
+        调用时机：推荐具体景点且已通过飞猪 search-poi 查到匹配记录时，每写完一处介绍立即调用一次。
+        卡片会自动展示名称、封面和详情入口，正文无需重复这些信息。查无匹配记录时直接用文字介绍。
         """
         (record,) = await self._flyai_items(ctx, "poi", [poi.item_id])
         return PoiCard.model_validate(
@@ -72,15 +72,26 @@ class TravelTools:
     async def display_products(
         self,
         ctx: RunContext[TravelRun],
-        category: Text,
-        item_ids: Annotated[list[Text], Field(min_length=1, max_length=3)],
+        category: Annotated[
+            Text,
+            Field(
+                description="这组候选共同的简短类型，如「门票」「景区直通车」「船票」或「旅行套餐」。"
+            ),
+        ],
+        item_ids: Annotated[
+            list[Text],
+            Field(
+                min_length=1,
+                max_length=3,
+                description="按推荐顺序填写同类型商品在 keyword-search 结果中的完整 item_id，通常 1 个，需对比时最多 3 个。",
+            ),
+        ],
     ) -> ProductCard:
-        """在相关正文之后，用一张卡片展示最多三个同类型的商品候选。
+        """在相关正文之后，用一张卡片展示同类型的旅行商品候选（最多 3 个）。
 
-        先用飞猪 keyword-search 查找符合日期、地点和出行条件的商品。
-        category 填写这组候选共同的简短类型，如「门票」「景区直通车」或「旅行套餐」。
-        item_ids 按推荐顺序填写同类型商品在查询结果中的完整 item_id。遇到其他类型时另开一张卡片。
-        各商品的名称、可用封面、参考价和预订入口来自查询结果。
+        调用时机：已通过飞猪 keyword-search 查到符合日期、地点和出行条件的门票、车票、船票或套餐时。
+        不同类型请分开调用；规划每日行程时，把门票展示在对应日期介绍旁。
+        卡片会自动展示商品名称、封面、参考价和预订入口，正文只需补充适用日期、场次、乘车点或预约要求。
         """
         if len(set(item_ids)) != len(item_ids):
             raise ModelRetry("请在同一张卡片中只展示一次相同的商品。")
@@ -109,16 +120,23 @@ class TravelTools:
     async def display_hotels(
         self,
         ctx: RunContext[TravelRun],
-        destination: Annotated[str, Field(min_length=1)],
-        check_in: date,
-        check_out: date,
-        hotels: Annotated[list[HotelRecommendation], Field(min_length=1)],
+        destination: Annotated[
+            str, Field(min_length=1, description="本段住宿查询使用的停留地名称。")
+        ],
+        check_in: Annotated[date, Field(description="入住日期（YYYY-MM-DD）。")],
+        check_out: Annotated[
+            date, Field(description="退房日期（YYYY-MM-DD），须晚于入住日期。")
+        ],
+        hotels: Annotated[
+            list[HotelRecommendation],
+            Field(min_length=1, description="本段筛选出的住宿候选列表。"),
+        ],
     ) -> HotelCard:
-        """在当前正文位置展示同一停留地、同一入住与退房时段的住宿候选。
+        """在当前正文位置集中展示同一停留地、同一入住与退房时段的住宿候选。
 
-        先在飞猪按目的地和日期查询住宿。传入对应的目的地、入住和退房日期。
-        各候选填写该次查询返回的 item_id 和一句推荐理由，评分和价格由查询结果提供。
-        换停留地或日期时重新查询并单独展示。
+        调用时机：用户已选定目的地和交通，且已通过飞猪 search-hotel 按实际入住和退房日期查到候选后。
+        不同停留地或不同日期段须分别查询并单独展示；同一轮中每段住宿只展示一次。
+        卡片会自动展示名称、封面、评分、参考价和预订入口，正文和理由无需重复价格与评分。
         """
         if check_out <= check_in:
             raise ModelRetry("退房日期须晚于入住日期。")
@@ -149,17 +167,28 @@ class TravelTools:
     async def display_trains(
         self,
         ctx: RunContext[TravelRun],
-        departure_city: TransportPlace,
-        arrival_city: TransportPlace,
-        departure_date: date,
+        departure_city: Annotated[
+            TransportPlace, Field(description="本段出发城市或站点名称。")
+        ],
+        arrival_city: Annotated[
+            TransportPlace, Field(description="本段到达城市或站点名称。")
+        ],
+        departure_date: Annotated[
+            date, Field(description="本段出发日期（YYYY-MM-DD）。")
+        ],
         options: Annotated[
-            list[TransportRecommendation], Field(min_length=1, max_length=3)
+            list[TransportRecommendation],
+            Field(
+                min_length=1,
+                max_length=3,
+                description="筛选出的最多 3 个火车方案，使用 search-train 返回的完整 item_id。",
+            ),
         ],
     ) -> TrainCard:
-        """在正文当前位置展示火车候选方案。
+        """在当前正文位置展示本段筛选后的火车候选方案（最多 3 个）。
 
-        填写本段出发地、目的地和出发日期作为卡片标题。候选使用 search-train 返回的完整
-        item_id。每条候选展示整条方案，含所有乘降站、换乘段和该方案的报价。
+        调用时机：已通过飞猪 search-train 核实本段班次并筛选出符合偏好和预算的方案后，每段每轮只展示一次。
+        每条候选自动呈现整条方案的车次、乘降站、换乘段、时刻、耗时、票价和预订入口，正文无需另列清单或表格。
         """
         item_ids = [option.item_id for option in options]
         if len(set(item_ids)) != len(item_ids):
@@ -186,17 +215,28 @@ class TravelTools:
     async def display_flights(
         self,
         ctx: RunContext[TravelRun],
-        departure_city: TransportPlace,
-        arrival_city: TransportPlace,
-        departure_date: date,
+        departure_city: Annotated[
+            TransportPlace, Field(description="本段出发城市名称。")
+        ],
+        arrival_city: Annotated[
+            TransportPlace, Field(description="本段到达城市名称。")
+        ],
+        departure_date: Annotated[
+            date, Field(description="本段出发日期（YYYY-MM-DD）。")
+        ],
         options: Annotated[
-            list[TransportRecommendation], Field(min_length=1, max_length=3)
+            list[TransportRecommendation],
+            Field(
+                min_length=1,
+                max_length=3,
+                description="筛选出的最多 3 个航班方案，使用 search-flight 返回的完整 item_id。",
+            ),
         ],
     ) -> FlightCard:
-        """在正文当前位置展示航班候选方案。
+        """在当前正文位置展示本段筛选后的航班候选方案（最多 3 个）。
 
-        填写本段出发地、目的地和出发日期作为卡片标题。候选使用 search-flight 返回的完整
-        item_id。每条候选展示整条方案，含所有机场、中转段和该方案的报价。
+        调用时机：已通过飞猪 search-flight 核实本段航班并筛选出符合偏好和预算的方案后，每段每轮只展示一次。
+        每条候选自动呈现整条方案的航班号、机场、航站楼、中转段、时刻、票价和预订入口，正文无需另列清单或表格。
         """
         item_ids = [option.item_id for option in options]
         if len(set(item_ids)) != len(item_ids):
@@ -223,13 +263,11 @@ class TravelTools:
     async def save_day_itinerary(
         self, ctx: RunContext[TravelRun], itinerary: DayItinerary
     ) -> DayItineraryCard:
-        """交通住宿已确认后，保存并展示一天的完整行程，然后可继续规划下一天。
+        """保存并展示一天的完整行程卡片。
 
-        按实际日期逐天提交，包含游览、用餐、休息、市内移动及必要缓冲。
-        给确实会到访的景点、住宿、车站等关键地点附上地图助手核实的 POI ID、名称和经纬度。
-        计划到访但位置还待核实时保留该活动，map_stop 留空。时间缓冲等没有具体地点的安排也留空。
-        填写建议开始时间，结束时间不确定时留空；描述可附已核实的信息来源和日期，无法核实的内容明确说明。
-        修改某天时重新提交该天完整内容，覆盖当天而保留其他日期；卡片展示后正文不重复时间线。
+        调用时机：用户已确认基础交通和住宿方案后，按实际日期逐天提交；修改某天时重新提交该天完整内容，会覆盖当天并保留其他日期。
+        提交前先委托 map 核实当天明确会到访的关键地点（景点、酒店、车站）并填入 map_stop；无具体地点或坐标待核实时留空。
+        卡片展示完整时间线，正文无需逐项复述时间表。
         """
         call_id = cast(str, ctx.tool_call_id)
         saved = await self.store.itineraries.save(
@@ -240,22 +278,27 @@ class TravelTools:
     # 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
     # 保留已有工作流的持久步骤名。
     @DBOS.step(name="create_agent.<locals>.call_flyai")
-    async def call_flyai(self, ctx: RunContext[TravelRun], args: list[str]) -> dict:
-        """根据飞猪 Skill 执行旅行查询，成功时返回查询结果。
+    async def call_flyai(
+        self,
+        ctx: RunContext[TravelRun],
+        args: Annotated[
+            list[str],
+            Field(
+                description='飞猪查询子命令及参数列表，不含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海", "--destination", "杭州", "--dep-date", "2026-12-01"]。'
+            ),
+        ],
+    ) -> dict:
+        """执行飞猪旅行查询命令，返回结构化查询结果（含可供展示工具使用的 item_id）。
 
-        先加载 flyai Skill 并阅读对应命令参考。args 填写子命令及各个参数，
-        不包含 flyai 可执行文件名，例如 ["search-train", "--origin", "上海",
-        "--destination", "杭州", "--dep-date", "2026-12-01"]。
-        search-train 和 search-flight 返回带 item_id 的完整方案。比较全部分段后，
-        将完整 item_id 交给对应的 display_trains 或 display_flights 展示。
-        景点查询的候选使用 item_id 调用 display_poi。关键词查询可核实班次、票价和预订渠道，
-        查到匹配的门票、车票或旅行套餐时，可按类型选出商品，用 item_ids 调用 display_products。
-        用户选定停留地后，按入住、退房日期查询住宿，将候选的
-        item_id 和查询使用的目的地及日期交给 display_hotels。
-        失败时根据返回的 error 和 message 说明查询情况。
+        调用前提：先加载 flyai Skill 并阅读 references/ 下对应子命令的参数文档，切勿猜测参数名。
+        查询成功后，筛选符合用户条件的候选用对应的 display_* 工具展示；失败时根据 error 和 message 如实说明。
         """
         if not args or (args[0] not in FLYAI_RESULT_TYPES and args[0] != "ai-search"):
-            raise ModelRetry("请阅读飞猪 Skill 的对应命令参考，传入查询子命令及参数。")
+            raise ModelRetry(
+                "不支持的飞猪子命令。请先查阅 flyai Skill 的 references/ 文档，"
+                "传入不含 flyai 前缀的查询子命令（如 search-train、search-flight、"
+                "search-hotel、search-poi、keyword-search、ai-search）及对应参数。"
+            )
         kind = FLYAI_RESULT_TYPES.get(args[0])
         # PydanticAI 执行工具时会将 ToolCallPart 的 ID 放入 RunContext。
         call_id = cast(str, ctx.tool_call_id)
@@ -339,14 +382,15 @@ class TravelTools:
         adm: str | None = None,
         days: Annotated[int, Field(ge=1, le=10)] = 10,
     ) -> dict:
-        """查询国内城市或区县的逐日天气预报，最多 10 天。
+        """查询国内城市或区县从今天起最多 10 天的逐日天气预报。
 
-        用于查询目的地天气或安排室内外活动。回复中说明实际匹配的地区和预报日期。
+        用于核实近期出行天气或安排室内外活动；超出 10 天窗口的日期如实说明暂无法预报。
+        回复中注明实际匹配的地区和预报覆盖日期。
 
         Args:
-            location: 城市或区县名称，例如杭州、朝阳区。
-            adm: 已知的上级行政区，例如浙江或北京市。未知时省略。
-            days: 从今天起查询的预报天数，含今天，范围 1–10 天，默认 10 天。
+            location: 城市或区县名称，例如「杭州」「朝阳区」。
+            adm: 已知的上级行政区，例如「浙江」「北京市」，用于同名地名消歧；未知时省略。
+            days: 从今天起查询的预报天数（含今天），范围 1–10，默认 10。
         """
         params = {"location": location, "range": "cn", "lang": "zh"}
         if adm and adm.strip():

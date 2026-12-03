@@ -1,6 +1,7 @@
 """按日期组织的每日行程。"""
 
-from datetime import date, time
+import datetime
+from datetime import time
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,7 +22,9 @@ class ItineraryItem(BaseModel):
     end_time: time | None = Field(
         default=None, description="当天建议结束时间，例如 12:00；不确定时留空。"
     )
-    title: str
+    title: str = Field(
+        description="简短的活动或节点名称，可标明固定时间、建议安排或可选活动。"
+    )
     description: str = Field(
         description="活动、路线、交通耗时和必要缓冲，可用 Markdown 附信息来源。"
     )
@@ -34,9 +37,11 @@ class ItineraryItem(BaseModel):
 class DayItinerary(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
 
-    date: date
-    title: str
-    items: list[ItineraryItem] = Field(min_length=1)
+    date: datetime.date = Field(description="当天行程对应的具体日期（YYYY-MM-DD）。")
+    title: str = Field(description="当天行程的简短主题标题。")
+    items: list[ItineraryItem] = Field(
+        min_length=1, description="按时间顺序排列的当天完整安排。"
+    )
     notes: str | None = Field(default=None, description="当天整体提醒，支持 Markdown。")
 
 
