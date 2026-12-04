@@ -24,6 +24,8 @@ export default defineConfig({
 		{
 			command: `pnpm dev --host 127.0.0.1 --port ${frontendPort}`,
 			env: {
+				AMAP_JSAPI_KEY: 'test-jsapi-key',
+				AMAP_JSAPI_SECURITY_CODE: 'test-jsapi-security-code',
 				API_PROXY_TARGET: backendUrl,
 				VITE_API_BASE_URL: ''
 			},

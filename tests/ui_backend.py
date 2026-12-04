@@ -655,7 +655,6 @@ def create_app():
         DASHSCOPE_API_KEY="test-key",
         AMAP_MAPS_API_KEY="test-map-key",
         AMAP_JSAPI_KEY="test-jsapi-key",
-        AMAP_JSAPI_SECURITY_CODE="test-jsapi-security-code",
         QWEATHER_API_HOST="weather.example",
         QWEATHER_API_KEY="test-weather-key",
         database_url=pg_database(Path(os.environ["UI_TEST_DATABASE"])),

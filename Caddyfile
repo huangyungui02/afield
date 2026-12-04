@@ -1,7 +1,61 @@
 {$DOMAIN} {
 	encode zstd gzip
 
-	@backend path /api /api/* /docs /docs/* /redoc /openapi.json /_AMapService /_AMapService/*
+	@amap path /_AMapService /_AMapService/*
+	handle @amap {
+		@amapOrigin expression `{http.request.header.Origin} in {$CORS_ORIGINS:[]}`
+		@amapPreflight {
+			method OPTIONS
+			header Access-Control-Request-Method GET
+			expression `{http.request.header.Origin} in {$CORS_ORIGINS:[]}`
+		}
+		@amapGet method GET
+		@amapPath path_regexp ^/_AMapService/.+
+		@unconfigured expression `{env.AMAP_JSAPI_KEY} == '' || {env.AMAP_JSAPI_SECURITY_CODE} == ''`
+
+		route {
+			header +Vary Origin
+			header @amapOrigin >Access-Control-Allow-Origin {header.Origin}
+			handle @amapPreflight {
+				header Access-Control-Allow-Methods GET
+				header Access-Control-Allow-Headers "Content-Type, Authorization"
+				respond 204
+			}
+			handle @amapGet {
+				route @amapPath {
+					respond @unconfigured 404
+					@invalidKey not query key={env.AMAP_JSAPI_KEY}
+					respond @invalidKey 404
+					uri strip_prefix /_AMapService
+					uri query {
+						key {env.AMAP_JSAPI_KEY}
+						jscode {env.AMAP_JSAPI_SECURITY_CODE}
+					}
+					reverse_proxy https://restapi.amap.com {
+						header_up -*
+						header_up Host {upstream_hostport}
+						header_up Origin {header.Origin}
+						header_up Referer {header.Referer}
+						header_down -Set-Cookie
+						header_down -Access-Control-Allow-Origin
+						transport http {
+							dial_timeout 4s
+							response_header_timeout 8s
+						}
+						@upstreamError status 3xx 4xx 5xx
+						handle_response @upstreamError {
+							respond 502
+						}
+					}
+				}
+				respond 404
+			}
+			header Allow GET
+			respond 405
+		}
+	}
+
+	@backend path /api /api/* /docs /docs/* /redoc /openapi.json
 	handle @backend {
 		reverse_proxy afield:7932 {
 			transport http {

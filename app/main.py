@@ -7,7 +7,6 @@ import logfire
 from dbos import DBOS
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from httpx2 import AsyncHTTPTransport
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.main import create_agent
@@ -15,7 +14,7 @@ from app.auth import Authentication, create_initial_user
 from app.chat.retention import clean_workflow_history
 from app.chat.workflows import Replies
 from app.db.travel import TravelStore
-from app.routes import auth, chat, conversations, maps
+from app.routes import auth, chat, conversations
 from app.settings import Settings
 
 
@@ -37,7 +36,7 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(api: FastAPI):
-        async with store, AsyncHTTPTransport() as amap_transport:
+        async with store:
             async with AsyncSession(store.engine) as session, session.begin():
                 await create_initial_user(
                     session,
@@ -63,7 +62,6 @@ def create_app() -> FastAPI:
             )
             api.state.replies = replies
             api.state.store = store
-            api.state.amap_transport = amap_transport
             try:
                 yield
             finally:
@@ -107,6 +105,5 @@ def create_app() -> FastAPI:
     api.include_router(auth.router)
     api.include_router(conversations.router)
     api.include_router(chat.router)
-    api.include_router(maps.router)
 
     return api

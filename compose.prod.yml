@@ -54,6 +54,9 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN:?请在 .env 设置 DOMAIN}
+      AMAP_JSAPI_KEY: ${AMAP_JSAPI_KEY:?请在 .env 设置 AMAP_JSAPI_KEY}
+      AMAP_JSAPI_SECURITY_CODE: ${AMAP_JSAPI_SECURITY_CODE:?请在 .env 设置 AMAP_JSAPI_SECURITY_CODE}
+      CORS_ORIGINS: ${CORS_ORIGINS:-[]}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

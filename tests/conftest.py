@@ -40,7 +40,6 @@ def offline_weather(monkeypatch):
 @pytest.fixture(autouse=True)
 def offline_map_jsapi(monkeypatch):
     monkeypatch.setenv("AMAP_JSAPI_KEY", "test-jsapi-key")
-    monkeypatch.setenv("AMAP_JSAPI_SECURITY_CODE", "test-jsapi-security-code")
 
 
 @pytest.fixture

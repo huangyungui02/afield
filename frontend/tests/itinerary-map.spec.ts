@@ -91,6 +91,8 @@ for (const mobile of [false, true]) {
 		const proxyResponse = await page.request.post('/_AMapService/v3/map/example');
 		expect(proxyResponse.status()).toBe(405);
 		expect(proxyResponse.headers().allow).toBe('GET');
+		const invalidKey = await page.request.get('/_AMapService/v3/map/example?key=invalid');
+		expect(invalidKey.status()).toBe(404);
 		const lakeMarker = map.getByTitle('西湖');
 		const lakeNumber = lakeMarker.locator('span');
 		const defaultColor = await lakeNumber.evaluate(

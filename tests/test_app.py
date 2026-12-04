@@ -154,7 +154,6 @@ def configured(monkeypatch):
     [
         "AMAP_MAPS_API_KEY",
         "AMAP_JSAPI_KEY",
-        "AMAP_JSAPI_SECURITY_CODE",
         "QWEATHER_API_HOST",
         "QWEATHER_API_KEY",
     ],
@@ -165,11 +164,10 @@ def test_missing_service_settings(monkeypatch, name):
         agent_module.Settings(_env_file=None)
 
 
-@pytest.mark.parametrize("name", ["AMAP_JSAPI_KEY", "AMAP_JSAPI_SECURITY_CODE"])
 @pytest.mark.parametrize("value", ["", "   "])
-def test_blank_jsapi_credentials_prevent_startup(monkeypatch, app_factory, name, value):
-    monkeypatch.setenv(name, value)
-    with pytest.raises(ValueError, match=name):
+def test_blank_jsapi_key_prevents_startup(monkeypatch, app_factory, value):
+    monkeypatch.setenv("AMAP_JSAPI_KEY", value)
+    with pytest.raises(ValueError, match="AMAP_JSAPI_KEY"):
         app_factory()
 
 
@@ -969,7 +967,7 @@ def test_settings_dotenv_and_environment(monkeypatch, tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_text(
         "DASHSCOPE_API_KEY=file-secret\nAMAP_MAPS_API_KEY=file-map-key\n"
-        "AMAP_JSAPI_KEY=file-jsapi-key\nAMAP_JSAPI_SECURITY_CODE=file-jsapi-code\n"
+        "AMAP_JSAPI_KEY=file-jsapi-key\n"
         "TRAVEL_MODEL=qwen3.8-flash\nFLYAI_API_KEY=file-flyai-key\n"
         "QWEATHER_API_HOST=weather.example\nQWEATHER_API_KEY=file-weather-key\n"
     )
@@ -977,7 +975,6 @@ def test_settings_dotenv_and_environment(monkeypatch, tmp_path):
         "DASHSCOPE_API_KEY",
         "AMAP_MAPS_API_KEY",
         "AMAP_JSAPI_KEY",
-        "AMAP_JSAPI_SECURITY_CODE",
         "TRAVEL_MODEL",
         "FLYAI_API_KEY",
         "QWEATHER_API_HOST",
@@ -988,7 +985,6 @@ def test_settings_dotenv_and_environment(monkeypatch, tmp_path):
     assert settings.travel_model == "qwen3.8-flash"
     assert settings.dashscope_api_key.get_secret_value() == "file-secret"
     assert settings.amap_jsapi_key.get_secret_value() == "file-jsapi-key"
-    assert settings.amap_jsapi_security_code.get_secret_value() == "file-jsapi-code"
     assert settings.flyai_api_key.get_secret_value() == "file-flyai-key"
     assert settings.qweather_api_host == "weather.example"
     assert settings.qweather_api_key.get_secret_value() == "file-weather-key"

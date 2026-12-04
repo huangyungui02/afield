@@ -50,6 +50,9 @@ services:
       - "0.0.0.0:5173:80"
     environment:
       DOMAIN: ":80"
+      AMAP_JSAPI_KEY: ${AMAP_JSAPI_KEY:-}
+      AMAP_JSAPI_SECURITY_CODE: ${AMAP_JSAPI_SECURITY_CODE:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-[]}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
