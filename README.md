@@ -36,28 +36,34 @@ openssl rand -hex 32
 凭据保存在后端运行环境，请勿提交 `.env`。本地和生产 Compose 都会为业务数据库及 DBOS 设置容器内的 PostgreSQL 连接地址。其他可选项见 [.env.example](.env.example)。
 
 ```bash
-docker compose up --build
+docker compose up --build -d
+```
+
+安装了 just 1.52 或更新版本时，也可以用以下命令启动。
+
+```bash
+just up
 ```
 
 打开 <http://127.0.0.1:5173>，用初始账号登录。后端启动时创建该账号，已有同名账号会保留原密码。其他人可凭邀请码注册。在侧栏选择「邀请好友」即可复制邀请码或注册链接，打开链接会自动填入邀请码。
 
-首次构建会下载依赖。Compose 启动 PostgreSQL、执行数据库迁移，再启动 FastAPI 和 Vite。镜像已包含飞猪 CLI。改动 `app/`、`frontend/src/` 或 `frontend/static/` 会触发热更新。修改依赖、迁移文件或 Vite 配置后重新运行启动命令。查看日志用 `docker compose logs -f`，停止用 `docker compose down`。本地 API 文档位于 <http://127.0.0.1:7932/docs>。
+首次构建会下载依赖。Compose 启动 PostgreSQL、执行数据库迁移，再启动 FastAPI 和托管静态前端的 Caddy。镜像已包含飞猪 CLI。本地 API 文档位于 <http://127.0.0.1:7932/docs>。
 
 ## Docker 生产部署
 
 在服务器上准备同样的 `.env`，将 `DOMAIN` 改为指向服务器的真实域名，并开放公网 TCP 80、443。生产环境由 Caddy 托管静态页面、代理 API 并申请和续期 HTTPS 证书。
 
-Compose 会先运行数据库迁移，再启动后端。
+在服务器上安装 Docker Compose 后，从仓库根目录启动生产环境。Compose 会先运行数据库迁移，再启动后端。
 
 ```bash
 docker compose -f compose.prod.yml up -d --build
-docker compose -f compose.prod.yml ps
-docker compose -f compose.prod.yml logs -f
 ```
+
+也可以运行 `just prod-up`。
 
 打开 `https://你的域名` 登录，可用 `https://你的域名/api/health` 检查后端。网页和 API 共用域名，后端和数据库端口留在 Compose 网络内。生产项目名为 `afield`，本地项目名为 `afield-dev`，两份 Compose 分别运行并使用各自的数据卷。
 
-更新代码前，等正在生成的回复结束，再运行同一条 `up -d --build` 命令。修改 `.env` 后也用 `up -d` 应用配置。停止生产服务用 `docker compose -f compose.prod.yml down`，请保留数据库和证书数据卷。
+更新代码或 `.env` 后，等正在生成的回复结束，再运行部署命令。
 
 ## iOS 个人客户端
 
@@ -72,20 +78,3 @@ docker compose -f compose.prod.yml logs -f
 - 住宿候选取决于飞猪的查询结果，民宿和客栈的覆盖随目的地而异。售票期外可能查不到班次或票价。
 - 旅途中可在对话里询问路线和临时调整安排。自动定位与实时导航仍属于后续方向。
 - 当前按单节点、单后端进程部署。同版本服务重启后可以继续未完成的回复，中断中的模型或工具请求可能重试。详见 [会话执行与恢复](docs/chat-recovery.md)。
-
-## 参与开发
-
-开发约定见 [AGENTS.md](AGENTS.md)。本地服务使用上面的 Compose 命令启动；前端检查和浏览器测试见 [前端 README](frontend/README.md)。
-
-后端离线测试需要 Python 3.14+、uv 和允许测试角色创建数据库的 PostgreSQL。项目默认使用 Python 3.14，与 Docker 镜像一致。可在另一终端启动仅监听本机的临时测试库：
-
-```bash
-docker run --rm --name afield-test-postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:18-bookworm
-```
-
-```bash
-uv sync
-TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres uv run python -m pytest -q
-```
-
-离线测试使用真实 PostgreSQL 和 DBOS，模型与旅游服务由测试替身提供。

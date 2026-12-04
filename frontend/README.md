@@ -4,21 +4,28 @@
 
 ## 本地开发
 
-从仓库根目录运行 `docker compose up --build`，打开 <http://127.0.0.1:5173>。Compose 同时启动 PostgreSQL、后端和带热更新的 Vite 前端。后端凭据和初始账号配置见 [根目录 README](../README.md#本地启动)。
+在宿主机安装 Bash、Python 3.14+、uv、Node.js 22.18+ 和 pnpm 10，并按[本地启动说明](../README.md#本地启动)配置 Docker、just 与 `.env`。若通过 Corepack 管理 pnpm，先运行 `corepack enable`。从仓库根目录运行以下命令。
+
+```bash
+just install
+just dev
+```
+
+打开 <http://127.0.0.1:5173>。PostgreSQL 在 Docker 中运行，Vite 和 Uvicorn 在宿主机热重载。从 `just up` 切换到 `just dev` 前先运行 `just down`。需要查询飞猪时，在宿主机安装 `flyai` CLI。
 
 ## 检查与构建
 
-在宿主机运行下列命令需要 Node.js 22.18+ 和 pnpm 10。若通过 Corepack 管理 pnpm，先运行 `corepack enable`。以下命令从仓库根目录执行。
-
-```bash
-pnpm --dir frontend install --frozen-lockfile
-pnpm --dir frontend check
-pnpm --dir frontend build
-```
+用 `just check` 运行项目检查。只检查前端时，可单独运行 `pnpm --dir frontend lint` 和 `pnpm --dir frontend check`。用 `just build` 生成生产用的前端静态站点。
 
 ## 浏览器测试
 
-先按 [后端测试说明](../README.md#参与开发) 启动临时 PostgreSQL 并运行 `uv sync`。Playwright 会自行启动测试后端和 Vite 前端，使用本地模型和旅游服务替身。
+运行 `just install` 后，在另一终端启动临时 PostgreSQL。
+
+```bash
+docker run --rm --name afield-test-postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:18-bookworm
+```
+
+Playwright 会自行启动测试后端和 Vite 前端，使用本地模型和旅游服务替身。
 
 ```bash
 pnpm --dir frontend exec playwright install chromium

@@ -6,18 +6,18 @@
 
 ## 本地 iPhone 模拟器
 
-安装 iOS 模拟器运行时，并按 [README](../README.md) 安装前端依赖、配置根目录 `.env`。启动本地服务后运行：
+安装 iOS 模拟器运行时，按[本地启动说明](../README.md#本地启动)配置根目录 `.env`，并按下文安装前端依赖。然后从仓库根目录运行以下命令。
 
 ```bash
-docker compose up -d --build
-pnpm --dir frontend ios:simulator
+just up
+just ios-simulator
 ```
 
-命令使用 `http://localhost:5173` 构建前端。Capacitor 会同步前端，并在你选定的 iPhone 模拟器上安装和启动 App。后端 `CORS_ORIGINS` 需包含 `capacitor://localhost`。模拟器构建无需设置前端环境变量，切回 HTTPS 后端时按下文执行 `ios:sync`。
+`just ios-simulator` 使用 `http://localhost:5173` 构建前端。Capacitor 会同步前端，并在你选定的 iPhone 模拟器上安装和启动 App。后端 `CORS_ORIGINS` 需包含 `capacitor://localhost`。模拟器构建无需设置前端环境变量，切回 HTTPS 后端时按下文执行 `just ios-sync`。
 
 ## 准备 HTTPS 后端
 
-按 README 使用 `docker compose -f compose.prod.yml up -d --build` 部署前端、后端与 Caddy，配置真实域名和服务端 `JWT_SECRET_KEY`。开放 80、443，后端 7932 只在容器网络内可访问。Caddy 自动申请并续期证书，FastAPI 不托管网页。
+按 [README 的生产部署步骤](../README.md#docker-生产部署)，用 `just prod-up` 部署前端、后端与 Caddy，配置真实域名和服务端 `JWT_SECRET_KEY`。开放 80、443，后端 7932 只在容器网络内可访问。Caddy 自动申请并续期证书，FastAPI 不托管网页。
 
 后端 `.env` 保留 iOS WebView 来源：
 
@@ -44,14 +44,14 @@ VITE_API_BASE_URL=https://travel.example.com
 
 这个地址也用于生成网页邀请链接，需能访问 Caddy 托管的网页。JWT 签名密钥与旅游服务密钥始终留在后端。登录后 access token 只存在内存，refresh token 使用 `@aparajita/capacitor-secure-storage` 保存到 iOS Keychain。初始账号由后端启动时根据 `.env` 中的 `INITIAL_USERNAME` 和 `INITIAL_PASSWORD` 自动创建，其他用户可凭邀请码注册。
 
-本地网页调试使用 `docker compose up --build`，Compose 自动将 `VITE_API_BASE_URL` 设为空并启用 Vite API 代理；网页使用 localStorage 保存 refresh token。
+本地网页调试使用 `just dev`，Vite 将 API 请求代理到本地后端。用 `just up` 运行容器版时，Caddy 提供同源 API 代理。网页使用 localStorage 保存 refresh token。
 
 ```bash
-pnpm --dir frontend ios:sync
-pnpm --dir frontend ios:open
+just ios-sync
+just ios-open
 ```
 
-`ios:sync` 先构建静态页面，再同步到已纳入仓库的 `frontend/ios` 工程。修改前端或后端地址后需要重新执行。无需再次运行 `cap add ios`。
+`just ios-sync` 先构建静态页面，再同步到已纳入仓库的 `frontend/ios` 工程。修改前端或后端地址后需要重新执行。无需再次运行 `cap add ios`。
 
 在 Xcode 中选择 App scheme 和 iPhone 模拟器，点击 Run。真机运行需要在 Signing & Capabilities 选择自己的 Team，并将 Bundle Identifier 改为自己可用的标识；同时更新 `frontend/capacitor.config.ts` 中的 `appId`，保持一致。
 
@@ -65,6 +65,6 @@ App 的页面随安装包提供，但查询和聊天需要连接后端。个人�
 
 在后端填写必填的 `AMAP_JSAPI_KEY` 和 `AMAP_JSAPI_SECURITY_CODE`，并在高德控制台核对 JS API Key 的域名配置。App 通过 `VITE_API_BASE_URL` 连接 FastAPI 的地图接口。部署后在网页和真机打开一张含两个已核实地点的新行程卡片，检查底图和点位。如果底图加载失败，仍可查看站点并在高德地图中打开已核实的地点。
 
-启动时若显示无法连接服务器，检查构建时的 `VITE_API_BASE_URL`、设备网络、HTTPS 证书，以及后端是否允许 `capacitor://localhost` 跨域来源。登录失效时重新输入账号密码。修改前端配置后重新执行 `ios:sync` 并在 Xcode 中安装。
+启动时若显示无法连接服务器，检查构建时的 `VITE_API_BASE_URL`、设备网络、HTTPS 证书，以及后端是否允许 `capacitor://localhost` 跨域来源。登录失效时重新输入账号密码。修改前端配置后重新执行 `just ios-sync` 并在 Xcode 中安装。
 
 保留 `capacitor.config.ts` 中的 `server.appStartPath: '/'`，让入口为 `capacitor://localhost/`。无路径入口 `capacitor://localhost` 在根布局请求失败时会触发 SvelteKit 重载，表现为白屏、闪烁和重复的 `WebView loaded`。

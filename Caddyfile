@@ -1,7 +1,7 @@
 {$DOMAIN} {
 	encode zstd gzip
 
-	@backend path /api /api/* /docs /docs/* /redoc /openapi.json
+	@backend path /api /api/* /docs /docs/* /redoc /openapi.json /_AMapService /_AMapService/*
 	handle @backend {
 		reverse_proxy afield:7932 {
 			transport http {

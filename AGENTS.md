@@ -11,7 +11,7 @@
 
 - 保持代码简洁，优先官方示例、API 和集成，避免重复实现框架已有能力。使用前核对已安装版本；[PydanticAI 官方参考](https://pydantic.dev/docs/ai/llms.txt)。
 - 不为测试方便牺牲正式代码的简洁性，不添加仅供测试使用的可选参数、注入入口、分支或抽象。测试替身与依赖替换放在测试侧，优先使用 pytest fixture、monkeypatch、框架原生测试机制和官方测试模型；正式代码的扩展点必须有实际业务需求。
-- 前端位于 frontend，使用 Svelte 5 + TypeScript + SvelteKit，样式使用 Tailwind CSS 和 shadcn-svelte，使用静态 SPA 构建与客户端路由；聊天使用官方 AI SDK，不自行实现流协议。后端位于 `app/`，使用 FastAPI 与官方 `VercelAIAdapter`，只提供 API，不挂载网页；生产前端由 Caddy 托管静态 SPA，也可打包为个人 iOS App，本地开发默认使用 `docker compose up --build` 统一运行 PostgreSQL、后端和 Vite 前端，支持热更新，不分别启动前后端。业务 API 使用 PyJWT 签发的 JWT 令牌对和数据库登录会话，按用户隔离，模型及旅游服务密钥只留在后端。
+- 前端位于 frontend，使用 Svelte 5 + TypeScript + SvelteKit，样式使用 Tailwind CSS 和 shadcn-svelte，使用静态 SPA 构建与客户端路由；聊天使用官方 AI SDK，不自行实现流协议。后端位于 `app/`，使用 FastAPI 与官方 `VercelAIAdapter`，只提供 API。运行容器版时由 Caddy 托管静态 SPA，前端也可打包为个人 iOS App。本地用 `just up` 启动整套容器，用 `just logs` 查看日志，用 `just down` 停止容器。热重载开发用 `just dev`，在 Docker 中启动 PostgreSQL 并应用迁移，再在宿主机启动 Vite 和 Uvicorn。用 `just migrate` 单独更新本地数据库。生产环境用 `just prod-up`、`just prod-logs` 和 `just prod-down` 管理。业务 API 使用 PyJWT 签发的 JWT 令牌对和数据库登录会话，按用户隔离，模型及旅游服务密钥只留在后端。
 - 历史由后端 PostgreSQL 管理，使用官方 Harness `PostgresConversationStore`。业务数据使用 SQLAlchemy AsyncSession，和会话存储共用 `TravelStore` 持有的 asyncpg 连接池；浏览器提交的历史不能替代服务端记录。
 - MCP 使用官方 `MCP` capability；高德 MCP 仅挂载到地图 Agent，通过工具白名单开放地点搜索、周边搜索、ID 详情和路线规划。飞猪查询使用 Harness `Skills` 及其内置的 `read_skill_file` 读取随应用发布的上游 Skill 和参考文档，由专用工具 `call_flyai` 统一执行 CLI。
 - 飞猪查询成功后，按上游返回结构直接保存和读取结果，无需额外清洗或校验。需要附加本地标识时保留原有字段，展示所需的格式化在渲染时处理。
@@ -42,7 +42,7 @@
 
 ## 文档与验证
 
-- 修改 Python 代码后运行 `uv run ruff check --fix` 和 `uv run ruff format`，处理剩余检查问题。前端修改运行 `pnpm --dir frontend check` 和 `pnpm --dir frontend build`。
+- 用 `just format` 格式化代码，用 `just check` 运行 Ruff、前端 lint 和类型检查。按改动范围也可单独运行对应命令。修改路由、预渲染、依赖或构建配置时，以及发布前，单独运行 `just build` 验证生产构建。
 - 简单改动若通过阅读差异即可确认影响，例如修改文案或调整尚未接入的模型字段，直接检查差异即可，跳过测试。复杂改动按影响范围运行相关用例，涉及交互行为变化时运行相关浏览器测试，影响多个模块或关键流程时再运行全量测试。
 - README 面向首次接触项目的开源用户，优先说明用途、环境准备、安装配置、启动、使用示例和实际限制，确保命令与配置可照做。
 - README 只保留简短开发入口；架构、框架 API 和内部状态等必要细节放在对应代码或单独文档，不加入调试过程和本次开发记录。
