@@ -33,7 +33,9 @@ interface AMap {
 
 let sdk: Promise<AMap> | undefined;
 
-export function loadMapSdk(key: string, serviceHost: string): Promise<AMap> {
+export function loadMapSdk(serviceHost: string): Promise<AMap> {
+	const key = import.meta.env.VITE_AMAP_JSAPI_KEY;
+	if (!key) return Promise.reject(new Error('未配置高德 JS API Key'));
 	const config = window as Window & { _AMapSecurityConfig?: { serviceHost: string } };
 	config._AMapSecurityConfig = { serviceHost };
 	sdk ??= import('@amap/amap-jsapi-loader')
@@ -111,9 +113,7 @@ export function itineraryMarkers(
 	};
 }
 
-export function amapPlaceUrl(
-	place: Pick<MapStop, 'name' | 'longitude' | 'latitude'>
-): string {
+export function amapPlaceUrl(place: Pick<MapStop, 'name' | 'longitude' | 'latitude'>): string {
 	const url = new URL('https://uri.amap.com/marker');
 	url.search = new URLSearchParams({
 		position: `${place.longitude},${place.latitude}`,

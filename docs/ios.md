@@ -63,7 +63,7 @@ just ios-open
 
 App 的页面随安装包提供，但查询和聊天需要连接后端。个人安装按上文配置签名，TestFlight 和 App Store 分发尚未配置。
 
-在项目根目录的 `.env` 填写 `AMAP_JSAPI_KEY` 和 `AMAP_JSAPI_SECURITY_CODE`，并在高德控制台核对 JS API Key 的域名配置。App 通过 `VITE_API_BASE_URL` 向 FastAPI 读取行程站点，由 Caddy 代理高德地图请求。部署后在网页和真机打开一张含两个已核实地点的新行程卡片，检查底图和点位。如果底图加载失败，仍可查看站点并在高德地图中打开已核实的地点。
+在项目根目录的 `.env` 填写 `AMAP_JSAPI_KEY`，使 `just ios-sync` 将它写入客户端。部署服务器的根目录 `.env` 填写同一个 Key 和 `AMAP_JSAPI_SECURITY_CODE`，供 Caddy 转发高德地图请求。在高德控制台核对 Key 的域名配置。换 Key 后重新构建网页和 iOS App，并更新服务器的代理配置。部署后在网页和真机打开一张含两个已核实地点的新行程卡片，检查底图和点位。如果底图加载失败，仍可查看站点并在高德地图中打开已核实的地点。
 
 启动时若显示无法连接服务器，检查构建时的 `VITE_API_BASE_URL`、设备网络、HTTPS 证书，以及后端是否允许 `capacitor://localhost` 跨域来源。登录失效时重新输入账号密码。修改前端配置后重新执行 `just ios-sync` 并在 Xcode 中安装。
 

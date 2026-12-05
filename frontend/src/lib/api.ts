@@ -53,7 +53,6 @@ export interface ItineraryMapStop {
 }
 export interface ItineraryMapData {
 	stops: ItineraryMapStop[];
-	jsapi_key: string;
 }
 export interface Detail {
 	itineraries?: SavedDayItinerary[];

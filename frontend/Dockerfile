@@ -5,6 +5,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 ENV VITE_API_BASE_URL=""
+ARG AMAP_JSAPI_KEY
 RUN pnpm build
 
 FROM caddy:2-alpine

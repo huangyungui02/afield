@@ -144,7 +144,9 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
         response = client.get(path, params={"itinerary_id": "with-map"})
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "no-store"
-        stops = response.json()["stops"]
+        payload = response.json()
+        assert set(payload) == {"stops"}
+        stops = payload["stops"]
         assert [stop["item_index"] for stop in stops] == [0, 2, 4]
         assert [stop["place"] for stop in stops] == [LAKE, GARDEN, LAKE]
         assert client.get(path, headers={"Authorization": ""}).status_code == 401

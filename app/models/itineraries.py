@@ -19,9 +19,7 @@ class ItineraryItem(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
 
     start_time: time = Field(description="当天建议开始时间，使用北京时间，例如 09:30。")
-    end_time: time = Field(
-        description="当天建议结束时间，使用北京时间，例如 12:00。"
-    )
+    end_time: time = Field(description="当天建议结束时间，使用北京时间，例如 12:00。")
     title: str = Field(
         description="简短的活动或节点名称，可标明固定时间、建议安排或可选活动。"
     )
@@ -69,4 +67,3 @@ class ItineraryMapStop(BaseModel):
 
 class ItineraryMap(BaseModel):
     stops: list[ItineraryMapStop]
-    jsapi_key: str

@@ -48,7 +48,10 @@ services:
         max-file: "3"
 
   caddy:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        AMAP_JSAPI_KEY: ${AMAP_JSAPI_KEY:?请在 .env 设置 AMAP_JSAPI_KEY}
     ports:
       - "80:80"
       - "443:443"

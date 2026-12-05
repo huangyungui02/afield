@@ -45,7 +45,10 @@ services:
     init: true
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        AMAP_JSAPI_KEY: ${AMAP_JSAPI_KEY:-}
     ports:
       - "0.0.0.0:5173:80"
     environment:

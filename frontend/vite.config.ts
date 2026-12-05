@@ -6,11 +6,11 @@ import { sveltekit } from '@sveltejs/kit/vite';
 
 const backendTarget = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:7932';
 const amapPrefix = '/_AMapService';
+const envDir = resolve(import.meta.dirname, '..');
 
-function amapProxy(mode: string): ProxyOptions {
-	const env = loadEnv(mode, resolve(import.meta.dirname, '..'), 'AMAP_JSAPI_');
-	const key = env.AMAP_JSAPI_KEY?.trim() ?? '';
-	const securityCode = env.AMAP_JSAPI_SECURITY_CODE?.trim() ?? '';
+function amapProxy(key: string, mode: string): ProxyOptions {
+	const { AMAP_JSAPI_SECURITY_CODE } = loadEnv(mode, envDir, 'AMAP_JSAPI_SECURITY_CODE');
+	const securityCode = AMAP_JSAPI_SECURITY_CODE?.trim() ?? '';
 	const target = 'https://restapi.amap.com';
 	return {
 		target,
@@ -61,27 +61,34 @@ function amapProxy(mode: string): ProxyOptions {
 	};
 }
 
-export default defineConfig(({ command, isPreview, mode }) => ({
-	server: {
-		proxy: {
-			'/api': backendTarget,
-			...(command === 'serve' && !isPreview && { '^/_AMapService(?:/|[?]|$)': amapProxy(mode) })
+export default defineConfig(({ command, isPreview, mode }) => {
+	const key = loadEnv(mode, envDir, 'AMAP_JSAPI_KEY').AMAP_JSAPI_KEY?.trim() ?? '';
+	return {
+		define: {
+			'import.meta.env.VITE_AMAP_JSAPI_KEY': JSON.stringify(key)
 		},
-		watch: {
-			ignored: ['.pnpm-store', 'ios', 'build'].map(
-				(directory) => `${normalizePath(import.meta.dirname)}/${directory}/**`
-			)
-		}
-	},
-	plugins: [
-		tailwindcss(),
-		sveltekit({
-			compilerOptions: {
-				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-				runes: ({ filename }) =>
-					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+		server: {
+			proxy: {
+				'/api': backendTarget,
+				...(command === 'serve' &&
+					!isPreview && { '^/_AMapService(?:/|[?]|$)': amapProxy(key, mode) })
 			},
-			adapter: adapter({ fallback: 'index.html' })
-		})
-	]
-}));
+			watch: {
+				ignored: ['.pnpm-store', 'ios', 'build'].map(
+					(directory) => `${normalizePath(import.meta.dirname)}/${directory}/**`
+				)
+			}
+		},
+		plugins: [
+			tailwindcss(),
+			sveltekit({
+				compilerOptions: {
+					// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
+					runes: ({ filename }) =>
+						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+				},
+				adapter: adapter({ fallback: 'index.html' })
+			})
+		]
+	};
+});

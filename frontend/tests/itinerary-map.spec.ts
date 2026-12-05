@@ -35,6 +35,7 @@ for (const mobile of [false, true]) {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
 		let sdkRequests = 0;
 		await page.route(amapScript, async (route) => {
+			expect(new URL(route.request().url()).searchParams.get('key')).toBe('test-jsapi-key');
 			sdkRequests += 1;
 			if (mobile && sdkRequests === 1) await route.abort();
 			else await route.fulfill({ contentType: 'application/javascript', body: offlineMap });

@@ -37,11 +37,6 @@ def offline_weather(monkeypatch):
     monkeypatch.setenv("QWEATHER_API_KEY", "test-weather-key")
 
 
-@pytest.fixture(autouse=True)
-def offline_map_jsapi(monkeypatch):
-    monkeypatch.setenv("AMAP_JSAPI_KEY", "test-jsapi-key")
-
-
 @pytest.fixture
 def app_factory(monkeypatch):
     from app import main as app

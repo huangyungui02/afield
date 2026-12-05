@@ -78,7 +78,7 @@
 		mapStatus = 'loading';
 		const timer = setTimeout(() => (mapStatus = 'failed'), 15_000);
 
-		void loadMapSdk(snapshot.jsapi_key, serviceHost)
+		void loadMapSdk(serviceHost)
 			.then((sdk) => {
 				if (disposed) return;
 				const activeMap = new sdk.Map(container, { viewMode: '2D' });

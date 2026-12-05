@@ -13,7 +13,6 @@ from app.dependencies import (
     get_conversations,
     get_current_user,
     get_replies,
-    get_settings,
     get_store,
     require_conversation,
 )
@@ -21,7 +20,6 @@ from app.models.conversations import ConversationSummary, ConversationTitle
 from app.models.hotels import HotelDetail
 from app.models.itineraries import ItineraryMap, ItineraryMapStop
 from app.models.pois import PoiDetail
-from app.settings import Settings
 
 router = APIRouter(
     prefix="/api/conversations", dependencies=[Depends(get_current_user)]
@@ -92,7 +90,6 @@ async def get_itinerary_map(
     itinerary_id: str,
     response: Response,
     store: TravelStore = Depends(get_store),
-    settings: Settings = Depends(get_settings),
 ) -> ItineraryMap:
     itinerary = await store.itineraries.get(conversation_id, day)
     if itinerary is None:
@@ -111,10 +108,7 @@ async def get_itinerary_map(
         if item.map_stop is not None
     ]
     response.headers["Cache-Control"] = "no-store"
-    return ItineraryMap(
-        stops=stops,
-        jsapi_key=settings.amap_jsapi_key.get_secret_value(),
-    )
+    return ItineraryMap(stops=stops)
 
 
 @router.get(
