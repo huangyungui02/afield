@@ -3,6 +3,8 @@
 	import { untrack } from 'svelte';
 	import { beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
+	// Register the custom element before Svelte creates the outlet in WebKit.
+	import '@capgo/capacitor-transitions';
 	import type { CapRouterOutlet } from '@capgo/capacitor-transitions';
 	import Chat from '#lib/chat/Chat.svelte';
 	import type { LoadedConversation } from '#lib/chat/cache.js';
@@ -10,7 +12,6 @@
 	import HotelDetail from './hotels/[itemId]/+page.svelte';
 
 	let { loaded }: { loaded: LoadedConversation } = $props();
-	const transitions = import('@capgo/capacitor-transitions');
 	const motion =
 		Capacitor.isNativePlatform() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const swipeGesture = motion && Capacitor.getPlatform() === 'ios' ? 'auto' : 'false';
@@ -48,10 +49,7 @@
 			return;
 		}
 
-		if (
-			to.route.id !== '/chat/[id]/pois/[itemId]' &&
-			to.route.id !== '/chat/[id]/hotels/[itemId]'
-		)
+		if (to.route.id !== '/chat/[id]/pois/[itemId]' && to.route.id !== '/chat/[id]/hotels/[itemId]')
 			return;
 
 		cancel();
@@ -63,7 +61,7 @@
 		opening = true;
 		try {
 			const from = page.url.href;
-			const [result] = await Promise.all([preloadData(url.href), transitions]);
+			const result = await preloadData(url.href);
 			if (!outlet || page.url.href !== from) return;
 
 			let options: Parameters<typeof goto>[1];
@@ -95,18 +93,18 @@
 	swipe-gesture={swipeGesture}
 >
 	<div
-		class="chat-page flex h-full min-h-0 flex-col bg-background"
+		class="chat-page isolate flex h-full min-h-0 flex-col bg-background"
 		inert={Boolean(displayedDetail)}
 		aria-hidden={Boolean(displayedDetail)}
 		{@attach (node) => {
 			chatPage = node;
 		}}
 	>
-		<Chat {loaded} />
+		<Chat {loaded} detailOpen={Boolean(page.state.chatDetail)} />
 	</div>
 	{#if displayedDetail}
 		{#key displayedDetail}
-			<div class="flex h-full min-h-0 flex-col bg-background">
+			<div class="absolute inset-0 isolate flex h-full min-h-0 flex-col bg-background">
 				{#if 'poi' in displayedDetail}<PoiDetail data={displayedDetail} />
 				{:else}<HotelDetail data={displayedDetail} />{/if}
 			</div>

@@ -72,6 +72,16 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 		/^https:\/\/www\.amap\.com\/ssr\/embed\/place\?lng=103\.442845&lat=31\.564535&/
 	);
 	await expect(map.contentFrame().getByText('高德地图占位')).toBeVisible();
+	await expect(map).toHaveAttribute('allow', "fullscreen 'none'");
+	await location.getByRole('button', { name: '全屏查看地图' }).click();
+	const expandedMap = page.getByRole('dialog', { name: '桃坪羌寨' });
+	await expect(expandedMap.getByTitle('桃坪羌寨的高德地图')).toHaveAttribute(
+		'allow',
+		"fullscreen 'none'"
+	);
+	await expandedMap.getByRole('button', { name: '关闭地图' }).click();
+	await expect(expandedMap).toBeHidden();
+	await expect(map.contentFrame().getByText('高德地图占位')).toBeVisible();
 	await expect(location.getByRole('link', { name: '在高德地图中打开' })).toHaveAttribute(
 		'href',
 		/^https:\/\/uri\.amap\.com\/marker\?position=103\.442845%2C31\.564535&/

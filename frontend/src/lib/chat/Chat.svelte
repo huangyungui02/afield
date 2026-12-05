@@ -12,7 +12,7 @@
 	import Composer from './Composer.svelte';
 	import Cart from './Cart.svelte';
 	import { questionCard } from './questions.js';
-	let { loaded }: { loaded: LoadedConversation } = $props();
+	let { loaded, detailOpen }: { loaded: LoadedConversation; detailOpen: boolean } = $props();
 	const conversation = new Conversation(
 		untrack(() => loaded),
 		() => {
@@ -77,7 +77,7 @@
 />
 <svelte:document onvisibilitychange={() => conversation.reconnect()} />
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-	<Cart />
+	<div hidden={detailOpen}><Cart /></div>
 	<ChatViewport bind:this={viewport}>
 		{#each messages as message, i (message.id)}<Message
 				{message}
@@ -103,5 +103,10 @@
 				></Alert.Root
 			>{/if}
 	</ChatViewport>
-	<Composer busy={running} onstop={stop} onsend={send} />
+	<Composer
+		class={detailOpen ? 'invisible' : undefined}
+		busy={running}
+		onstop={stop}
+		onsend={send}
+	/>
 </div>

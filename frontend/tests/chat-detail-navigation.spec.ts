@@ -50,6 +50,9 @@ for (const platform of ['web', 'ios', 'android']) {
 		await page.getByRole('button', { name: '发送', exact: true }).click();
 		const detailLink = page.getByRole('link', { name: '查看桃坪羌寨详情' });
 		await expect(detailLink).toBeVisible();
+		expect(
+			await page.locator('cap-router-outlet').evaluate((outlet) => outlet.matches(':defined'))
+		).toBe(true);
 		await expect(page.getByRole('link', { name: '查看小鱼洞详情' })).toBeAttached();
 		const chatUrl = page.url();
 		const conversationPath = new URL(chatUrl).pathname.replace('/chat/', '/api/conversations/');
@@ -71,6 +74,7 @@ for (const platform of ['web', 'ios', 'android']) {
 		await expect.poll(scrollTop).toBe(80);
 		await expect(detailLink).toBeInViewport({ ratio: 1 });
 		const originalComposer = await composer.elementHandle();
+		const cartButton = await page.getByRole('button', { name: '打开购物车' }).elementHandle();
 		const originalViewport = await messages.elementHandle();
 		const originalCover = await cover.elementHandle();
 		const pageAnimationDurations =
@@ -91,6 +95,8 @@ for (const platform of ['web', 'ios', 'android']) {
 		await detailLink.click();
 		const detailHeading = page.getByRole('heading', { name: '桃坪羌寨' });
 		await expect(detailHeading).toBeVisible();
+		expect(await originalComposer.isVisible()).toBe(false);
+		expect(await cartButton.isVisible()).toBe(false);
 		expect(await originalComposer.evaluate((element) => Boolean(element.closest('[inert]')))).toBe(
 			true
 		);
@@ -123,6 +129,7 @@ for (const platform of ['web', 'ios', 'android']) {
 		}
 		await expect(page).toHaveURL(chatUrl);
 		await expect(composer).toHaveValue('还想去河边散步');
+		await expect(page.getByRole('button', { name: '打开购物车' })).toBeVisible();
 		await expect.poll(scrollTop).toBe(80);
 		expect(
 			await composer.evaluate((element, original) => element === original, originalComposer)
