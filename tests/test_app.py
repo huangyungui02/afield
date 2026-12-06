@@ -847,9 +847,23 @@ def test_flyai_poi_search_cards_and_details(
             "price": "¥90",
             "price_date": None,
         }
+        cart_path = f"/api/conversations/{conversation_id}/cart"
+        assert client.get(cart_path).json() == {
+            "transport": [],
+            "lodging": [],
+            "other": [],
+        }
         other = client.post("/api/conversations").json()["id"]
         assert client.get(f"/api/conversations/{other}/pois/query:2").status_code == 404
         authenticate(client, "another-traveler")
+        assert client.get(cart_path).status_code == 404
+        assert (
+            client.put(
+                f"/api/conversations/{conversation_id}/recommendations/recommend/items/query:2/adoption",
+                json={"adopted": True},
+            ).status_code
+            == 404
+        )
         assert (
             client.get(f"/api/conversations/{conversation_id}/pois/query:2").status_code
             == 404
@@ -1073,7 +1087,7 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
     asyncio.run(run())
     body = captured[0]
     assert body["model"] == "qwen4-max"
-    assert body["reasoning"]["effort"] == "medium"
+    assert body["reasoning"]["effort"] == "high"
     assert {t["type"] for t in body["tools"]} == {"web_search", "function"}
     assert {t["name"] for t in body["tools"] if t["type"] == "function"} >= {
         "load_capability",

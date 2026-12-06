@@ -43,7 +43,7 @@ def create_agent(
             ToolOutput(Questions, name="ask_question"),
         ],
         end_strategy="early",
-        model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="medium"),
+        model_settings=OpenAIResponsesModelSettings(openai_reasoning_effort="high"),
         instructions=Path(__file__)
         .with_name("prompts")
         .joinpath("instructions.md")
@@ -65,7 +65,7 @@ def create_agent(
                 max_tokens=settings.compact_max_tokens,
                 keep_messages=12,
                 model_settings=OpenAIResponsesModelSettings(
-                    openai_reasoning_effort="medium",
+                    openai_reasoning_effort="high",
                 ),
                 event_stream_handler=drain_summary_events,
                 instructions=Path(__file__)

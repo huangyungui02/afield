@@ -9,6 +9,7 @@ from app.db.amap import AmapPoiStore
 from app.db.conversations import ConversationStore
 from app.db.flyai import FlyaiStore
 from app.db.itineraries import ItineraryStore
+from app.db.recommendations import RecommendationStore
 
 
 class TravelStore:
@@ -24,6 +25,7 @@ class TravelStore:
         )
         self.conversations = ConversationStore(self.engine)
         self.flyai = FlyaiStore(self.engine)
+        self.recommendations = RecommendationStore(self.engine)
         self.itineraries = ItineraryStore(self.engine)
         self.amap_pois = AmapPoiStore(self.engine)
 

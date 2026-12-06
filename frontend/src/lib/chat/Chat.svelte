@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { isToolUIPart } from 'ai';
 	import { Conversation } from '#lib/chat/conversation.svelte.js';
 	import type { LoadedConversation } from '#lib/chat/cache.js';
 	import { api } from '#lib/api.js';
@@ -48,6 +49,23 @@
 			? latest.parts.map(questionCard).findLast(Boolean)
 			: undefined;
 	});
+	const recommendationTools = new Set([
+		'display_trains',
+		'display_flights',
+		'display_hotels',
+		'display_products'
+	]);
+	let recommendationVersion = $derived.by(() =>
+		JSON.stringify(
+			conversation.messages.flatMap(({ parts }) =>
+				parts.flatMap((part) => {
+					if (!isToolUIPart(part) || part.state !== 'output-available') return [];
+					const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5);
+					return recommendationTools.has(name) ? [part.toolCallId] : [];
+				})
+			)
+		)
+	);
 	onMount(() => {
 		const prompt = page.state.prompt;
 		if (prompt && !loaded.detail.messages.length)
@@ -77,7 +95,9 @@
 />
 <svelte:document onvisibilitychange={() => conversation.reconnect()} />
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-	<div hidden={detailOpen}><Cart /></div>
+	{#if !detailOpen}
+		<Cart conversationId={conversation.chat.id} {recommendationVersion} />
+	{/if}
 	<ChatViewport bind:this={viewport}>
 		{#each messages as message, i (message.id)}<Message
 				{message}

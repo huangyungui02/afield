@@ -1057,7 +1057,7 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 });
 
 for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}购物袋打开空购物车`, async ({ page }) => {
+	test(`${mobile ? '手机' : '桌面'}打开空候选清单`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
 		await page.goto('/');
 		await page.getByRole('textbox', { name: '旅行需求' }).fill('展示交通住宿');
@@ -1066,10 +1066,10 @@ for (const mobile of [false, true]) {
 			page.getByText('建议乘 G123 到杭州，入住测试酒店。请在聊天中确认。')
 		).toBeVisible();
 
-		await page.getByRole('button', { name: '打开购物车', exact: true }).click();
-		const cart = page.getByRole('dialog', { name: '购物车', exact: true });
+		await page.getByRole('button', { name: '打开候选清单', exact: true }).click();
+		const cart = page.getByRole('dialog', { name: '候选清单', exact: true });
 		await expect(cart).toHaveAttribute('data-side', mobile ? 'bottom' : 'right');
-		await expect(cart.getByText('购物车暂无商品。')).toBeVisible();
+		await expect(cart.getByText('候选清单暂无推荐。')).toBeVisible();
 		await expect(cart.getByRole('link')).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(cart).toBeHidden();

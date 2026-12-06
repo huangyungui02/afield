@@ -74,7 +74,7 @@ for (const platform of ['web', 'ios', 'android']) {
 		await expect.poll(scrollTop).toBe(80);
 		await expect(detailLink).toBeInViewport({ ratio: 1 });
 		const originalComposer = await composer.elementHandle();
-		const cartButton = await page.getByRole('button', { name: '打开购物车' }).elementHandle();
+		const cartButton = await page.getByRole('button', { name: '打开候选清单' }).elementHandle();
 		const originalViewport = await messages.elementHandle();
 		const originalCover = await cover.elementHandle();
 		const pageAnimationDurations =
@@ -129,7 +129,7 @@ for (const platform of ['web', 'ios', 'android']) {
 		}
 		await expect(page).toHaveURL(chatUrl);
 		await expect(composer).toHaveValue('还想去河边散步');
-		await expect(page.getByRole('button', { name: '打开购物车' })).toBeVisible();
+		await expect(page.getByRole('button', { name: '打开候选清单' })).toBeVisible();
 		await expect.poll(scrollTop).toBe(80);
 		expect(
 			await composer.evaluate((element, original) => element === original, originalComposer)

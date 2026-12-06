@@ -26,6 +26,7 @@
 
 <script lang="ts">
 	import { ArrowRight, Plane, TrainFront } from '@lucide/svelte';
+	import type { Snippet } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 
@@ -56,7 +57,15 @@
 		maximumFractionDigits: 2
 	});
 
-	let { name, transport }: { name: keyof typeof modes; transport: TransportCards } = $props();
+	let {
+		name,
+		transport,
+		action
+	}: {
+		name: keyof typeof modes;
+		transport: TransportCards;
+		action?: Snippet<[string, string]>;
+	} = $props();
 	let mode = $derived(modes[name]);
 
 	function formatFare(price: string) {
@@ -215,55 +224,63 @@
 				{#each transport.recommendations as item (item.item_id)}
 					{@const { journeys } = item}
 					{@const direct = journeys.length === 1 && journeys[0].segments.length === 1}
-					<li
-						class={[
-							'grid items-center gap-x-1.5 gap-y-2 px-3 py-2 @lg:gap-x-4 @lg:px-4',
-							mode.columns
-						]}
-					>
-						{#each journeys as journey, index (journey)}
-							{@const { segments } = journey}
-							{@const first = segments[0]}
-							{@const last = segments[segments.length - 1]}
-							{@const transferStations = segments.slice(1).map((segment, index) => {
-								const previousStation = segments[index].arrival_station;
-								return previousStation === segment.departure_station
-									? previousStation
-									: `${previousStation} / ${segment.departure_station}`;
-							})}
-							<div class="col-start-1 flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-								{#if journeys.length > 1}
-									<p class="text-xs font-medium text-muted-foreground">第 {index + 1} 程</p>
-								{/if}
-								{#each segments as segment (segment)}
-									{#if name === 'display_flights'}
-										<div class="flex flex-col gap-0.5 text-xs leading-tight font-medium">
-											{#if segment.carrier}
-												<span>{segment.carrier}</span>
-											{/if}
-											<span class="whitespace-nowrap">{segment.number}</span>
-										</div>
-									{:else}
-										<p class="text-xs leading-tight font-medium">{segment.number}</p>
+					<li class="flex items-center px-3 py-2 @lg:px-4">
+						<div
+							class={[
+								'grid min-w-0 flex-1 items-center gap-x-1.5 gap-y-2 @lg:gap-x-4',
+								mode.columns
+							]}
+						>
+							{#each journeys as journey, index (journey)}
+								{@const { segments } = journey}
+								{@const first = segments[0]}
+								{@const last = segments[segments.length - 1]}
+								{@const transferStations = segments.slice(1).map((segment, index) => {
+									const previousStation = segments[index].arrival_station;
+									return previousStation === segment.departure_station
+										? previousStation
+										: `${previousStation} / ${segment.departure_station}`;
+								})}
+								<div class="col-start-1 flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+									{#if journeys.length > 1}
+										<p class="text-xs font-medium text-muted-foreground">第 {index + 1} 程</p>
 									{/if}
-								{/each}
-								{#if name === 'display_trains' && direct && first.seat_class}
-									<p class="text-[11px] text-muted-foreground">{first.seat_class}</p>
-								{/if}
+									{#each segments as segment (segment)}
+										{#if name === 'display_flights'}
+											<div class="flex flex-col gap-0.5 text-xs leading-tight font-medium">
+												{#if segment.carrier}
+													<span>{segment.carrier}</span>
+												{/if}
+												<span class="whitespace-nowrap">{segment.number}</span>
+											</div>
+										{:else}
+											<p class="text-xs leading-tight font-medium">{segment.number}</p>
+										{/if}
+									{/each}
+									{#if name === 'display_trains' && direct && first.seat_class}
+										<p class="text-[11px] text-muted-foreground">{first.seat_class}</p>
+									{/if}
+								</div>
+								{@render schedule(
+									first.departure_station,
+									first.departure_at,
+									last.arrival_station,
+									last.arrival_at,
+									first.departure_terminal,
+									last.arrival_terminal,
+									transferStations
+								)}
+							{/each}
+							<div class="col-start-3 min-w-0" style:grid-row={`1 / span ${journeys.length}`}>
+								{@render quote(item)}
 							</div>
-							{@render schedule(
-								first.departure_station,
-								first.departure_at,
-								last.arrival_station,
-								last.arrival_at,
-								first.departure_terminal,
-								last.arrival_terminal,
-								transferStations
-							)}
-						{/each}
-						<div class="col-start-3 min-w-0" style:grid-row={`1 / span ${journeys.length}`}>
-							{@render quote(item)}
 						</div>
+						{@render action?.(
+							item.item_id,
+							journeys
+								.flatMap((journey) => journey.segments.map((segment) => segment.number))
+								.join('、') || mode.title
+						)}
 					</li>
 				{/each}
 			</ul>

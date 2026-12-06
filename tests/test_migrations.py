@@ -5,7 +5,13 @@ from alembic.config import Config
 from pg_database import ALEMBIC_INI
 from sqlalchemy import create_engine, inspect, make_url, select, text
 
-from app.db.tables import Conversation, FlyaiResult, User
+from app.db.tables import (
+    Conversation,
+    FlyaiResult,
+    Recommendation,
+    RecommendationItem,
+    User,
+)
 from app.settings import DatabaseSettings
 
 
@@ -87,6 +93,33 @@ def test_flyai_results_migration_only_changes_schema():
             assert old_tables.issubset(tables)
             assert "flyai_results" not in tables
             assert connection.execute(text("SELECT id FROM pois")).all() == []
+    finally:
+        engine.dispose()
+
+
+def test_recommendations_migration_starts_empty_with_existing_results():
+    url = make_url(DatabaseSettings().database_url.get_secret_value())
+    engine = create_engine(url.set(drivername="postgresql+psycopg"))
+    try:
+        with engine.begin() as connection:
+            config = Config(ALEMBIC_INI, attributes={"connection": connection})
+            command.downgrade(config, "0006")
+            connection.execute(
+                text("""
+                INSERT INTO users (id, username, password_hash, invite_code, is_active, created_at)
+                VALUES ('user', 'traveler', 'hash', 'invite', true, now());
+                INSERT INTO conversations (id, user_id, title, outcome, updated_at)
+                VALUES ('trip', 'user', '旧旅行', 'completed', now());
+                INSERT INTO flyai_results (conversation_id, id, type, raw_data, fetched_at)
+                VALUES ('trip', 'search:1', 'other', '{"name": "门票"}', now());
+            """)
+            )
+            command.upgrade(config, "head")
+            command.check(config)
+            assert connection.scalar(select(Conversation.title)) == "旧旅行"
+            assert connection.scalar(select(FlyaiResult.raw_data)) == {"name": "门票"}
+            assert connection.scalars(select(Recommendation)).all() == []
+            assert connection.scalars(select(RecommendationItem)).all() == []
     finally:
         engine.dispose()
 

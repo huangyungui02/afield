@@ -13,7 +13,8 @@ from httpx2 import AsyncClient, HTTPError, InvalidURL
 from pydantic import Field, StringConstraints, ValidationError
 from pydantic_ai import Agent, ModelRetry, RunContext
 
-from app.db.flyai import FlyaiType, display_price
+from app.db.flyai import FlyaiType
+from app.db.recommendations import recommendation_card
 from app.db.tables import FlyaiResult
 from app.db.travel import TravelRun, TravelStore
 from app.models.hotels import HotelCard, HotelRecommendation
@@ -97,24 +98,14 @@ class TravelTools:
             raise ModelRetry("请在同一张卡片中只展示一次相同的商品。")
 
         rows = await self._flyai_items(ctx, "other", item_ids)
-        recommendations = []
-        for row in rows:
-            product = row.raw_data.get("info", row.raw_data)
-            recommendations.append(
-                {
-                    "item_id": row.id,
-                    "title": product.get("title") or product.get("name"),
-                    "price": display_price(row),
-                    "image_url": product.get("picUrl") or product.get("mainPic"),
-                    "purchase_url": row.purchase_url,
-                }
-            )
         try:
-            return ProductCard.model_validate(
-                {"category": category, "recommendations": recommendations}
-            )
+            card = recommendation_card(ProductCard, {"category": category}, rows)
         except ValidationError as exc:
             raise ModelRetry("请只展示有完整名称的商品候选。") from exc
+        await self.store.recommendations.save(
+            ctx.deps.travel_id, cast(str, ctx.tool_call_id), "product", card
+        )
+        return card
 
     @DBOS.step(name="display_hotels")
     async def display_hotels(
@@ -141,27 +132,24 @@ class TravelTools:
         if check_out <= check_in:
             raise ModelRetry("退房日期须晚于入住日期。")
 
-        rows = await self._flyai_items(
-            ctx, "hotel", [hotel.item_id for hotel in hotels]
-        )
-        cards = [
-            {
-                **row.raw_data,
-                "item_id": row.id,
-                "reason": hotel.reason,
-                "price": display_price(row),
-                "purchase_url": row.purchase_url,
-            }
-            for row, hotel in zip(rows, hotels, strict=True)
-        ]
-        return HotelCard.model_validate(
+        item_ids = [hotel.item_id for hotel in hotels]
+        if len(set(item_ids)) != len(item_ids):
+            raise ModelRetry("请在同一张卡片中只展示一次相同的住宿方案。")
+        rows = await self._flyai_items(ctx, "hotel", item_ids)
+        card = recommendation_card(
+            HotelCard,
             {
                 "destination": destination,
                 "check_in": check_in,
                 "check_out": check_out,
-                "recommendations": cards,
-            }
+            },
+            rows,
+            [hotel.reason for hotel in hotels],
         )
+        await self.store.recommendations.save(
+            ctx.deps.travel_id, cast(str, ctx.tool_call_id), "hotel", card
+        )
+        return card
 
     @DBOS.step(name="display_trains")
     async def display_trains(
@@ -194,22 +182,19 @@ class TravelTools:
         if len(set(item_ids)) != len(item_ids):
             raise ModelRetry("请在同一张卡片中只展示一次相同的火车方案。")
         rows = await self._flyai_items(ctx, "train", item_ids)
-        return TrainCard.model_validate(
+        card = recommendation_card(
+            TrainCard,
             {
                 "departure_city": departure_city,
                 "arrival_city": arrival_city,
                 "departure_date": departure_date,
-                "recommendations": [
-                    {
-                        **row.raw_data,
-                        "item_id": row.id,
-                        "price": display_price(row),
-                        "purchase_url": row.purchase_url,
-                    }
-                    for row in rows
-                ],
-            }
+            },
+            rows,
         )
+        await self.store.recommendations.save(
+            ctx.deps.travel_id, cast(str, ctx.tool_call_id), "train", card
+        )
+        return card
 
     @DBOS.step(name="display_flights")
     async def display_flights(
@@ -242,22 +227,19 @@ class TravelTools:
         if len(set(item_ids)) != len(item_ids):
             raise ModelRetry("请在同一张卡片中只展示一次相同的航班方案。")
         rows = await self._flyai_items(ctx, "flight", item_ids)
-        return FlightCard.model_validate(
+        card = recommendation_card(
+            FlightCard,
             {
                 "departure_city": departure_city,
                 "arrival_city": arrival_city,
                 "departure_date": departure_date,
-                "recommendations": [
-                    {
-                        **row.raw_data,
-                        "item_id": row.id,
-                        "price": display_price(row),
-                        "purchase_url": row.purchase_url,
-                    }
-                    for row in rows
-                ],
-            }
+            },
+            rows,
         )
+        await self.store.recommendations.save(
+            ctx.deps.travel_id, cast(str, ctx.tool_call_id), "flight", card
+        )
+        return card
 
     @DBOS.step(name="save_day_itinerary")
     async def save_day_itinerary(

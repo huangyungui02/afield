@@ -18,10 +18,19 @@
 <script lang="ts">
 	import { BedDouble, ImageOff } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
+	import type { Snippet } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 
-	let { hotels, conversationId }: { hotels: HotelCard; conversationId: string } = $props();
+	let {
+		hotels,
+		conversationId,
+		action
+	}: {
+		hotels: HotelCard;
+		conversationId: string;
+		action?: Snippet<[string, string]>;
+	} = $props();
 	let failedImages = $state<Record<string, boolean>>({});
 </script>
 
@@ -43,7 +52,7 @@
 		</Card.Header>
 		<Card.Content class="px-0">
 			<ul role="list" class="divide-y divide-border/70">
-				{#each hotels.recommendations as item (item)}
+				{#each hotels.recommendations as item (action ? item.item_id : item)}
 					<li class="flex items-center gap-2 px-3 py-2.5 @lg:px-4">
 						<a
 							href={resolve('/chat/[id]/hotels/[itemId]', {
@@ -101,6 +110,7 @@
 								{/if}
 							</div>
 						{/if}
+						{@render action?.(item.item_id, item.name)}
 					</li>
 				{/each}
 			</ul>

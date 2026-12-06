@@ -20,6 +20,7 @@ from app.models.conversations import ConversationSummary, ConversationTitle
 from app.models.hotels import HotelDetail
 from app.models.itineraries import ItineraryMap, ItineraryMapStop
 from app.models.pois import PoiDetail
+from app.models.recommendations import Adoption, AdoptionState, Cart
 
 router = APIRouter(
     prefix="/api/conversations", dependencies=[Depends(get_current_user)]
@@ -78,6 +79,35 @@ async def get_conversation(
         "summary": ConversationSummary.model_validate(record),
         "messages": replies.ui_messages(conversation.messages),
     }
+
+
+@router.get("/{conversation_id}/cart", dependencies=[Depends(require_conversation)])
+async def get_cart(
+    conversation_id: str,
+    response: Response,
+    store: TravelStore = Depends(get_store),
+) -> Cart:
+    response.headers["Cache-Control"] = "no-store"
+    return await store.recommendations.cart(conversation_id)
+
+
+@router.put(
+    "/{conversation_id}/recommendations/{tool_call_id}/items/{item_id}/adoption",
+    dependencies=[Depends(require_conversation)],
+)
+async def adopt_recommendation(
+    conversation_id: str,
+    tool_call_id: str,
+    item_id: str,
+    body: Adoption,
+    store: TravelStore = Depends(get_store),
+) -> AdoptionState:
+    state = await store.recommendations.adopt(
+        conversation_id, tool_call_id, item_id, body.adopted
+    )
+    if state is None:
+        raise HTTPException(404, "未找到此推荐候选")
+    return state
 
 
 @router.get(

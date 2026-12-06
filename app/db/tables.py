@@ -10,10 +10,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -110,5 +112,66 @@ class FlyaiResult(Base):
         CheckConstraint(
             "type IN ('poi', 'train', 'flight', 'hotel', 'other')",
             name="ck_flyai_results_type",
+        ),
+    )
+
+
+class Recommendation(Base):
+    __tablename__ = "recommendations"
+
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    tool_call_id: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    context: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('train', 'flight', 'hotel', 'product')",
+            name="ck_recommendations_kind",
+        ),
+        UniqueConstraint("conversation_id", "tool_call_id", "kind"),
+    )
+
+
+class RecommendationItem(Base):
+    __tablename__ = "recommendation_items"
+
+    conversation_id: Mapped[str] = mapped_column(primary_key=True)
+    tool_call_id: Mapped[str] = mapped_column(primary_key=True)
+    result_id: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    position: Mapped[int]
+    reason: Mapped[str | None]
+    adopted: Mapped[bool] = mapped_column(server_default=text("false"))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["conversation_id", "tool_call_id", "kind"],
+            [
+                "recommendations.conversation_id",
+                "recommendations.tool_call_id",
+                "recommendations.kind",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["conversation_id", "result_id"],
+            ["flyai_results.conversation_id", "flyai_results.id"],
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        UniqueConstraint("conversation_id", "tool_call_id", "position"),
+        Index("ix_recommendation_items_result", "conversation_id", "result_id"),
+        Index(
+            "ix_recommendation_items_adopted",
+            "conversation_id",
+            "tool_call_id",
+            unique=True,
+            postgresql_where=text("adopted AND kind IN ('train', 'flight', 'hotel')"),
         ),
     )
