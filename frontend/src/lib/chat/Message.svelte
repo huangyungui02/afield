@@ -109,7 +109,7 @@
 	{:else}
 		<div class="flex min-w-0 flex-col gap-2">
 			{#each groups as group (group.key)}
-				{#if group.type === 'text'}<Markdown text={group.text} />
+				{#if group.type === 'text'}<Markdown text={group.text} class="max-md:text-base/7" />
 				{:else if group.type === 'itinerary'}
 					<DayItineraryCard
 						itinerary={group.itinerary}
