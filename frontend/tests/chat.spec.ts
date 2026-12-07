@@ -1218,6 +1218,15 @@ test('交通卡片按正文顺序展示，刷新后保留候选班次和购票�
 	await page.reload();
 	await expect(trains.getByText('G100', { exact: true })).toBeVisible();
 	expect((await trainArrow.boundingBox())!.width).toBeGreaterThan(mobileArrowWidth);
+	for (const card of [trains, flights]) {
+		for (const row of await card.getByRole('listitem').all()) {
+			const rowBox = (await row.boundingBox())!;
+			const durationBox = (await row.getByText(/^耗时\d/).boundingBox())!;
+			const rowCenter = rowBox.x + rowBox.width / 2;
+			const durationCenter = durationBox.x + durationBox.width / 2;
+			expect(Math.abs(durationCenter - rowCenter)).toBeLessThan(1);
+		}
+	}
 	const rows = trains.getByRole('listitem');
 	await expect(rows).toHaveCount(2);
 	const [firstRow, secondRow] = await Promise.all([

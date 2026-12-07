@@ -37,8 +37,7 @@
 			departure: '出发',
 			arrival: '到达',
 			stationColumns: 'gap-1 grid-cols-[minmax(0,1fr)_minmax(max-content,0.7fr)_minmax(0,1fr)]',
-			columns:
-				'grid-cols-[3.25rem_minmax(0,2.65fr)_minmax(3.25rem,0.8fr)] @lg:grid-cols-[4rem_minmax(0,2.65fr)_minmax(3.25rem,0.8fr)]'
+			columns: 'grid-cols-[3.25rem_minmax(0,2.65fr)_minmax(3.25rem,0.8fr)]'
 		},
 		display_flights: {
 			title: '航班',
@@ -46,8 +45,7 @@
 			departure: '起飞',
 			arrival: '抵达',
 			stationColumns: 'gap-0.5 grid-cols-[minmax(0,1fr)_minmax(max-content,0.45fr)_minmax(0,1fr)]',
-			columns:
-				'grid-cols-[3.25rem_minmax(0,1fr)_3.25rem] @lg:grid-cols-[3.75rem_minmax(0,2.65fr)_minmax(3.25rem,0.8fr)]'
+			columns: 'grid-cols-[3.25rem_minmax(0,1fr)_3.25rem]'
 		}
 	};
 	const fareFormat = new Intl.NumberFormat('zh-CN', {
@@ -227,7 +225,7 @@
 					<li class="flex items-center px-3 py-2 @lg:px-4">
 						<div
 							class={[
-								'grid min-w-0 flex-1 items-center gap-x-1.5 gap-y-2 @lg:gap-x-4',
+								'grid min-w-0 flex-1 items-center gap-x-1.5 gap-y-2 @lg:grid-cols-[minmax(4rem,1fr)_minmax(0,4fr)_minmax(4rem,1fr)] @lg:gap-x-4',
 								mode.columns
 							]}
 						>
