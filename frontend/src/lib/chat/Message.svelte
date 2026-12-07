@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { isToolUIPart, type UIMessage } from 'ai';
-	import type { Detail, SavedDayItinerary } from '#lib/api.js';
+	import type { DayItinerary, Detail, SavedDayItinerary } from '#lib/api.js';
 	import ToolActivity from './ToolActivity.svelte';
 	import Markdown from './Markdown.svelte';
 	import DayItineraryCard from './DayItineraryCard.svelte';
@@ -42,11 +42,14 @@
 			else if (isToolUIPart(part)) {
 				const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5);
 				if (name === 'ask_question') continue;
-				if (name === 'save_day_itinerary' && part.state === 'output-available') {
+				if (name === 'display_itinerary' && part.state === 'output-available') {
+					const output = part.output as { id?: string } | undefined;
+					const itinerary = part.input as DayItinerary | undefined;
+					if (!output?.id || !itinerary?.items) continue;
 					result.push({
 						key: part.toolCallId,
 						type: 'itinerary',
-						itinerary: part.output as SavedDayItinerary
+						itinerary: { ...itinerary, id: output.id }
 					});
 				} else if (name === 'display_hotels' && part.state === 'output-available') {
 					result.push({

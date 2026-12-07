@@ -37,7 +37,6 @@ export interface DayItinerary {
 }
 export interface SavedDayItinerary extends DayItinerary {
 	id: string;
-	has_map?: boolean;
 }
 export interface MapStop {
 	amap_place_id: string;

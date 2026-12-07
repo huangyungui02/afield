@@ -26,7 +26,7 @@
 		</div>
 		{#if replaced}
 			<Badge variant="outline">已有新版行程</Badge>
-		{:else if itinerary.has_map}
+		{:else if itinerary.items.some((item) => item.map_stop != null)}
 			<DayItineraryMapDialog {conversationId} {itinerary} />
 		{/if}
 	</header>

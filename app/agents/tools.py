@@ -18,7 +18,7 @@ from app.db.recommendations import recommendation_card
 from app.db.tables import FlyaiResult
 from app.db.travel import TravelRun, TravelStore
 from app.models.hotels import HotelCard, HotelRecommendation
-from app.models.itineraries import DayItinerary, DayItineraryCard
+from app.models.itineraries import DayItinerary
 from app.models.pois import PoiCard, PoiRecommendation, Text
 from app.models.products import ProductCard
 from app.models.questions import Questions
@@ -241,10 +241,10 @@ class TravelTools:
         )
         return card
 
-    @DBOS.step(name="save_day_itinerary")
-    async def save_day_itinerary(
+    @DBOS.step(name="display_itinerary")
+    async def display_itinerary(
         self, ctx: RunContext[TravelRun], itinerary: DayItinerary
-    ) -> DayItineraryCard:
+    ) -> dict[str, str]:
         """保存并展示一天的完整行程卡片。
 
         调用时机：用户已确认基础交通和住宿方案后，按实际日期逐天提交；修改某天时重新提交该天完整内容，会覆盖当天并保留其他日期。
@@ -255,7 +255,7 @@ class TravelTools:
         saved = await self.store.itineraries.save(
             ctx.deps.travel_id, itinerary, call_id
         )
-        return saved.card()
+        return {"id": saved.id}
 
     # 先在工作流事件循环中登记步骤，再把阻塞的 CLI 交给线程执行。
     # 保留已有工作流的持久步骤名。
@@ -421,7 +421,7 @@ class TravelTools:
         agent: Agent[TravelRun, str | Questions],
     ) -> None:
         """将业务工具注册到旅行 Agent。"""
-        agent.tool(sequential=True)(self.save_day_itinerary)
+        agent.tool(sequential=True)(self.display_itinerary)
         agent.tool(sequential=True)(self.display_poi)
         agent.tool(sequential=True)(self.display_products)
         agent.tool(sequential=True)(self.display_hotels)

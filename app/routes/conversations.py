@@ -72,9 +72,7 @@ async def get_conversation(
     checkpoint = await replies.recovery(conversation_id)
     record.outcome = await replies.outcome(conversation_id, record.outcome)
     return {
-        "itineraries": [
-            day.card() for day in await store.itineraries.list(conversation_id)
-        ],
+        "itineraries": await store.itineraries.list(conversation_id),
         "recovery": checkpoint,
         "summary": ConversationSummary.model_validate(record),
         "messages": replies.ui_messages(conversation.messages),

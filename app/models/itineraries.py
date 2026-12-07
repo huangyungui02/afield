@@ -43,19 +43,8 @@ class DayItinerary(BaseModel):
     notes: str | None = Field(default=None, description="当天整体提醒，支持 Markdown。")
 
 
-class DayItineraryCard(DayItinerary):
-    id: str
-    has_map: bool = False
-
-
 class SavedDayItinerary(DayItinerary):
     id: str
-
-    def card(self) -> DayItineraryCard:
-        return DayItineraryCard(
-            **self.model_dump(),
-            has_map=any(item.map_stop is not None for item in self.items),
-        )
 
 
 class ItineraryMapStop(BaseModel):

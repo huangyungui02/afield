@@ -6,7 +6,7 @@
 	let count = $derived(tools.length + Number(thinking));
 	const names: Record<string, string> = {
 		current_time: '核对北京时间',
-		save_day_itinerary: '整理每日行程',
+		display_itinerary: '整理每日行程',
 		display_hotels: '展示推荐住宿',
 		display_poi: '展示推荐景点',
 		display_products: '展示推荐商品',

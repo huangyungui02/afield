@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from app.agents.tools import TravelTools
 from app.db.travel import TravelRun
-from app.models.itineraries import DayItinerary, SavedDayItinerary
+from app.models.itineraries import DayItinerary
 
 DAY = {
     "date": "2026-12-04",
@@ -96,12 +96,6 @@ def test_new_itinerary_requires_both_times(field):
         DayItinerary.model_validate({**DAY, "items": [{**item, field: None}]})
 
 
-def test_text_only_itinerary_has_no_map():
-    saved = SavedDayItinerary.model_validate({**DAY, "id": "text-only"})
-    assert not saved.card().has_map
-    assert all(item.map_stop is None for item in saved.items)
-
-
 @pytest.mark.anyio
 async def test_daily_save_and_delete(tmp_path, store_factory, create_travel):
     store = await store_factory(tmp_path / "itineraries")
@@ -116,7 +110,6 @@ async def test_daily_save_and_delete(tmp_path, store_factory, create_travel):
     saved = await reopened.itineraries.list(trip.id)
     assert [d.title for d in saved] == ["下午改为休息", "第二天"]
     assert saved[0].id == "day-update"
-    assert not saved[0].card().has_map
     assert await store.itineraries.list("other") == []
     await store.delete_conversation(trip.id)
     assert await store.itineraries.list(trip.id) == []
@@ -132,12 +125,11 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
             deps=TravelRun(conversation),
             tool_call_id="with-map",
         )
-        card = client.portal.call(
-            tools.save_day_itinerary, context, DayItinerary.model_validate(MAP_DAY)
+        result = client.portal.call(
+            tools.display_itinerary, context, DayItinerary.model_validate(MAP_DAY)
         )
-        assert card.has_map
+        assert result == {"id": "with-map"}
         detail = client.get(f"/api/conversations/{conversation}").json()
-        assert detail["itineraries"][0]["has_map"]
         assert detail["itineraries"][0]["items"][0]["map_stop"] == LAKE
 
         path = f"/api/conversations/{conversation}/itineraries/{MAP_DAY['date']}/map"
@@ -152,8 +144,8 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
         assert client.get(path, headers={"Authorization": ""}).status_code == 401
 
         context.tool_call_id = "text-only"
-        card = client.portal.call(
-            tools.save_day_itinerary, context, DayItinerary.model_validate(DAY)
+        result = client.portal.call(
+            tools.display_itinerary, context, DayItinerary.model_validate(DAY)
         )
-        assert not card.has_map
+        assert result == {"id": "text-only"}
         assert client.get(path, params={"itinerary_id": "with-map"}).status_code == 409

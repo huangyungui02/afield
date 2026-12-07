@@ -422,8 +422,8 @@ async def stream(messages, info):
             for i, day in enumerate(days):
                 yield {
                     i: DeltaToolCall(
-                        name="save_day_itinerary",
-                        json_args=json.dumps({"itinerary": day}),
+                        name="display_itinerary",
+                        json_args=json.dumps(day),
                         tool_call_id=f"{prompt}-{i}",
                     )
                 }
