@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -15,7 +15,7 @@ from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 from pydantic_ai_harness.conversation_store import PostgresConversationStore
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db import tables
 
@@ -25,18 +25,12 @@ HISTORY_TABLE = "agent_history"
 class _HistoryPool:
     """按 Harness 的连接池协议复用 SQLAlchemy 持有的 asyncpg 连接。"""
 
-    def __init__(self, source: AsyncEngine | AsyncConnection):
-        self.source = source
+    def __init__(self, engine: AsyncEngine):
+        self.engine = engine
 
     @asynccontextmanager
     async def acquire(self):
-        # 使用已经开始事务的连接时，Harness 的内部事务会成为 asyncpg savepoint。
-        context = (
-            self.source.connect()
-            if isinstance(self.source, AsyncEngine)
-            else nullcontext(self.source)
-        )
-        async with context as connection:
+        async with self.engine.connect() as connection:
             yield (await connection.get_raw_connection()).driver_connection
 
 
@@ -48,9 +42,13 @@ class ConversationStore:
         )
 
     @staticmethod
-    def _transaction_history(connection: AsyncConnection) -> PostgresConversationStore:
+    async def _transaction_history(session: AsyncSession) -> PostgresConversationStore:
+        connection = await session.connection()
+        raw_connection = await connection.get_raw_connection()
         return PostgresConversationStore(
-            _HistoryPool(connection), table=HISTORY_TABLE, media_store=None
+            connection=raw_connection.driver_connection,
+            table=HISTORY_TABLE,
+            media_store=None,
         )
 
     async def create(self, *, user_id: str) -> tables.Conversation:
@@ -70,7 +68,8 @@ class ConversationStore:
                 )
             )
             await session.flush()
-            await self._transaction_history(await session.connection()).save(
+            history_store = await self._transaction_history(session)
+            await history_store.save(
                 Conversation(conversation_id=agent_id), scope=travel.id
             )
         return travel
@@ -109,9 +108,8 @@ class ConversationStore:
             )
             if agent_id is not None:
                 history = Conversation(conversation_id=agent_id)
-                await self._transaction_history(await session.connection()).save(
-                    history, scope=conversation_id
-                )
+                history_store = await self._transaction_history(session)
+                await history_store.save(history, scope=conversation_id)
                 return history
         history = await self.load_agent(conversation_id, agent_key)
         if history is None:
@@ -128,7 +126,7 @@ class ConversationStore:
             )
             if travel is None:
                 return
-            history = self._transaction_history(await session.connection())
+            history = await self._transaction_history(session)
             for record in await history.list_conversations(scope=conversation_id):
                 await history.delete_record(
                     record.conversation_id, expected_revision=record.revision
@@ -168,9 +166,8 @@ class ConversationStore:
                 .where(tables.Conversation.id == conversation_id)
                 .values(outcome=outcome, updated_at=datetime.now(UTC))
             )
-            await self._transaction_history(await session.connection()).save(
-                conversation, scope=conversation_id
-            )
+            history_store = await self._transaction_history(session)
+            await history_store.save(conversation, scope=conversation_id)
 
     async def rename(self, conversation_id: str, title: str) -> None:
         async with AsyncSession(self.engine) as session:

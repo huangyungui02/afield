@@ -224,10 +224,12 @@ async def test_travel_owns_unique_agent_histories(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("isolation_level", ["READ COMMITTED", "REPEATABLE READ"])
 async def test_travel_delete_rolls_back_history_on_failure(
-    tmp_path, monkeypatch, store_factory, create_travel
+    tmp_path, monkeypatch, store_factory, create_travel, isolation_level
 ):
     store = await store_factory(tmp_path / "delete-rollback.db")
+    store.engine.update_execution_options(isolation_level=isolation_level)
     trip = await create_travel(store)
     history = await store.conversations.load_agent(trip.id)
     history.messages.append(message("杭州"))

@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "国内旅行规划：PydanticAI + 高德 MCP + 飞猪 Skill"
 requires-python = ">=3.14"
 dependencies = [
-    "pydantic-ai-slim[mcp,openai,web]==2.77.0",
-    "pydantic-ai-harness[dbos,skills]==0.77.0",
+    "pydantic-ai-slim[mcp,openai,web]==2.80.0",
+    "pydantic-ai-harness[dbos,skills]==0.80.0",
     "pydantic-settings>=2.12,<3",
     "fastapi>=0.162.0",
     "httpx2>=2.16,<3",
