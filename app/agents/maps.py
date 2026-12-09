@@ -1,6 +1,8 @@
 """旅行地图子 Agent 与高德地点缓存。"""
 
+import asyncio
 import json
+from collections import deque
 from functools import partial
 from pathlib import Path
 from urllib.parse import urlencode
@@ -28,32 +30,41 @@ async def _cached_poi_instructions(
     return None
 
 
-async def _cache_poi_detail(
-    cache: AmapPoiStore,
-    ctx: RunContext[TravelRun],
-    call_tool: CallToolFunc,
-    name: str,
-    args: dict,
-) -> ToolResult:
-    if name != "maps_search_detail":
-        return await call_tool(name, args)
-
-    # 官方 MCP hook 在 DBOS 持久工具步骤内执行，恢复时复用同一次调用的结果。
-    if (cached := await cache.get(ctx.deps.travel_id, args["id"])) is not None:
-        return cached
-    result = await call_tool(name, args)
-    if (
-        isinstance(result, dict)
-        and isinstance(poi_id := result.get("id"), str)
-        and poi_id
-    ):
-        await cache.save(ctx.deps.travel_id, result)
-    return result
-
-
 def create_map_agent(
     model: Model, settings: Settings, cache: AmapPoiStore
 ) -> Agent[TravelRun, str]:
+    rate_lock = asyncio.Lock()
+    qps = settings.amap_mcp_qps
+    starts: deque[float] = deque(maxlen=qps)
+
+    async def process_tool_call(
+        ctx: RunContext[TravelRun], call_tool: CallToolFunc, name: str, args: dict
+    ) -> ToolResult:
+        # 官方 MCP hook 在 DBOS 持久工具步骤内执行，恢复时复用同一次调用的结果。
+        is_detail = name == "maps_search_detail"
+        if is_detail:
+            cached = await cache.get(ctx.deps.travel_id, args["id"])
+            if cached is not None:
+                return cached
+
+        clock = asyncio.get_running_loop().time
+        async with rate_lock:
+            # 满额时等到最早一次调用移出一秒滑动窗口。
+            if len(starts) == qps:
+                while (delay := starts[0] + 1 - clock()) > 0:
+                    await asyncio.sleep(delay)
+            starts.append(clock())
+        result = await call_tool(name, args)
+
+        if (
+            is_detail
+            and isinstance(result, dict)
+            and isinstance(poi_id := result.get("id"), str)
+            and poi_id
+        ):
+            await cache.save(ctx.deps.travel_id, result)
+        return result
+
     agent = Agent(
         model,
         name="map",
@@ -81,7 +92,7 @@ def create_map_agent(
                     + urlencode({"key": settings.amap_maps_api_key.get_secret_value()}),
                     id="mcp.amap.com",
                     include_instructions=False,
-                    process_tool_call=partial(_cache_poi_detail, cache),
+                    process_tool_call=process_tool_call,
                 ),
                 allowed_tools=[
                     "maps_text_search",

@@ -39,6 +39,7 @@ class Settings(DatabaseSettings):
     amap_maps_api_key: SecretStr = Field(
         validation_alias="AMAP_MAPS_API_KEY", min_length=1
     )
+    amap_mcp_qps: int = Field(default=3, ge=1)
     qweather_api_host: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1)
     ] = Field(validation_alias="QWEATHER_API_HOST")
