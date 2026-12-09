@@ -44,6 +44,7 @@ class UserInfo(BaseModel):
     id: str
     username: str
     invite_code: str
+    onboarding_required: bool = False
 
 
 class TokenPayload(BaseModel):

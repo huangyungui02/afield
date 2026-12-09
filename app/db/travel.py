@@ -9,7 +9,9 @@ from app.db.amap import AmapPoiStore
 from app.db.conversations import ConversationStore
 from app.db.flyai import FlyaiStore
 from app.db.itineraries import ItineraryStore
+from app.db.preferences import PreferenceStore
 from app.db.recommendations import RecommendationStore
+from app.models.preferences import Preferences
 
 
 class TravelStore:
@@ -28,6 +30,7 @@ class TravelStore:
         self.recommendations = RecommendationStore(self.engine)
         self.itineraries = ItineraryStore(self.engine)
         self.amap_pois = AmapPoiStore(self.engine)
+        self.preferences = PreferenceStore(self.engine)
 
     async def __aenter__(self):
         return self
@@ -42,3 +45,4 @@ class TravelStore:
 @dataclass(frozen=True)
 class TravelRun:
     travel_id: str
+    preferences: Preferences

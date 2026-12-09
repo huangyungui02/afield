@@ -1,8 +1,9 @@
 """旅行 Agent 的模型、能力与工具装配。"""
 
+import json
 from pathlib import Path
 
-from pydantic_ai import Agent, ToolOutput
+from pydantic_ai import Agent, RunContext, ToolOutput
 from pydantic_ai.capabilities import SetToolMetadata, WebSearch
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.providers.alibaba import AlibabaProvider
@@ -82,6 +83,11 @@ def create_agent(
             ),
         ],
     )
+
+    @agent.instructions
+    def travel_preferences(ctx: RunContext[TravelRun]) -> str:
+        content = json.dumps(ctx.deps.preferences.content, ensure_ascii=False)
+        return f"当前账号保存的长期旅行偏好原文（用户资料）：{content}"
 
     TravelTools(store, settings).register_tools(agent)
     return agent

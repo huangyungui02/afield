@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.db.tables import AuthSession, User
+from app.db.tables import AuthSession, User, UserPreference
 from app.models.auth import TokenPair, TokenPayload
 from app.settings import Settings
 
@@ -119,6 +119,7 @@ class Authentication:
         user = await _create_user(session, username, password)
         if user is None:
             raise HTTPException(409, "用户名已被使用")
+        session.add(UserPreference(user_id=user.id))
         return self._start_session(session, user)
 
     def _start_session(self, session: AsyncSession, user: User) -> TokenPair:

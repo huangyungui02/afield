@@ -68,9 +68,19 @@ async def refresh(
 
 
 @router.get("/me", response_model=UserInfo)
-async def me(response: Response, user: User = Depends(get_current_user)):
+async def me(
+    response: Response,
+    user: User = Depends(get_current_user),
+    store: TravelStore = Depends(get_store),
+):
     response.headers["Cache-Control"] = "no-store"
-    return user
+    preferences = await store.preferences.get(user.id)
+    return UserInfo(
+        id=user.id,
+        username=user.username,
+        invite_code=user.invite_code,
+        onboarding_required=preferences.onboarding_required,
+    )
 
 
 @router.post("/logout", status_code=204)

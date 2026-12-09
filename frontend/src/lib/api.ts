@@ -120,17 +120,19 @@ export interface UserInfo {
 	id: string;
 	username: string;
 	invite_code: string;
+	onboarding_required: boolean;
 }
-interface LoginState {
+type LoginState = {
 	refreshToken: string;
 	userId: string;
-}
+	onboardingRequired?: boolean;
+};
 const storageKey = 'afield.auth';
 let accessToken: string | null = null;
 let identity: LoginState | null = null;
 let refreshing: Promise<void> | null = null;
 
-async function readLogin(): Promise<LoginState | null> {
+export async function currentLogin(): Promise<LoginState | null> {
 	if (identity) return identity;
 	identity = Capacitor.isNativePlatform()
 		? ((await SecureStorage.get(storageKey)) as unknown as LoginState | null)
@@ -138,12 +140,20 @@ async function readLogin(): Promise<LoginState | null> {
 	return identity;
 }
 
-async function saveLogin(tokens: Tokens, userId: string) {
-	const state = { refreshToken: tokens.refresh_token, userId };
+async function saveLoginState(state: LoginState) {
 	if (Capacitor.isNativePlatform()) await SecureStorage.set(storageKey, state);
 	else localStorage.setItem(storageKey, JSON.stringify(state));
 	identity = state;
+}
+
+async function saveLogin(tokens: Tokens, userId: string, onboardingRequired?: boolean) {
+	await saveLoginState({ refreshToken: tokens.refresh_token, userId, onboardingRequired });
 	accessToken = tokens.access_token;
+}
+
+export async function completePreferencesOnboarding() {
+	const state = await currentLogin();
+	if (state?.onboardingRequired) await saveLoginState({ ...state, onboardingRequired: false });
 }
 
 export async function clearLogin() {
@@ -154,7 +164,7 @@ export async function clearLogin() {
 }
 
 export async function currentUserId(): Promise<string | null> {
-	return (await readLogin())?.userId ?? null;
+	return (await currentLogin())?.userId ?? null;
 }
 
 async function authRequest<T>(path: 'login' | 'register' | 'refresh', body: unknown): Promise<T> {
@@ -189,7 +199,7 @@ async function establishLogin(tokens: Tokens) {
 	});
 	if (!response.ok) throw new ApiError(response.status, '无法读取账号信息');
 	const user: UserInfo = await response.json();
-	await saveLogin(tokens, user.id);
+	await saveLogin(tokens, user.id, user.onboarding_required);
 }
 
 export async function login(username: string, password: string) {
@@ -205,11 +215,11 @@ export async function register(username: string, password: string, inviteCode: s
 async function refreshLogin() {
 	if (!refreshing) {
 		refreshing = (async () => {
-			const state = await readLogin();
+			const state = await currentLogin();
 			if (!state) throw new ApiError(401, '请先登录');
 			try {
 				const tokens = await authRequest<Tokens>('refresh', { refresh_token: state.refreshToken });
-				await saveLogin(tokens, state.userId);
+				await saveLogin(tokens, state.userId, identity?.onboardingRequired);
 			} catch (error) {
 				if (error instanceof ApiError && error.status === 401) await clearLogin();
 				throw error;

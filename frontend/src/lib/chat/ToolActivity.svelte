@@ -17,6 +17,7 @@
 		call_flyai: '查询飞猪商品',
 		delegate_task: '查询地点与路线',
 		get_weather_forecast: '查询天气预报',
+		update_travel_preferences: '保存旅行偏好',
 		web_search: '搜索旅行资讯'
 	};
 	const flyaiNames = new Map([

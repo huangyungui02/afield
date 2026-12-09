@@ -31,6 +31,7 @@ from app.agents import maps, tools
 from app.db.flyai import display_price
 from app.db.tables import AmapPoi, FlyaiResult
 from app.db.travel import TravelRun, TravelStore
+from app.models.preferences import Preferences
 from app.models.transport import FlightCard, TrainCard
 from app.routes.conversations import get_hotel
 from app.settings import Settings
@@ -216,7 +217,7 @@ async def test_skill_reference_cli_and_maps(
         travel = await store.conversations.load_agent(trip.id)
         result = await agent.run(
             "检查旅行工具链",
-            deps=TravelRun(trip.id),
+            deps=TravelRun(trip.id, Preferences()),
             conversation_id=travel.conversation_id,
         )
     results = [
@@ -307,7 +308,7 @@ async def test_map_delegation_stops_at_its_usage_limit(
     with agent.override(model=FunctionModel(model)):
         result = await agent.run(
             "核实行程地点",
-            deps=TravelRun(trip.id),
+            deps=TravelRun(trip.id, Preferences()),
         )
 
     assert requests == 20
@@ -401,7 +402,7 @@ async def test_map_reuses_only_its_conversation_poi_cache(
     agent = maps.create_map_agent(FunctionModel(model), settings, store.amap_pois)
 
     async def run(trip, prompt="核实杭州的西湖景区"):
-        return await agent.run(prompt, deps=TravelRun(trip.id))
+        return await agent.run(prompt, deps=TravelRun(trip.id, Preferences()))
 
     assert (await run(first)).output == "地点已核实"
     assert await store.amap_pois.get(first.id, poi["id"]) == poi
@@ -464,7 +465,7 @@ async def test_mcp_tool_timeout_keeps_reply_running(
     trip = await create_travel(store)
     agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("酒店怎么去", deps=TravelRun(trip.id))
+        result = await agent.run("酒店怎么去", deps=TravelRun(trip.id, Preferences()))
 
     assert result.output == "公交路线暂时无法核实。"
     parts = configured[-1][0][-1].parts
@@ -481,7 +482,10 @@ def test_main_agent_has_no_amap_tools(configured):
 
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
-        assert agent.run_sync("杭州天气如何").output == "测试完成"
+        assert (
+            agent.run_sync("杭州天气如何", deps=TravelRun("trip", Preferences())).output
+            == "测试完成"
+        )
     assert configured == []
 
 
@@ -589,7 +593,9 @@ async def test_weather_lookup(configured, monkeypatch, outcome, store_factory):
     store = await store_factory(settings.database_url.get_secret_value())
     agent = agent_module.create_agent(settings, store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("朝阳区天气如何", deps=TravelRun("trip"))
+        result = await agent.run(
+            "朝阳区天气如何", deps=TravelRun("trip", Preferences())
+        )
     assert result.output == "测试完成"
     assert calls == ["/geo/v2/city/lookup"] + (
         ["/weather/v1/daily/39.92/116.44"]
@@ -632,7 +638,10 @@ def test_tool_constraints(configured, tool, args):
 
     agent = agent_module.create_agent()
     with agent.override(model=FunctionModel(model)):
-        assert agent.run_sync("检查工具限制").output == "已拒绝"
+        assert (
+            agent.run_sync("检查工具限制", deps=TravelRun("trip", Preferences())).output
+            == "已拒绝"
+        )
 
 
 @pytest.mark.parametrize(
@@ -717,7 +726,7 @@ async def test_flyai_execution_errors(
     store = await store_factory(tmp_path / "flyai-errors.db")
     agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("查询酒店", deps=TravelRun("trip"))
+        result = await agent.run("查询酒店", deps=TravelRun("trip", Preferences()))
     assert result.output == "已说明查询失败"
     async with AsyncSession(store.engine) as session:
         assert await session.scalar(select(FlyaiResult.id)) is None
@@ -1078,11 +1087,14 @@ def test_bailian_native_tools_request(configured, monkeypatch, streaming):
                 ),
             )
             agent = agent_module.create_agent(Settings(_env_file=None))
+            deps = TravelRun("trip", Preferences())
             if streaming:
-                async with agent.run_stream("测试网页工具配置") as result:
+                async with agent.run_stream("测试网页工具配置", deps=deps) as result:
                     assert await result.get_output() == "测试完成"
             else:
-                assert (await agent.run("测试网页工具配置")).output == "测试完成"
+                assert (
+                    await agent.run("测试网页工具配置", deps=deps)
+                ).output == "测试完成"
 
     asyncio.run(run())
     body = captured[0]
@@ -1131,7 +1143,7 @@ async def test_auto_compaction_persists_and_resumes(
     agent = agent_module.create_agent(store=store)
     trip = await create_travel(store)
     saved = await store.conversations.load_agent(trip.id)
-    deps = TravelRun(trip.id)
+    deps = TravelRun(trip.id, Preferences())
     with agent.override(model=FunctionModel(respond, stream_function=stream)):
         result = await agent.run(
             "继续安排",
@@ -1236,7 +1248,7 @@ async def test_flyai_saves_and_displays_products(
     agent = agent_module.create_agent(store=store)
     trip = await create_travel(store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("查找门票", deps=TravelRun(trip.id))
+        result = await agent.run("查找门票", deps=TravelRun(trip.id, Preferences()))
     assert result.output == "查询完成"
     rows = await store.flyai.get_items(trip.id, "other", ["find-other:1"])
     row = rows["find-other:1"]
@@ -1393,14 +1405,14 @@ async def test_flyai_transport_resolves_complete_options_by_id(
 
     agent = agent_module.create_agent(store=store)
     with agent.override(model=FunctionModel(model)):
-        result = await agent.run("比较交通方案", deps=TravelRun(trip.id))
+        result = await agent.run("比较交通方案", deps=TravelRun(trip.id, Preferences()))
         assert result.output == "推荐完成"
 
         def unexpected_cli(*args, **kwargs):
             pytest.fail("已保存的调用重试时应直接读取原有方案")
 
         monkeypatch.setattr(tools.subprocess, "run", unexpected_cli)
-        retry = await agent.run("比较交通方案", deps=TravelRun(trip.id))
+        retry = await agent.run("比较交通方案", deps=TravelRun(trip.id, Preferences()))
         assert retry.output == "推荐完成"
 
     items = response["data"]["itemList"]
@@ -1548,7 +1560,7 @@ async def test_flyai_hotel_search_persists_cards(
     with agent.override(model=FunctionModel(model)):
         result = await agent.run(
             "推荐西湖附近的住宿",
-            deps=TravelRun(trip.id),
+            deps=TravelRun(trip.id, Preferences()),
             conversation_id="model-history",
         )
     assert result.output == "推荐完成"

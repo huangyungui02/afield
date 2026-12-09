@@ -19,6 +19,7 @@ from pydantic_ai.ui.vercel_ai import VercelAIAdapter
 from pydantic_ai.ui.vercel_ai.request_types import SubmitMessage, TextUIPart
 
 from app.db.travel import TravelRun, TravelStore
+from app.models.preferences import Preferences
 from app.models.questions import Questions
 from app.settings import Settings
 
@@ -143,7 +144,9 @@ class Replies(DBOSConfiguredInstance):
             raise ValueError("会话不存在")
         body = SubmitMessage.model_validate_json(payload)
         adapter = VercelAIAdapter(self.agent, body, sdk_version=6)
-        return saved.conversation_id, saved.messages, adapter.messages
+        conversation = await self.store.conversations.get(conversation_id)
+        preferences = await self.store.preferences.get(conversation.user_id)
+        return saved.conversation_id, saved.messages, adapter.messages, preferences
 
     @DBOS.step()
     async def save(
@@ -178,12 +181,13 @@ class Replies(DBOSConfiguredInstance):
         agent_conversation_id: str,
         messages: list[ModelMessage],
         run_id: str,
+        preferences: Preferences,
     ):
         result = await self.agent.run(
             message_history=messages,
             conversation_id=agent_conversation_id,
             run_id=run_id,
-            deps=TravelRun(conversation_id),
+            deps=TravelRun(conversation_id, preferences),
         )
         await DBOS.write_stream_async(
             STREAM, ("result", "result", AgentRunResultEvent(result))
@@ -201,7 +205,7 @@ class Replies(DBOSConfiguredInstance):
         if operation != "reply":
             raise ValueError(f"不支持的会话操作：{operation}")
         try:
-            agent_conversation_id, history, incoming = await self.prepare(
+            agent_conversation_id, history, incoming, preferences = await self.prepare(
                 conversation_id, payload
             )
             messages = [*history, *incoming]
@@ -223,6 +227,7 @@ class Replies(DBOSConfiguredInstance):
                 agent_conversation_id,
                 messages,
                 DBOS.workflow_id,
+                preferences,
             )
         await DBOS.set_event_async("execution", execution.workflow_id)
         try:

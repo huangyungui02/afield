@@ -14,12 +14,14 @@ from pydantic import Field, StringConstraints, ValidationError
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from app.db.flyai import FlyaiType
+from app.db.preferences import PreferencesChanged
 from app.db.recommendations import recommendation_card
 from app.db.tables import FlyaiResult
 from app.db.travel import TravelRun, TravelStore
 from app.models.hotels import HotelCard, HotelRecommendation
 from app.models.itineraries import DayItinerary
 from app.models.pois import PoiCard, PoiRecommendation, Text
+from app.models.preferences import CONTENT_LIMIT, EditPreferences, PreferenceEdit
 from app.models.products import ProductCard
 from app.models.questions import Questions
 from app.models.transport import FlightCard, TrainCard, TransportRecommendation
@@ -416,6 +418,44 @@ class TravelTools:
         except HTTPError, InvalidURL, KeyError, TypeError, ValueError:
             return {"message": "暂时无法取得和风天气预报，请稍后再查。"}
 
+    async def update_travel_preferences(
+        self,
+        ctx: RunContext[TravelRun],
+        edits: Annotated[list[PreferenceEdit], Field(min_length=1)],
+    ) -> str:
+        """保存用户在本轮明确表示的长期旅行偏好，或按用户要求修改、忘记其中一项。
+
+        从当前偏好原文逐字引用要改的内容，一次提交本轮的全部修改。新增一项时可直接写一句。
+        只改用户明确提及的偏好，例如「以后优先坐高铁」；「这次坐高铁」属于本次行程。
+        保存后简短告诉用户更新结果。遇到并发修改时，告诉用户本轮未保存。
+        """
+        snapshot = ctx.deps.preferences
+        content = snapshot.content
+        for edit in edits:
+            if edit.before is None:
+                if edit.after:
+                    content = "\n".join(filter(None, (content, edit.after)))
+            elif not edit.before or content.count(edit.before) != 1:
+                raise ModelRetry("请逐字引用当前偏好中唯一匹配的原文。")
+            else:
+                content = content.replace(edit.before, edit.after, 1)
+        if len(content.strip()) > CONTENT_LIMIT:
+            return (
+                "未保存：旅行偏好已达长度上限，用户可先在旅行偏好设置中整理现有内容。"
+            )
+
+        conversation = await self.store.conversations.get(ctx.deps.travel_id)
+        try:
+            await self.store.preferences.save(
+                conversation.user_id,
+                EditPreferences(content=content, updated_at=snapshot.updated_at),
+            )
+        except PreferencesChanged:
+            return (
+                "未保存：旅行偏好已在其他地方更新，请以旅行偏好设置中显示的内容为准。"
+            )
+        return "旅行偏好已保存。"
+
     def register_tools(
         self,
         agent: Agent[TravelRun, str | Questions],
@@ -429,3 +469,4 @@ class TravelTools:
         agent.tool(sequential=True)(self.display_flights)
         agent.tool(self.call_flyai)
         agent.tool(self.get_weather_forecast)
+        agent.tool(sequential=True)(self.update_travel_preferences)

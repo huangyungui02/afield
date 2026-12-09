@@ -14,7 +14,7 @@ from app.auth import Authentication, create_initial_user
 from app.chat.retention import clean_workflow_history
 from app.chat.workflows import Replies
 from app.db.travel import TravelStore
-from app.routes import auth, chat, conversations
+from app.routes import auth, chat, conversations, preferences
 from app.settings import Settings
 
 
@@ -105,5 +105,6 @@ def create_app() -> FastAPI:
     api.include_router(auth.router)
     api.include_router(conversations.router)
     api.include_router(chat.router)
+    api.include_router(preferences.router)
 
     return api

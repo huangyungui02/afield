@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.agents.tools import TravelTools
 from app.db.travel import TravelRun
 from app.models.itineraries import DayItinerary
+from app.models.preferences import Preferences
 
 DAY = {
     "date": "2026-12-04",
@@ -122,7 +123,7 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
         store = backend.state.store
         tools = TravelTools(store, backend.state.settings)
         context = SimpleNamespace(
-            deps=TravelRun(conversation),
+            deps=TravelRun(conversation, Preferences()),
             tool_call_id="with-map",
         )
         result = client.portal.call(
