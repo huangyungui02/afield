@@ -885,9 +885,18 @@ def test_ios_cors(app_factory, configured, tmp_path):
         cors_origins=["capacitor://localhost"],
     )
     with TestClient(app_factory(settings)) as client:
-        for method in ["GET", "POST", "PATCH", "DELETE"]:
+        for method, path in [
+            ("GET", "/api/conversations"),
+            ("POST", "/api/conversations"),
+            (
+                "PUT",
+                "/api/conversations/trip/recommendations/call/items/query%3A1/adoption",
+            ),
+            ("PATCH", "/api/conversations"),
+            ("DELETE", "/api/conversations"),
+        ]:
             response = client.options(
-                "/api/conversations",
+                path,
                 headers={
                     "Origin": "capacitor://localhost",
                     "Access-Control-Request-Method": method,
