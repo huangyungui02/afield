@@ -12,13 +12,17 @@ for (const mobile of [false, true]) {
 		await expect(
 			page.getByText('建议乘 G123 到杭州，入住测试酒店。请在聊天中确认。')
 		).toBeVisible();
+		const packing = page.getByRole('region', { name: '行李清单', exact: true });
 		await send('确认交通住宿');
 		await expect(page.getByText('好的，接下来安排每日行程。')).toBeVisible();
+		await expect(packing).toHaveCount(0);
 		await send('每日行程测试');
 		const cards = page.getByRole('region', { name: '每日行程', exact: true });
 		await expect(cards).toHaveCount(2);
 		await expect(page.getByText('可以继续告诉我想调整的内容。', { exact: true })).toBeVisible();
+		await expect(packing.getByRole('listitem')).toHaveText(['身份证', '充电宝', '折叠伞']);
 		await page.reload();
+		await expect(packing.getByRole('listitem')).toHaveText(['身份证', '充电宝', '折叠伞']);
 		await expect(cards).toHaveCount(2);
 		await expect(cards.first().getByText('09:30–12:00', { exact: true })).toBeVisible();
 		await expect(cards.first().getByText('12:00–13:00', { exact: true })).toBeVisible();

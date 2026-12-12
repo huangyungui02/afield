@@ -478,6 +478,18 @@ async def stream(messages, info):
         if prompt == "换酒店":
             yield "已更新酒店建议，请在聊天中确认。"
             return
+    if (
+        prompt == "每日行程测试"
+        and messages[-1].parts[-1].tool_name == "display_itinerary"
+    ):
+        yield {
+            0: DeltaToolCall(
+                name="display_packing_list",
+                json_args=json.dumps({"items": ["身份证", "充电宝", "折叠伞"]}),
+                tool_call_id="packing-list-test",
+            )
+        }
+        return
     if prompt in ("每日行程测试", "修改当天行程"):
         yield "可以继续告诉我想调整的内容。"
         return

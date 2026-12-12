@@ -243,6 +243,12 @@ class TravelTools:
         )
         return card
 
+    async def display_packing_list(
+        self, items: Annotated[list[Text], Field(min_length=1)]
+    ) -> list[str]:
+        """在完整行程末尾展示一张行李清单卡片。根据整趟旅行挑选物品，每项只填名称。"""
+        return list(dict.fromkeys(items))
+
     @DBOS.step(name="display_itinerary")
     async def display_itinerary(
         self, ctx: RunContext[TravelRun], itinerary: DayItinerary
@@ -461,6 +467,7 @@ class TravelTools:
         agent: Agent[TravelRun, str | Questions],
     ) -> None:
         """将业务工具注册到旅行 Agent。"""
+        agent.tool_plain(sequential=True)(self.display_packing_list)
         agent.tool(sequential=True)(self.display_itinerary)
         agent.tool(sequential=True)(self.display_poi)
         agent.tool(sequential=True)(self.display_products)

@@ -34,6 +34,7 @@
 		| { key: string; type: 'products'; products: ProductCardData }
 		| { key: string; type: 'transport'; name: TransportTool; transport: TransportOptions }
 		| { key: string; type: 'itinerary'; itinerary: SavedDayItinerary }
+		| { key: string; type: 'packing'; items: string[] }
 		| { key: string; type: 'tools'; tools: Tool[] };
 	let groups = $derived.by(() => {
 		const result: Group[] = [];
@@ -51,6 +52,8 @@
 						type: 'itinerary',
 						itinerary: { ...itinerary, id: output.id }
 					});
+				} else if (name === 'display_packing_list' && part.state === 'output-available') {
+					result.push({ key: part.toolCallId, type: 'packing', items: part.output as string[] });
 				} else if (name === 'display_hotels' && part.state === 'output-available') {
 					result.push({
 						key: part.toolCallId,
@@ -121,6 +124,15 @@
 								)
 							)}
 					/>
+				{:else if group.type === 'packing'}
+					<section aria-label="行李清单" class="min-w-0 rounded-xl bg-card/70 p-4 shadow-xs">
+						<h3 class="font-medium">行李清单</h3>
+						<ul class="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 break-words">
+							{#each group.items as item (item)}
+								<li>{item}</li>
+							{/each}
+						</ul>
+					</section>
 				{:else if group.type === 'hotels'}
 					<HotelCards hotels={group.hotels} conversationId={detail.summary.id} />
 				{:else if group.type === 'poi'}
