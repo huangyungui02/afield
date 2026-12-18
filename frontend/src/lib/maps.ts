@@ -22,7 +22,10 @@ interface ItineraryMarker {
 }
 
 interface AMap {
-	Map: new (container: HTMLElement, options: { viewMode: '2D' }) => ItineraryMapInstance;
+	Map: new (
+		container: HTMLElement,
+		options: { viewMode: '2D'; center?: LngLat; zoom?: number }
+	) => ItineraryMapInstance;
 	Marker: new (options: {
 		position: LngLat;
 		content: HTMLElement;

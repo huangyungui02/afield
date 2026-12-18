@@ -1000,8 +1000,34 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 			body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="green"/></svg>'
 		})
 	);
-	await page.route(/^https:\/\/www\.amap\.com\/ssr\/embed\/place\?/, (route) =>
-		route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<p>高德地图占位</p>' })
+	await page.route('https://webapi.amap.com/maps?*', (route) =>
+		route.fulfill({
+			contentType: 'application/javascript',
+			body: `
+				window.AMap = {
+					Map: class {
+						constructor(container, options) {
+							this.container = container;
+							container.dataset.center = (options.center || []).join(',');
+						}
+						on(event, listener) { this.complete = listener; }
+						add(markers) {
+							for (const marker of markers) this.container.append(marker.element);
+							this.complete?.();
+						}
+						destroy() { this.container.replaceChildren(); }
+					},
+					Marker: class {
+						constructor({ content, title }) {
+							this.element = document.createElement('div');
+							this.element.title = title;
+							this.element.append(content);
+						}
+					}
+				};
+				window.___onAPILoaded();
+			`
+		})
 	);
 	await page.goto('/');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('住宿卡片测试');
@@ -1043,9 +1069,17 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 	await expect(page.getByRole('heading', { name: '西湖测试酒店' })).toBeVisible();
 	await expect(page.locator('[data-detail-scroll]').getByText(/^(入住|退房)/)).toHaveCount(0);
 	await expect(page.getByText('杭州西湖区测试路1号')).toBeVisible();
-	const map = page.getByTitle('西湖测试酒店的高德地图');
-	await expect(map).toHaveAttribute('src', /lng=120\.137519&lat=30\.224256/);
-	await expect(map.contentFrame().getByText('高德地图占位')).toBeVisible();
+	await expect(page.getByLabel('西湖测试酒店的高德地图')).toHaveCount(0);
+	await page
+		.getByRole('region', { name: '地理位置' })
+		.getByRole('button', { name: '查看地图' })
+		.click();
+	const mapDialog = page.getByRole('dialog', { name: '西湖测试酒店' });
+	const map = mapDialog.getByLabel('西湖测试酒店的高德地图');
+	await expect(map).toHaveAttribute('data-center', '120.137519,30.224256');
+	await expect(map.getByTitle('西湖测试酒店')).toBeVisible();
+	await mapDialog.getByRole('button', { name: '关闭地图' }).click();
+	await expect(mapDialog).toBeHidden();
 	await expect(page.getByRole('link', { name: '去飞猪预订' })).toHaveAttribute(
 		'href',
 		'https://example.com/hotel?hotelId=001'

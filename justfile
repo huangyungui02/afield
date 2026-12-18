@@ -42,7 +42,7 @@ dev: migrate
     backend=$!
     servers+=("$backend")
     VITE_API_BASE_URL= API_PROXY_TARGET=http://127.0.0.1:7932 \
-        pnpm --dir frontend dev --host 127.0.0.1 --port 5173 --strictPort &
+        pnpm --dir frontend dev --host 0.0.0.0 --port 5173 --strictPort &
     frontend=$!
     servers+=("$frontend")
 

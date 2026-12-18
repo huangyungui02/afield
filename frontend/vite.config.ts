@@ -68,6 +68,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
 			'import.meta.env.VITE_AMAP_JSAPI_KEY': JSON.stringify(key)
 		},
 		server: {
+			allowedHosts: ['.local'],
 			proxy: {
 				'/api': backendTarget,
 				...(command === 'serve' &&

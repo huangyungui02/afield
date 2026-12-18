@@ -45,7 +45,7 @@
 		{/if}
 
 		<div class="mt-8 flex flex-col gap-7 sm:mt-10">
-			<PlaceLocation place={hotel} showAddress />
+			<PlaceLocation place={hotel} />
 			{#if hotel.price || hotel.purchase_url}
 				<section
 					aria-labelledby="booking-title"

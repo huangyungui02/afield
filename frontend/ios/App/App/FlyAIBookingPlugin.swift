@@ -7,6 +7,7 @@ final class BookingViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(FlyAIBookingPlugin())
+        bridge?.registerPluginInstance(NativeMapPlugin())
         Self.hideKeyboardAccessoryBar()
     }
 
