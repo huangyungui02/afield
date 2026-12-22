@@ -164,6 +164,7 @@ class RecommendationItem(Base):
     position: Mapped[int]
     reason: Mapped[str | None]
     adopted: Mapped[bool] = mapped_column(server_default=text("false"))
+    synced_adopted: Mapped[bool] = mapped_column(server_default=text("false"))
 
     __table_args__ = (
         ForeignKeyConstraint(

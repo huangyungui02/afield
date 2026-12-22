@@ -1048,7 +1048,8 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 		await expect(hotels.getByText(/评分/)).toHaveCount(0);
 		await expect(hotels.getByText('¥513', { exact: true })).toBeVisible();
 		await expect(hotels.getByText('适合沿湖散步。')).toBeVisible();
-		const cover = hotels.getByRole('link', { name: '查看西湖测试酒店详情' }).locator('img');
+		const hotelRow = hotels.getByRole('button', { name: '选择 西湖测试酒店' });
+		const cover = hotelRow.locator('img');
 		await expect(cover).toBeVisible();
 		const { width, height } = (await cover.boundingBox())!;
 		expect(width).toBeGreaterThan(64);
@@ -1064,7 +1065,10 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 		expect(order.indexOf('这两家到西湖都方便')).toBeLessThan(order.indexOf('西湖测试酒店'));
 		expect(order.indexOf('西湖测试民宿')).toBeLessThan(order.indexOf('你更喜欢哪一家'));
 	}
-	const details = page.getByRole('link', { name: '查看西湖测试酒店详情' });
+	const firstHotelCard = page.getByRole('region', { name: '推荐住宿 杭州' });
+	await expect(firstHotelCard.getByRole('button', { name: '查看详情' })).toBeDisabled();
+	await firstHotelCard.getByRole('button', { name: '选择 西湖测试酒店' }).click();
+	const details = firstHotelCard.getByRole('link', { name: '查看详情' });
 	await details.click();
 	await expect(page.getByRole('heading', { name: '西湖测试酒店' })).toBeVisible();
 	await expect(page.locator('[data-detail-scroll]').getByText(/^(入住|退房)/)).toHaveCount(0);
@@ -1087,11 +1091,11 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 	await page.reload();
 	await expect(page.getByRole('heading', { name: '西湖测试酒店' })).toBeVisible();
 	await page.getByRole('link', { name: '返回对话' }).click();
-	await expect(details).toBeVisible();
+	await expect(firstHotelCard.getByRole('button', { name: '选择 西湖测试酒店' })).toBeVisible();
 });
 
 for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}打开空候选清单`, async ({ page }) => {
+	test(`${mobile ? '手机' : '桌面'}打开空行程清单`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
 		await page.goto('/');
 		await page.getByRole('textbox', { name: '旅行需求' }).fill('展示交通住宿');
@@ -1100,10 +1104,10 @@ for (const mobile of [false, true]) {
 			page.getByText('建议乘 G123 到杭州，入住测试酒店。请在聊天中确认。')
 		).toBeVisible();
 
-		await page.getByRole('button', { name: '打开候选清单', exact: true }).click();
-		const cart = page.getByRole('dialog', { name: '候选清单', exact: true });
+		await page.getByRole('button', { name: '打开行程清单', exact: true }).click();
+		const cart = page.getByRole('dialog', { name: '行程清单', exact: true });
 		await expect(cart).toHaveAttribute('data-side', mobile ? 'bottom' : 'right');
-		await expect(cart.getByText('候选清单暂无推荐。')).toBeVisible();
+		await expect(cart.getByText('行程清单暂无推荐。')).toBeVisible();
 		await expect(cart.getByRole('link')).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(cart).toBeHidden();

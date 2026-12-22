@@ -462,6 +462,15 @@ class TravelTools:
             )
         return "旅行偏好已保存。"
 
+    async def get_trip_selections(
+        self, ctx: RunContext[TravelRun]
+    ) -> list[dict[str, str]]:
+        """查看用户当前在推荐卡片上标记为「已加入行程」的所有交通与住宿。
+
+        调用时机：在汇总或确认基础方案、规划每日行程前，或需要核对用户目前选定了哪些交通与住宿时。
+        """
+        return await self.store.recommendations.selections(ctx.deps.travel_id)
+
     def register_tools(
         self,
         agent: Agent[TravelRun, str | Questions],
@@ -474,6 +483,7 @@ class TravelTools:
         agent.tool(sequential=True)(self.display_hotels)
         agent.tool(sequential=True)(self.display_trains)
         agent.tool(sequential=True)(self.display_flights)
+        agent.tool(self.get_trip_selections)
         agent.tool(self.call_flyai)
         agent.tool(self.get_weather_forecast)
         agent.tool(sequential=True)(self.update_travel_preferences)

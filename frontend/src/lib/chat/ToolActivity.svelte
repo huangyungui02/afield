@@ -12,6 +12,7 @@
 		display_products: '展示推荐商品',
 		display_trains: '展示火车车次',
 		display_flights: '展示航班',
+		get_trip_selections: '核对行程选择',
 		load_capability: '准备旅行查询',
 		read_skill_file: '查阅旅行查询说明',
 		call_flyai: '查询飞猪商品',

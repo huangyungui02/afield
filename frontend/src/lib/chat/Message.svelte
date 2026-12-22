@@ -9,10 +9,12 @@
 	import QuestionCard from './QuestionCard.svelte';
 	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
 	import HotelCards, { type HotelCard } from './HotelCards.svelte';
+	import type { RecommendationSelections } from './selections.svelte.js';
 	import type { questionCard } from './questions.js';
 	let {
 		message,
 		detail,
+		selections,
 		busy,
 		thinking = false,
 		pendingQuestion,
@@ -20,6 +22,7 @@
 	}: {
 		message: UIMessage;
 		detail: Detail;
+		selections: RecommendationSelections;
 		busy: boolean;
 		thinking?: boolean;
 		pendingQuestion?: ReturnType<typeof questionCard>;
@@ -134,7 +137,12 @@
 						</ul>
 					</section>
 				{:else if group.type === 'hotels'}
-					<HotelCards hotels={group.hotels} conversationId={detail.summary.id} />
+					<HotelCards
+						hotels={group.hotels}
+						conversationId={detail.summary.id}
+						toolCallId={group.key}
+						{selections}
+					/>
 				{:else if group.type === 'poi'}
 					<section aria-label="推荐景点" class="my-2 min-w-0">
 						<PoiCard poi={group.poi} conversationId={detail.summary.id} />
@@ -142,7 +150,12 @@
 				{:else if group.type === 'products'}
 					<ProductCard products={group.products} />
 				{:else if group.type === 'transport'}
-					<TransportCards name={group.name} transport={group.transport} />
+					<TransportCards
+						name={group.name}
+						transport={group.transport}
+						toolCallId={group.key}
+						{selections}
+					/>
 				{:else}
 					<ToolActivity tools={group.tools} thinking={thinking && group === groups.at(-1)} />
 				{/if}

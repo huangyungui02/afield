@@ -12,14 +12,23 @@
 	import ChatViewport from './ChatViewport.svelte';
 	import Composer from './Composer.svelte';
 	import Cart from './Cart.svelte';
+	import { RecommendationSelections } from './selections.svelte.js';
 	import { questionCard } from './questions.js';
 	let { loaded, detailOpen }: { loaded: LoadedConversation; detailOpen: boolean } = $props();
+	const selections = new RecommendationSelections(
+		untrack(() => loaded.detail.summary.id),
+		untrack(() => loaded.detail.recommendations ?? {})
+	);
 	const conversation = new Conversation(
 		untrack(() => loaded),
 		() => {
 			void invalidate('app:conversations', Boolean(page.state.chatDetail));
 		}
 	);
+	$effect(() => {
+		const snapshot = conversation.detail.recommendations;
+		if (snapshot) untrack(() => selections.applySnapshot(snapshot, true));
+	});
 	let actionError = $state('');
 	let viewport: ChatViewport;
 	let running = $derived(
@@ -96,12 +105,13 @@
 <svelte:document onvisibilitychange={() => conversation.reconnect()} />
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 	{#if !detailOpen}
-		<Cart conversationId={conversation.chat.id} {recommendationVersion} />
+		<Cart conversationId={conversation.chat.id} {recommendationVersion} {selections} />
 	{/if}
 	<ChatViewport bind:this={viewport}>
 		{#each messages as message, i (message.id)}<Message
 				{message}
 				detail={conversation.detail}
+				{selections}
 				busy={running}
 				thinking={i === messages.length - 1 && thinking}
 				pendingQuestion={i === messages.length - 1 ? pendingQuestion : undefined}

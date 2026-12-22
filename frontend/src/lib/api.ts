@@ -53,8 +53,10 @@ export interface ItineraryMapStop {
 export interface ItineraryMapData {
 	stops: ItineraryMapStop[];
 }
+export type SelectionMap = Record<string, string[]>;
 export interface Detail {
 	itineraries?: SavedDayItinerary[];
+	recommendations?: SelectionMap;
 	recovery: Recovery | null;
 	summary: Conversation;
 	messages: UIMessage[];

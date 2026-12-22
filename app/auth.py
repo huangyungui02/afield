@@ -73,7 +73,7 @@ class Authentication:
             if payload.type != kind:
                 raise unauthorized()
             return payload
-        except (jwt.InvalidTokenError, ValidationError):
+        except jwt.InvalidTokenError, ValidationError:
             raise unauthorized() from None
 
     def pair(self, user_id: str, sid: str, expires_at: datetime) -> TokenPair:

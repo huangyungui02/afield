@@ -26,9 +26,10 @@
 
 <script lang="ts">
 	import { ArrowRight, Plane, TrainFront } from '@lucide/svelte';
-	import type { Snippet } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import RecommendationFooter from './RecommendationFooter.svelte';
+	import type { RecommendationSelections } from './selections.svelte.js';
 
 	const modes = {
 		display_trains: {
@@ -58,13 +59,61 @@
 	let {
 		name,
 		transport,
-		action
+		toolCallId,
+		selections
 	}: {
 		name: keyof typeof modes;
 		transport: TransportCards;
-		action?: Snippet<[string, string]>;
+		toolCallId?: string;
+		selections?: RecommendationSelections;
 	} = $props();
 	let mode = $derived(modes[name]);
+	let interactive = $derived(Boolean(toolCallId && selections));
+	let lockedItemId = $derived(
+		toolCallId && selections ? selections.activeItemId(toolCallId) : undefined
+	);
+	let focusedItemId = $state<string | undefined>(undefined);
+	let targetItemId = $derived.by(() => {
+		const candidate = lockedItemId ?? focusedItemId;
+		return candidate && transport.recommendations.some((item) => item.item_id === candidate)
+			? candidate
+			: undefined;
+	});
+	let targetSelected = $derived(
+		Boolean(
+			toolCallId && selections && targetItemId && selections.isSelected(toolCallId, targetItemId)
+		)
+	);
+	let targetItem = $derived(
+		transport.recommendations.find((entry) => entry.item_id === targetItemId)
+	);
+	let targetPurchaseUrl = $derived(
+		targetItem?.purchase_url?.startsWith('https://') ||
+			targetItem?.purchase_url?.startsWith('http://')
+			? targetItem.purchase_url
+			: undefined
+	);
+	let busy = $derived(Boolean(toolCallId && selections?.isPending(toolCallId)));
+	let error = $derived(toolCallId && selections ? selections.errorOf(toolCallId) : undefined);
+
+	function itemLabel(item: TransportItem) {
+		return (
+			item.journeys
+				.flatMap((journey) => journey.segments.map((segment) => segment.number))
+				.join('、') || mode.title
+		);
+	}
+
+	function toggleItem(itemId: string) {
+		if (!interactive || lockedItemId) return;
+		focusedItemId = focusedItemId === itemId ? undefined : itemId;
+	}
+
+	async function applySelection(next: boolean) {
+		if (!toolCallId || !selections || !targetItemId) return;
+		const ok = await selections.setAdopted(toolCallId, targetItemId, next);
+		if (ok && !next) focusedItemId = undefined;
+	}
 
 	function formatFare(price: string) {
 		const amount = price.trim().match(/^[¥￥]?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(起)?$/);
@@ -173,7 +222,7 @@
 			? purchase_url
 			: undefined}
 	{#if price != null || purchaseUrl}
-		<div class="flex min-w-0 flex-col items-end text-right">
+		<div class="flex min-w-0 flex-col items-end gap-0.5 text-right">
 			{#if price != null}
 				<p class="text-sm leading-tight font-medium break-words text-primary tabular-nums">
 					{formatFare(price)}
@@ -186,7 +235,8 @@
 					rel="noopener noreferrer"
 					variant="link"
 					size="sm"
-					class="px-0 text-xs underline"
+					class="h-auto px-0 py-0.5 text-[11px] text-muted-foreground underline decoration-border underline-offset-2 hover:text-primary hover:decoration-primary"
+					onclick={(event) => event.stopPropagation()}
 				>
 					点击购票
 				</Button>
@@ -222,67 +272,110 @@
 				{#each transport.recommendations as item (item.item_id)}
 					{@const { journeys } = item}
 					{@const direct = journeys.length === 1 && journeys[0].segments.length === 1}
-					<li class="flex items-center px-3 py-2 @lg:px-4">
-						<div
-							class={[
-								'grid min-w-0 flex-1 items-center gap-x-1.5 gap-y-2 @lg:grid-cols-[minmax(4rem,1fr)_minmax(0,4fr)_minmax(4rem,1fr)] @lg:gap-x-4',
-								mode.columns
-							]}
-						>
-							{#each journeys as journey, index (journey)}
-								{@const { segments } = journey}
-								{@const first = segments[0]}
-								{@const last = segments[segments.length - 1]}
-								{@const transferStations = segments.slice(1).map((segment, index) => {
-									const previousStation = segments[index].arrival_station;
-									return previousStation === segment.departure_station
-										? previousStation
-										: `${previousStation} / ${segment.departure_station}`;
-								})}
-								<div class="col-start-1 flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-									{#if journeys.length > 1}
-										<p class="text-xs font-medium text-muted-foreground">第 {index + 1} 程</p>
-									{/if}
-									{#each segments as segment (segment)}
-										{#if name === 'display_flights'}
-											<div class="flex flex-col gap-0.5 text-xs leading-tight font-medium">
-												{#if segment.carrier}
-													<span>{segment.carrier}</span>
-												{/if}
-												<span class="whitespace-nowrap">{segment.number}</span>
-											</div>
-										{:else}
-											<p class="text-xs leading-tight font-medium">{segment.number}</p>
+					{@const isTarget = interactive && targetItemId === item.item_id}
+					{@const isLockedOut = Boolean(
+						interactive && lockedItemId && lockedItemId !== item.item_id
+					)}
+					{@const label = itemLabel(item)}
+					<li class={['transition-opacity', isLockedOut && 'opacity-70']}>
+						{#snippet row()}
+							<div
+								class={[
+									'grid min-w-0 flex-1 items-center gap-x-1.5 gap-y-2 @lg:grid-cols-[minmax(4rem,1fr)_minmax(0,4fr)_minmax(4rem,1fr)] @lg:gap-x-4',
+									mode.columns
+								]}
+							>
+								{#each journeys as journey, index (journey)}
+									{@const { segments } = journey}
+									{@const first = segments[0]}
+									{@const last = segments[segments.length - 1]}
+									{@const transferStations = segments.slice(1).map((segment, index) => {
+										const previousStation = segments[index].arrival_station;
+										return previousStation === segment.departure_station
+											? previousStation
+											: `${previousStation} / ${segment.departure_station}`;
+									})}
+									<div class="col-start-1 flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+										{#if journeys.length > 1}
+											<p class="text-xs font-medium text-muted-foreground">第 {index + 1} 程</p>
 										{/if}
-									{/each}
-									{#if name === 'display_trains' && direct && first.seat_class}
-										<p class="text-[11px] text-muted-foreground">{first.seat_class}</p>
-									{/if}
+										{#each segments as segment (segment)}
+											{#if name === 'display_flights'}
+												<div class="flex flex-col gap-0.5 text-xs leading-tight font-medium">
+													{#if segment.carrier}
+														<span>{segment.carrier}</span>
+													{/if}
+													<span class="whitespace-nowrap">{segment.number}</span>
+												</div>
+											{:else}
+												<p class="text-xs leading-tight font-medium">{segment.number}</p>
+											{/if}
+										{/each}
+										{#if name === 'display_trains' && direct && first.seat_class}
+											<p class="text-[11px] text-muted-foreground">{first.seat_class}</p>
+										{/if}
+									</div>
+									{@render schedule(
+										first.departure_station,
+										first.departure_at,
+										last.arrival_station,
+										last.arrival_at,
+										first.departure_terminal,
+										last.arrival_terminal,
+										transferStations
+									)}
+								{/each}
+								<div class="col-start-3 min-w-0" style:grid-row={`1 / span ${journeys.length}`}>
+									{@render quote(item)}
 								</div>
-								{@render schedule(
-									first.departure_station,
-									first.departure_at,
-									last.arrival_station,
-									last.arrival_at,
-									first.departure_terminal,
-									last.arrival_terminal,
-									transferStations
-								)}
-							{/each}
-							<div class="col-start-3 min-w-0" style:grid-row={`1 / span ${journeys.length}`}>
-								{@render quote(item)}
 							</div>
-						</div>
-						{@render action?.(
-							item.item_id,
-							journeys
-								.flatMap((journey) => journey.segments.map((segment) => segment.number))
-								.join('、') || mode.title
-						)}
+						{/snippet}
+						{#if interactive}
+							<div
+								role="button"
+								tabindex={isLockedOut ? -1 : 0}
+								aria-label={`选择 ${label}`}
+								aria-pressed={isTarget}
+								aria-disabled={isLockedOut || undefined}
+								onclick={() => toggleItem(item.item_id)}
+								onkeydown={(event) => {
+									if (isLockedOut) return;
+									if (event.key === 'Enter' || event.key === ' ') {
+										event.preventDefault();
+										toggleItem(item.item_id);
+									}
+								}}
+								class={[
+									'm-1 flex items-center rounded-lg border-[1.5px] px-2 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring @lg:mx-1.5 @lg:px-2.5',
+									isTarget
+										? targetSelected
+											? 'border-solid border-primary/90'
+											: 'border-dashed border-primary/90'
+										: 'border-transparent',
+									isLockedOut ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-muted/35'
+								]}
+							>
+								{@render row()}
+							</div>
+						{:else}
+							<div class="flex items-center px-3 py-2 @lg:px-4">
+								{@render row()}
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>
 		</Card.Content>
+		{#if interactive}
+			<RecommendationFooter
+				selected={targetSelected}
+				hasTarget={Boolean(targetItemId)}
+				purchaseUrl={targetPurchaseUrl}
+				{busy}
+				{error}
+				ontoggle={applySelection}
+			/>
+		{/if}
 	</Card.Root>
 </section>
 

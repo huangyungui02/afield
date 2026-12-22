@@ -14,12 +14,10 @@
 
 <script lang="ts">
 	import { ImageOff, Ticket } from '@lucide/svelte';
-	import type { Snippet } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 
-	let { products, action }: { products: ProductCard; action?: Snippet<[string, string]> } =
-		$props();
+	let { products }: { products: ProductCard } = $props();
 	let failedImages = $state<Record<string, boolean>>({});
 </script>
 
@@ -80,7 +78,6 @@
 								{/if}
 							</div>
 						{/if}
-						{@render action?.(product.item_id, product.title)}
 					</li>
 				{/each}
 			</ul>

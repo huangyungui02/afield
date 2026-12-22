@@ -1597,3 +1597,111 @@ async def test_flyai_hotel_search_persists_cards(
         "find-hotels:2": Decimal("513.00"),
         "later-hotels:1": Decimal("680.00"),
     }
+
+
+def test_recommendation_status_sync_and_tool(app_factory, configured, tmp_path):
+    from app.db.recommendations import recommendation_card
+    from app.models.hotels import HotelCard
+
+    seen_prompts: list[list[str]] = []
+
+    async def stream_model(messages, info):
+        if messages[-1].parts[-1].part_kind == "tool-return":
+            returned = messages[-1].parts[-1].content
+            yield f"checked:{len(returned)}"
+            return
+        user_parts = [
+            str(part.content)
+            for part in messages[-1].parts
+            if part.part_kind == "user-prompt"
+        ]
+        seen_prompts.append(user_parts)
+        yield {
+            0: DeltaToolCall(
+                name="get_trip_selections", json_args="{}", tool_call_id="check-sel"
+            )
+        }
+
+    settings = Settings(database_url=pg_database(tmp_path / "sync.db"))
+    agent = agent_module.create_agent(settings)
+    with (
+        agent.override(model=FunctionModel(stream_function=stream_model)),
+        TestClient(app_factory(settings, agent)) as client,
+    ):
+        conversation_id = client.post("/api/conversations").json()["id"]
+
+        async def seed():
+            store = client.app.state.store
+            await store.flyai.save(
+                conversation_id,
+                "hotels",
+                "hotel",
+                [
+                    {"name": "西湖甲酒店", "price": "¥400"},
+                    {"name": "西湖乙民宿", "price": "¥520"},
+                ],
+            )
+            rows = await store.flyai.get_items(
+                conversation_id, "hotel", ["hotels:1", "hotels:2"]
+            )
+            card = recommendation_card(
+                HotelCard,
+                {
+                    "destination": "杭州",
+                    "check_in": "2026-12-10",
+                    "check_out": "2026-12-12",
+                },
+                [rows["hotels:1"], rows["hotels:2"]],
+                ["靠近西湖", "安静舒适"],
+            )
+            await store.recommendations.save(conversation_id, "rec-1", "hotel", card)
+
+        client.portal.call(seed)
+
+        base = f"/api/conversations/{conversation_id}/recommendations/rec-1/items"
+        res = client.put(f"{base}/hotels:1/adoption", json={"adopted": True})
+        assert res.status_code == 200
+        assert res.json() == {"adopted_item_ids": ["hotels:1"]}
+
+        # Same group cannot select another item before cancelling.
+        conflict = client.put(f"{base}/hotels:2/adoption", json={"adopted": True})
+        assert conflict.status_code == 409
+
+        def submit_body(msg_id: str, text: str):
+            return {
+                "id": conversation_id,
+                "trigger": "submit-message",
+                "messages": [
+                    {
+                        "id": msg_id,
+                        "role": "user",
+                        "parts": [{"type": "text", "text": text}],
+                    }
+                ],
+            }
+
+        reply = client.post(
+            f"/api/conversations/{conversation_id}/chat",
+            json=submit_body("user-1", "按我选好的酒店排行程"),
+        )
+        assert reply.status_code == 200
+        assert "checked:1" in reply.text
+        assert len(seen_prompts) == 1
+        assert any("加入行程" in p and "西湖甲酒店" in p for p in seen_prompts[0])
+        assert any(p == "按我选好的酒店排行程" for p in seen_prompts[0])
+
+        # UI messages hide the injected context part and return recommendation adoptions.
+        detail = client.get(f"/api/conversations/{conversation_id}").json()
+        assert detail["recommendations"] == {"rec-1": ["hotels:1"]}
+        user_msg = next(m for m in detail["messages"] if m["role"] == "user")
+        assert [p["text"] for p in user_msg["parts"] if p["type"] == "text"] == [
+            "按我选好的酒店排行程"
+        ]
+
+        # Sending another message without changes does not re-inject old changes.
+        reply2 = client.post(
+            f"/api/conversations/{conversation_id}/chat",
+            json=submit_body("user-2", "谢谢"),
+        )
+        assert reply2.status_code == 200
+        assert seen_prompts[1] == ["谢谢"]

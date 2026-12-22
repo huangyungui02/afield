@@ -1,4 +1,4 @@
-"""Recommendation cards and adoption state returned by the cart API."""
+"""Recommendation cards and adoption state returned by the API."""
 
 from typing import Literal
 
@@ -22,11 +22,17 @@ class AdoptionState(BaseModel):
 
 class CartGroup(AdoptionState):
     tool_call_id: str
-    kind: Kind
-    card: Card
+    kind: Literal["train", "flight", "hotel"]
+    card: TrainCard | FlightCard | HotelCard
+
+
+class ProductCartGroup(BaseModel):
+    tool_call_id: str
+    kind: Literal["product"]
+    card: ProductCard
 
 
 class Cart(BaseModel):
     transport: list[CartGroup]
     lodging: list[CartGroup]
-    other: list[CartGroup]
+    other: list[ProductCartGroup]

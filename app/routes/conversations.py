@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from app.chat.workflows import Replies
 from app.db.conversations import ConversationStore
 from app.db.flyai import display_price
+from app.db.recommendations import SelectionConflict
 from app.db.tables import Conversation, User
 from app.db.travel import TravelStore
 from app.dependencies import (
@@ -73,6 +74,7 @@ async def get_conversation(
     record.outcome = await replies.outcome(conversation_id, record.outcome)
     return {
         "itineraries": await store.itineraries.list(conversation_id),
+        "recommendations": await store.recommendations.adopted(conversation_id),
         "recovery": checkpoint,
         "summary": ConversationSummary.model_validate(record),
         "messages": replies.ui_messages(conversation.messages),
@@ -100,9 +102,12 @@ async def adopt_recommendation(
     body: Adoption,
     store: TravelStore = Depends(get_store),
 ) -> AdoptionState:
-    state = await store.recommendations.adopt(
-        conversation_id, tool_call_id, item_id, body.adopted
-    )
+    try:
+        state = await store.recommendations.adopt(
+            conversation_id, tool_call_id, item_id, body.adopted
+        )
+    except SelectionConflict as exc:
+        raise HTTPException(409, str(exc)) from None
     if state is None:
         raise HTTPException(404, "未找到此推荐候选")
     return state

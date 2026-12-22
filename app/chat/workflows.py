@@ -1,5 +1,6 @@
 """一轮旅行咨询由 DBOS 工作流持有，HTTP 请求只提交和订阅。"""
 
+from dataclasses import replace
 from uuid import uuid4
 
 import logfire
@@ -13,7 +14,7 @@ from dbos import (
 )
 from fastapi import HTTPException
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart
 from pydantic_ai.run import AgentRunResultEvent
 from pydantic_ai.ui.vercel_ai import VercelAIAdapter
 from pydantic_ai.ui.vercel_ai.request_types import SubmitMessage, TextUIPart
@@ -27,6 +28,16 @@ from .streams import STREAM, partial_messages, snapshot
 
 QUEUE = "conversations"
 ACTIVE = {"ENQUEUED", "PENDING", "DELAYED", "SUSPENDED"}
+SELECTION_CONTEXT_PREFIX = "[行程选择更新]\n"
+
+
+def _user_text(incoming: list[ModelMessage]) -> str:
+    return "\n".join(
+        str(part.content)
+        for message in incoming
+        for part in message.parts
+        if not str(part.content).startswith(SELECTION_CONTEXT_PREFIX)
+    )
 
 
 @DBOS.dbos_class()
@@ -86,10 +97,21 @@ class Replies(DBOSConfiguredInstance):
 
     @staticmethod
     def ui_messages(messages):
-        return [
-            message.model_dump(mode="json", by_alias=True, exclude_none=True)
-            for message in VercelAIAdapter.dump_messages(messages, sdk_version=6)
-        ]
+        result = []
+        for message in VercelAIAdapter.dump_messages(messages, sdk_version=6):
+            dumped = message.model_dump(mode="json", by_alias=True, exclude_none=True)
+            if dumped.get("role") == "user":
+                dumped["parts"] = [
+                    part
+                    for part in dumped.get("parts", [])
+                    if not (
+                        part.get("type") == "text"
+                        and isinstance(part.get("text"), str)
+                        and part["text"].startswith(SELECTION_CONTEXT_PREFIX)
+                    )
+                ]
+            result.append(dumped)
+        return result
 
     async def submit(self, conversation_id, operation, payload):
         try:
@@ -144,9 +166,21 @@ class Replies(DBOSConfiguredInstance):
             raise ValueError("会话不存在")
         body = SubmitMessage.model_validate_json(payload)
         adapter = VercelAIAdapter(self.agent, body, sdk_version=6)
+        incoming = list(adapter.messages)
+        changes = await self.store.recommendations.consume_changes(conversation_id)
+        if changes and incoming and isinstance(incoming[-1], ModelRequest):
+            context_part = UserPromptPart(
+                content=(
+                    f"{SELECTION_CONTEXT_PREFIX}"
+                    "用户刚在推荐卡片上更新了以下行程选择：\n" + "\n".join(changes)
+                )
+            )
+            incoming[-1] = replace(
+                incoming[-1], parts=[context_part, *incoming[-1].parts]
+            )
         conversation = await self.store.conversations.get(conversation_id)
         preferences = await self.store.preferences.get(conversation.user_id)
-        return saved.conversation_id, saved.messages, adapter.messages, preferences
+        return saved.conversation_id, saved.messages, incoming, preferences
 
     @DBOS.step()
     async def save(
@@ -161,8 +195,9 @@ class Replies(DBOSConfiguredInstance):
 
     @DBOS.step()
     async def rename_initial(self, conversation_id, incoming):
-        text = "\n".join(str(p.content) for m in incoming for p in m.parts)
-        await self.store.conversations.rename(conversation_id, text[:40])
+        await self.store.conversations.rename(
+            conversation_id, _user_text(incoming)[:40]
+        )
 
     @DBOS.step()
     async def title(self, conversation_id, text):
@@ -243,6 +278,5 @@ class Replies(DBOSConfiguredInstance):
             raise
         await self.save(conversation_id, completed, "completed")
         if not history:
-            text = "\n".join(str(p.content) for m in incoming for p in m.parts)
-            await self.title(conversation_id, text)
+            await self.title(conversation_id, _user_text(incoming))
         return "completed"
