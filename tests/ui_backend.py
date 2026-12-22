@@ -413,7 +413,15 @@ async def stream(messages, info):
         if prompt in ("每日行程测试", "修改当天行程", "行程地图测试"):
             from test_itineraries import DAY, MAP_DAY
 
-            days = [DAY, {**DAY, "date": "2026-12-05", "title": "第二天"}]
+            days = [
+                DAY,
+                {
+                    **DAY,
+                    "date": "2026-12-05",
+                    "title": "第二天",
+                    "notes": "**穿衣**：带防滑鞋。\\n\\n**待核实**：开放信息尚需核实。",
+                },
+            ]
             if prompt == "修改当天行程":
                 days = [{**DAY, "title": "调整后的第一天"}]
             elif prompt == "行程地图测试":

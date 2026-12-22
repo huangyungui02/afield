@@ -26,6 +26,8 @@ for (const mobile of [false, true]) {
 		await expect(cards).toHaveCount(2);
 		await expect(cards.first().getByText('09:30–12:00', { exact: true })).toBeVisible();
 		await expect(cards.first().getByText('12:00–13:00', { exact: true })).toBeVisible();
+		const secondNotes = cards.nth(1).locator('footer .prose p');
+		await expect(secondNotes).toHaveText(['穿衣：带防滑鞋。', '待核实：开放信息尚需核实。']);
 		const url = page.url();
 		const id = url.split('/').at(-1);
 		let detail = await (await page.request.get(`/api/conversations/${id}`)).json();
