@@ -1,5 +1,4 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import { createContext } from 'svelte';
 
 interface ComposerOptions {
 	id: string;
@@ -35,4 +34,3 @@ interface NativeComposerPlugin {
 }
 
 export const NativeComposer = registerPlugin<NativeComposerPlugin>('NativeComposer');
-export const [getNativeOverlayOpen, setNativeOverlayOpen] = createContext<() => boolean>();

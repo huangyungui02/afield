@@ -6,7 +6,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { cn } from '#lib/utils.js';
-	import { NativeComposer, getNativeOverlayOpen } from './native-composer.js';
+	import { getNativeOverlayOpen } from '#lib/native-shell.svelte.js';
+	import { NativeComposer } from './native-composer.js';
 	let {
 		busy,
 		text = $bindable(''),
