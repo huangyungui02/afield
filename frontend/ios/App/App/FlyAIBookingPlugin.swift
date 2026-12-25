@@ -9,6 +9,7 @@ final class BookingViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(FlyAIBookingPlugin())
         bridge?.registerPluginInstance(NativeMapPlugin())
         bridge?.registerPluginInstance(NativeComposerPlugin())
+        bridge?.registerPluginInstance(NativeSheetPlugin())
         Self.hideKeyboardAccessoryBar()
     }
 

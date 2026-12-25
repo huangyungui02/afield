@@ -19,6 +19,7 @@
 		95BFD7312FE994000072D4E8 /* FlyAIBookingPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BFD7302FE994000072D4E8 /* FlyAIBookingPlugin.swift */; };
 		95BFD7332FE994010072D4E8 /* NativeMapPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BFD7322FE994010072D4E8 /* NativeMapPlugin.swift */; };
 		95BFD7352FE994020072D4E8 /* NativeComposerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BFD7342FE994020072D4E8 /* NativeComposerPlugin.swift */; };
+		95BFD7372FE994030072D4E8 /* NativeSheetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BFD7362FE994030072D4E8 /* NativeSheetPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -35,6 +36,7 @@
 		95BFD7302FE994000072D4E8 /* FlyAIBookingPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlyAIBookingPlugin.swift; sourceTree = "<group>"; };
 		95BFD7322FE994010072D4E8 /* NativeMapPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMapPlugin.swift; sourceTree = "<group>"; };
 		95BFD7342FE994020072D4E8 /* NativeComposerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeComposerPlugin.swift; sourceTree = "<group>"; };
+		95BFD7362FE994030072D4E8 /* NativeSheetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSheetPlugin.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
@@ -74,6 +76,7 @@
 				95BFD7302FE994000072D4E8 /* FlyAIBookingPlugin.swift */,
 				95BFD7322FE994010072D4E8 /* NativeMapPlugin.swift */,
 				95BFD7342FE994020072D4E8 /* NativeComposerPlugin.swift */,
+				95BFD7362FE994030072D4E8 /* NativeSheetPlugin.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -172,6 +175,7 @@
 				95BFD7312FE994000072D4E8 /* FlyAIBookingPlugin.swift in Sources */,
 				95BFD7332FE994010072D4E8 /* NativeMapPlugin.swift in Sources */,
 				95BFD7352FE994020072D4E8 /* NativeComposerPlugin.swift in Sources */,
+				95BFD7372FE994030072D4E8 /* NativeSheetPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

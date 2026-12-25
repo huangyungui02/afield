@@ -8,6 +8,7 @@
 	import { api, type SelectionMap } from '#lib/api.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import NativeSheetControls from '#lib/components/ui/sheet/native-sheet-controls.svelte';
 	import HotelCards, { type HotelCard } from './HotelCards.svelte';
 	import ProductCard, { type ProductCard as ProductCardData } from './ProductCard.svelte';
 	import type { RecommendationSelections } from './selections.svelte.js';
@@ -41,6 +42,11 @@
 	} = $props();
 	const desktop = new MediaQuery('(min-width: 768px)');
 	let open = $state(false);
+	let nativeSheet = $derived(
+		!desktop.current &&
+			Capacitor.getPlatform() === 'ios' &&
+			Capacitor.isPluginAvailable('NativeSheet')
+	);
 	onMount(() => {
 		if (Capacitor.getPlatform() !== 'ios' || !Capacitor.isPluginAvailable('NativeNavigation'))
 			return;
@@ -115,9 +121,18 @@
 	</Sheet.Trigger>
 	<Sheet.Content
 		side={desktop.current ? 'right' : 'bottom'}
-		class="max-h-[85dvh] gap-3 rounded-t-2xl pb-[env(safe-area-inset-bottom)] md:max-h-none md:w-full md:rounded-none md:pt-[env(safe-area-inset-top)] md:data-[side=right]:max-w-xl"
+		showCloseButton={!nativeSheet}
+		class={[
+			'gap-3 rounded-t-2xl pb-[env(safe-area-inset-bottom)] md:max-h-none md:w-full md:rounded-none md:pt-[env(safe-area-inset-top)] md:data-[side=right]:max-w-xl',
+			nativeSheet
+				? 'max-h-[calc(100dvh-env(safe-area-inset-top)-12px)] gap-0 rounded-t-3xl border-t-0 transition-[height] duration-200 data-[side=bottom]:h-[55dvh] motion-reduce:transition-none'
+				: 'max-h-[85dvh]'
+		]}
 	>
-		<Sheet.Header class="pr-12 pb-0">
+		{#if nativeSheet}
+			<NativeSheetControls {open} onclose={() => (open = false)} />
+		{/if}
+		<Sheet.Header class={nativeSheet ? 'pt-0 pr-16 pb-3' : 'pr-12 pb-0'}>
 			<Sheet.Title>行程清单</Sheet.Title>
 			<Sheet.Description class="sr-only">本次旅行的推荐与行程选择</Sheet.Description>
 		</Sheet.Header>
