@@ -40,7 +40,7 @@
 		</div>
 		{#if replaced}
 			<Badge variant="outline">已有新版行程</Badge>
-		{:else if normalized.items.some((item) => item.map_stop != null)}
+		{:else if normalized.items.some((item) => item.amap_place_id != null)}
 			<DayItineraryMapDialog {conversationId} itinerary={normalized} />
 		{/if}
 	</header>

@@ -26,9 +26,9 @@ class ItineraryItem(BaseModel):
     description: str = Field(
         description="活动、路线、交通耗时和必要缓冲，可用 Markdown 附信息来源。"
     )
-    map_stop: MapStop | None = Field(
+    amap_place_id: str | None = Field(
         default=None,
-        description="地图助手核实的完整点位；没有具体到访安排或坐标待核实时留空。",
+        description="地图助手核实的原始高德 POI ID；没有具体到访地点或地点待核实时留空。",
     )
 
 
@@ -41,6 +41,10 @@ class DayItinerary(BaseModel):
         min_length=1, description="按时间顺序排列的当天完整安排。"
     )
     notes: str | None = Field(default=None, description="当天整体提醒，支持 Markdown。")
+
+    @property
+    def amap_place_ids(self) -> set[str]:
+        return {item.amap_place_id for item in self.items if item.amap_place_id}
 
 
 class SavedDayItinerary(DayItinerary):

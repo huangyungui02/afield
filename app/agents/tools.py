@@ -256,9 +256,16 @@ class TravelTools:
         """保存并展示一天的完整行程卡片。
 
         调用时机：用户已确认基础交通和住宿方案后，按实际日期逐天提交；修改某天时重新提交该天完整内容，会覆盖当天并保留其他日期。
-        提交前先委托 map 核实当天明确会到访的关键地点（景点、酒店、车站）并填入 map_stop；无具体地点或坐标待核实时留空。
+        提交前先委托 map 核实当天明确会到访的关键地点（景点、酒店、车站），将返回的高德 POI ID 填入对应活动的 amap_place_id；没有具体地点或地点待核实时留空。
         卡片展示完整时间线，正文无需逐项复述时间表。
         """
+        place_ids = itinerary.amap_place_ids
+        places = await self.store.amap_pois.map_stops(ctx.deps.travel_id, place_ids)
+        if unresolved := place_ids - places.keys():
+            raise ModelRetry(
+                f"以下高德 POI ID 在本次旅行中没有可用的地点详情：{', '.join(sorted(unresolved))}。"
+                "请委托地图助手核实后重试；仍无法核实的活动可留空 amap_place_id。"
+            )
         call_id = cast(str, ctx.tool_call_id)
         saved = await self.store.itineraries.save(
             ctx.deps.travel_id, itinerary, call_id

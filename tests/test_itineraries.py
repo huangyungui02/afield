@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from pydantic_ai import ModelRetry
 
 from app.agents.tools import TravelTools
 from app.db.travel import TravelRun
@@ -43,18 +44,22 @@ GARDEN = {
     "longitude": 120.126,
     "latitude": 30.254,
 }
+AMAP_POIS = [
+    {"id": "lake", "name": "西湖", "location": "120.144,30.244"},
+    {"id": "garden", "name": "杭州植物园", "location": "120.126,30.254"},
+]
 
 MAP_DAY = {
     **DAY,
     "items": [
-        {**DAY["items"][0], "map_stop": LAKE},
+        {**DAY["items"][0], "amap_place_id": "lake"},
         DAY["items"][1],
         {
             "start_time": "13:30",
             "end_time": "15:30",
             "title": "逛植物园",
             "description": "在园内散步。",
-            "map_stop": GARDEN,
+            "amap_place_id": "garden",
         },
         {
             "start_time": "16:00",
@@ -67,7 +72,7 @@ MAP_DAY = {
             "end_time": "18:30",
             "title": "傍晚再去湖边",
             "description": "留时间看日落。",
-            "map_stop": LAKE,
+            "amap_place_id": "lake",
         },
     ],
 }
@@ -116,7 +121,7 @@ async def test_daily_save_and_delete(tmp_path, store_factory, create_travel):
     assert await store.itineraries.list(trip.id) == []
 
 
-def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
+def test_itinerary_map_resolves_saved_poi_ids_in_the_same_conversation(app_factory):
     backend = app_factory()
     with TestClient(backend) as client:
         conversation = client.post("/api/conversations").json()["id"]
@@ -126,12 +131,27 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
             deps=TravelRun(conversation, Preferences()),
             tool_call_id="with-map",
         )
-        result = client.portal.call(
-            tools.display_itinerary, context, DayItinerary.model_validate(MAP_DAY)
+        day = DayItinerary.model_validate(MAP_DAY)
+        other = client.post("/api/conversations").json()["id"]
+        client.portal.call(store.amap_pois.save, other, AMAP_POIS[0])
+        client.portal.call(
+            store.amap_pois.save, conversation, {**AMAP_POIS[1], "location": "120.126"}
         )
+        with pytest.raises(ModelRetry, match="garden, lake"):
+            client.portal.call(tools.display_itinerary, context, day)
+        assert client.portal.call(store.itineraries.get, conversation, day.date) is None
+
+        for poi in AMAP_POIS:
+            client.portal.call(store.amap_pois.save, conversation, poi)
+        result = client.portal.call(tools.display_itinerary, context, day)
         assert result == {"id": "with-map"}
         detail = client.get(f"/api/conversations/{conversation}").json()
-        assert detail["itineraries"][0]["items"][0]["map_stop"] == LAKE
+        assert detail["itineraries"][0]["items"][0] == {
+            **DAY["items"][0],
+            "start_time": "09:30:00",
+            "end_time": "12:00:00",
+            "amap_place_id": "lake",
+        }
 
         path = f"/api/conversations/{conversation}/itineraries/{MAP_DAY['date']}/map"
         response = client.get(path, params={"itinerary_id": "with-map"})
@@ -143,6 +163,17 @@ def test_itinerary_map_uses_saved_version_and_inline_points(app_factory):
         assert [stop["item_index"] for stop in stops] == [0, 2, 4]
         assert [stop["place"] for stop in stops] == [LAKE, GARDEN, LAKE]
         assert client.get(path, headers={"Authorization": ""}).status_code == 401
+        client.portal.call(
+            store.amap_pois.save,
+            conversation,
+            {**AMAP_POIS[0], "location": "120.1,30.2"},
+        )
+        refreshed = client.get(path, params={"itinerary_id": "with-map"}).json()
+        assert refreshed["stops"][0]["place"] == {
+            **LAKE,
+            "longitude": 120.1,
+            "latitude": 30.2,
+        }
 
         context.tool_call_id = "text-only"
         result = client.portal.call(

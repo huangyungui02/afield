@@ -31,7 +31,7 @@ export interface DayItinerary {
 		end_time?: string | null;
 		title: string;
 		description: string;
-		map_stop?: MapStop | null;
+		amap_place_id?: string | null;
 	}[];
 	notes: string | null;
 }

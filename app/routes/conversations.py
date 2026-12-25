@@ -130,15 +130,17 @@ async def get_itinerary_map(
     if itinerary.id != itinerary_id:
         raise HTTPException(409, "已有新版行程，请从新版卡片查看地图。")
 
+    places = await store.amap_pois.map_stops(conversation_id, itinerary.amap_place_ids)
     stops = [
         ItineraryMapStop(
             item_index=index,
             title=item.title,
             start_time=item.start_time,
-            place=item.map_stop,
+            place=place,
         )
         for index, item in enumerate(itinerary.items)
-        if item.map_stop is not None
+        if item.amap_place_id is not None
+        if (place := places.get(item.amap_place_id)) is not None
     ]
     response.headers["Cache-Control"] = "no-store"
     return ItineraryMap(stops=stops)

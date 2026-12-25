@@ -1,10 +1,12 @@
 """按对话缓存高德 POI 详情。"""
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db.tables import AmapPoi
+from app.models.itineraries import MapStop
 
 
 class AmapPoiStore:
@@ -43,3 +45,33 @@ class AmapPoiStore:
                     .order_by(AmapPoi.id)
                 )
             )
+
+    async def map_stops(
+        self, conversation_id: str, poi_ids: set[str]
+    ) -> dict[str, MapStop]:
+        if not poi_ids:
+            return {}
+        async with AsyncSession(self.engine) as session:
+            rows = await session.execute(
+                select(AmapPoi.id, AmapPoi.raw_data).where(
+                    AmapPoi.conversation_id == conversation_id, AmapPoi.id.in_(poi_ids)
+                )
+            )
+            stops = {}
+            for poi_id, data in rows:
+                location = data.get("location")
+                if not isinstance(location, str):
+                    continue
+                longitude, _, latitude = location.partition(",")
+                try:
+                    stops[poi_id] = MapStop.model_validate(
+                        {
+                            "amap_place_id": poi_id,
+                            "name": data.get("name"),
+                            "longitude": longitude,
+                            "latitude": latitude,
+                        }
+                    )
+                except ValidationError:
+                    continue
+            return stops

@@ -177,6 +177,27 @@ async def stream(messages, info):
         for p in m.parts
         if isinstance(p, UserPromptPart)
     )
+    if prompt == "行程地图测试":
+        from test_itineraries import MAP_DAY
+
+        last = messages[-1].parts[-1]
+        if isinstance(last, UserPromptPart):
+            yield {
+                0: DeltaToolCall(
+                    name="search_test_map", json_args="{}", tool_call_id="search-map"
+                )
+            }
+        elif last.tool_name == "search_test_map":
+            yield {
+                0: DeltaToolCall(
+                    name="display_itinerary",
+                    json_args=json.dumps(MAP_DAY),
+                    tool_call_id="map-itinerary",
+                )
+            }
+        else:
+            yield "可以继续告诉我想调整的内容。"
+        return
     if prompt in {"交通卡片测试", "交通换乘卡片测试"}:
         groups = TRANSPORT_OPTIONS if prompt == "交通卡片测试" else TRANSFER_OPTIONS
         last = messages[-1].parts[-1]
@@ -410,8 +431,8 @@ async def stream(messages, info):
                 )
             }
             return
-        if prompt in ("每日行程测试", "修改当天行程", "行程地图测试"):
-            from test_itineraries import DAY, MAP_DAY
+        if prompt in ("每日行程测试", "修改当天行程"):
+            from test_itineraries import DAY
 
             days = [
                 DAY,
@@ -424,8 +445,6 @@ async def stream(messages, info):
             ]
             if prompt == "修改当天行程":
                 days = [{**DAY, "title": "调整后的第一天"}]
-            elif prompt == "行程地图测试":
-                days = [MAP_DAY]
             yield "根据已确认的交通住宿，安排如下："
             for i, day in enumerate(days):
                 yield {
@@ -544,6 +563,15 @@ def create_ui_agent(settings, store, title):
     )
 
     TravelTools(store, settings).register_tools(agent)
+
+    @agent.tool
+    @DBOS.step()
+    async def search_test_map(ctx: RunContext[TravelRun]) -> list[str]:
+        from test_itineraries import AMAP_POIS
+
+        for poi in AMAP_POIS:
+            await store.amap_pois.save(ctx.deps.travel_id, poi)
+        return [poi["id"] for poi in AMAP_POIS]
 
     @agent.tool
     @DBOS.step()
