@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
+	import { onMount } from 'svelte';
+	import { Capacitor } from '@capacitor/core';
+	import { NativeNavigation } from '@capgo/capacitor-native-navigation';
 	import { ListChecks } from '@lucide/svelte';
 	import { ToggleGroup } from 'bits-ui';
 	import { api, type SelectionMap } from '#lib/api.js';
@@ -38,6 +41,20 @@
 	} = $props();
 	const desktop = new MediaQuery('(min-width: 768px)');
 	let open = $state(false);
+	onMount(() => {
+		if (Capacitor.getPlatform() !== 'ios' || !Capacitor.isPluginAvailable('NativeNavigation'))
+			return;
+		const listener = NativeNavigation.addListener('navbarItemTap', ({ id }) => {
+			if (id === 'travel-cart') open = true;
+		});
+		void listener.catch((cause) => console.warn('原生行程清单按钮初始化失败', cause));
+		return () => {
+			void listener.then(
+				(handle) => handle.remove(),
+				() => {}
+			);
+		};
+	});
 	let cart = $state<Cart>();
 	let loadFailed = $state(false);
 	let refresh = $state(0);
@@ -86,6 +103,7 @@
 
 <Sheet.Root bind:open>
 	<Sheet.Trigger
+		data-web-navigation
 		class={buttonVariants({
 			variant: 'ghost',
 			size: 'icon',

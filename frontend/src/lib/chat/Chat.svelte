@@ -135,6 +135,7 @@
 	</ChatViewport>
 	<Composer
 		class={detailOpen ? 'invisible' : undefined}
+		visible={!detailOpen}
 		busy={running}
 		onstop={stop}
 		onsend={send}

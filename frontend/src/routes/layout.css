@@ -121,6 +121,18 @@
 	}
 }
 
+.native-navigation [data-web-navigation] {
+	display: none;
+}
+
+.native-navigation [data-navigation-content] {
+	/* The native inset includes the status bar already reserved by the layout. */
+	padding-top: max(
+		3.75rem,
+		calc(var(--cap-native-navigation-top, 0px) - env(safe-area-inset-top) + 1rem)
+	);
+}
+
 @layer components {
 	.liquid-glass {
 		border: 1px solid var(--border);

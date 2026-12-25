@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Capacitor } from '@capacitor/core';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { NativeNavigation } from '@capgo/capacitor-native-navigation';
 	import { beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
 	// Register the custom element before Svelte creates the outlet in WebKit.
@@ -20,6 +21,25 @@
 	let displayedDetail = $state.raw<App.PageState['chatDetail']>();
 	let opening = false;
 	let animateBack = false;
+
+	function backFromDetail() {
+		if (animateBack || !page.state.chatDetail) return;
+		animateBack = true;
+		window.history.back();
+	}
+
+	onMount(() => {
+		if (Capacitor.getPlatform() !== 'ios' || !Capacitor.isPluginAvailable('NativeNavigation'))
+			return;
+		const listener = NativeNavigation.addListener('navbarBack', backFromDetail);
+		void listener.catch((cause) => console.warn('原生返回按钮初始化失败', cause));
+		return () => {
+			void listener.then(
+				(handle) => handle.remove(),
+				() => {}
+			);
+		};
+	});
 
 	$effect(() => {
 		const destination = page.state.chatDetail;
@@ -44,8 +64,7 @@
 
 		if (to.route.id === '/chat/[id]' && page.state.chatDetail) {
 			cancel();
-			animateBack = true;
-			window.history.back();
+			backFromDetail();
 			return;
 		}
 

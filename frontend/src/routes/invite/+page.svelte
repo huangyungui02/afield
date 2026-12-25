@@ -24,7 +24,10 @@
 	}
 </script>
 
-<section class="flex flex-1 items-start justify-center overflow-y-auto p-5 pt-24 sm:p-8 sm:pt-24">
+<section
+	data-navigation-content
+	class="flex flex-1 items-start justify-center overflow-y-auto p-5 pt-24 sm:p-8 sm:pt-24"
+>
 	<Card.Root class="w-full max-w-lg">
 		<Card.Header>
 			<Card.Title><h1 class="font-serif text-2xl text-primary">邀请好友</h1></Card.Title>

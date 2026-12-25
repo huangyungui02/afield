@@ -164,3 +164,101 @@ for (const platform of ['web', 'ios', 'android']) {
 		await expect(page).toHaveURL(chatUrl);
 	});
 }
+
+test('iOS 原生导航栏与旅行列表、行程清单和详情页同步', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.addInitScript(() => {
+		const callbacks = new Map<string, EventListener>();
+		let nextId = 0;
+		Object.assign(window, {
+			CapacitorCustomPlatform: { name: 'ios' },
+			Capacitor: {
+				PluginHeaders: [
+					{
+						name: 'SecureStorage',
+						methods: ['internalGetItem', 'internalSetItem'].map((name) => ({
+							name,
+							rtype: 'promise'
+						}))
+					},
+					{
+						name: 'NativeNavigation',
+						methods: [
+							{ name: 'configure', rtype: 'promise' },
+							{ name: 'setNavbar', rtype: 'promise' },
+							{ name: 'addListener', rtype: 'callback' },
+							{ name: 'removeListener', rtype: 'callback' }
+						]
+					}
+				],
+				nativePromise: async (
+					plugin: string,
+					method: string,
+					options: { data: string; hidden: boolean; title: string }
+				) => {
+					if (plugin === 'SecureStorage') {
+						if (method === 'internalSetItem') localStorage.setItem('afield.auth', options.data);
+						else return { data: localStorage.getItem('afield.auth') };
+					}
+					if (method === 'setNavbar') {
+						document.documentElement.dataset.navbarHidden = String(options.hidden);
+						document.documentElement.dataset.navbarTitle = options.title;
+					}
+					return {};
+				},
+				nativeCallback: (
+					_plugin: string,
+					method: string,
+					{ eventName, callbackId }: { eventName: string; callbackId: string },
+					callback: (detail: unknown) => void
+				) => {
+					if (method === 'removeListener') {
+						const listener = callbacks.get(callbackId);
+						if (listener) window.removeEventListener(eventName, listener);
+						callbacks.delete(callbackId);
+						return;
+					}
+					const id = String(++nextId);
+					const listener: EventListener = (event) => callback((event as CustomEvent).detail);
+					callbacks.set(id, listener);
+					window.addEventListener(eventName, listener);
+					return id;
+				}
+			}
+		});
+	});
+	const navbar = page.locator('html');
+	const itemTap = (id: string) =>
+		page.evaluate(
+			(id) => window.dispatchEvent(new CustomEvent('navbarItemTap', { detail: { id } })),
+			id
+		);
+	await page.goto('/');
+	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'false');
+	await expect(page.getByRole('button', { name: '打开旅行列表' })).toBeHidden();
+	await itemTap('travel-list');
+	await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeVisible();
+	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'true');
+	await page.keyboard.press('Escape');
+	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'false');
+
+	const composer = page.getByRole('textbox', { name: '旅行需求' });
+	await composer.fill('景点卡片测试');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	const detailLink = page.getByRole('link', { name: '查看桃坪羌寨详情' });
+	await expect(detailLink).toBeVisible();
+	await composer.fill('还想去河边散步');
+	const chatUrl = page.url();
+	await expect(page.getByRole('button', { name: '打开行程清单' })).toBeHidden();
+	await itemTap('travel-cart');
+	await expect(page.getByRole('dialog', { name: '行程清单' })).toBeVisible();
+	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'true');
+	await page.keyboard.press('Escape');
+	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'false');
+	await detailLink.click();
+	await expect(navbar).toHaveAttribute('data-navbar-title', '桃坪羌寨');
+	await expect(page.getByRole('link', { name: '返回对话' })).toBeHidden();
+	await page.evaluate(() => window.dispatchEvent(new CustomEvent('navbarBack')));
+	await expect(page).toHaveURL(chatUrl);
+	await expect(composer).toHaveValue('还想去河边散步');
+});

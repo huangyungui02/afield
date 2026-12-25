@@ -38,6 +38,7 @@
 
 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 sm:px-8">
 	<section
+		data-navigation-content
 		aria-labelledby="journey-heading"
 		class="mx-auto grid min-h-full max-w-md grid-rows-[minmax(0,0.55fr)_auto_auto_minmax(0,1fr)_auto] pt-20 md:max-w-2xl md:grid-rows-[1fr_auto_auto_auto_1.35fr] md:py-8 md:text-center"
 	>

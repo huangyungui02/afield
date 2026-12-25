@@ -3,6 +3,10 @@
 	import { asset, resolve } from '$app/paths';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+	import { NativeNavigation } from '@capgo/capacitor-native-navigation';
+	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		Ellipsis,
 		LogOut,
@@ -22,6 +26,7 @@
 	import * as RenameDialog from '#lib/components/ui/dialog/index.js';
 	import { api, logout, type Conversation } from '#lib/api.js';
 	import { forgetConversation } from '#lib/chat/cache.js';
+	import { setNativeOverlayOpen } from '#lib/chat/native-composer.js';
 	import type { LayoutProps } from './$types';
 	let { data, children }: LayoutProps = $props();
 	let isDetail = $derived(Boolean(page.state.chatDetail || page.params.itemId));
@@ -29,6 +34,113 @@
 	let title = $derived(
 		data.conversations.find((conversation) => conversation.id === page.params.id)?.title ?? '出走'
 	);
+	const desktop = new MediaQuery('(min-width: 768px)');
+	let nativeReady = $state(false);
+	let overlayOpen = $state(false);
+	setNativeOverlayOpen(() => overlayOpen || mobileOpen || Boolean(editing || deleting));
+	let nativeActive = $derived(nativeReady && !desktop.current && !data.standalone);
+	let detailTitle = $derived(
+		page.state.chatDetail
+			? 'poi' in page.state.chatDetail
+				? page.state.chatDetail.poi.name
+				: page.state.chatDetail.hotel.name
+			: (page.data.poi?.name ?? page.data.hotel?.name ?? '')
+	);
+
+	onMount(() => {
+		if (Capacitor.getPlatform() !== 'ios') return;
+		const navigationAvailable = Capacitor.isPluginAvailable('NativeNavigation');
+		if (!navigationAvailable && !Capacitor.isPluginAvailable('NativeComposer')) return;
+
+		// Bits UI portals mount beneath body, above the application content.
+		const overlaySelector =
+			'[data-slot="sheet-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="popover-content"]';
+		const updateOverlays = () => {
+			overlayOpen = Boolean(document.querySelector(overlaySelector));
+		};
+		const observer = new MutationObserver((records) => {
+			if (
+				records.some(({ addedNodes, removedNodes }) =>
+					[...addedNodes, ...removedNodes].some(
+						(node) =>
+							node instanceof Element &&
+							(node.matches(overlaySelector) || node.querySelector(overlaySelector))
+					)
+				)
+			)
+				updateOverlays();
+		});
+		observer.observe(document.body, { childList: true, subtree: true });
+		updateOverlays();
+		if (!navigationAvailable) return () => observer.disconnect();
+
+		let disposed = false;
+		const listeners: PluginListenerHandle[] = [];
+		async function setup() {
+			try {
+				await NativeNavigation.configure({ enabled: true, contentInsetMode: 'css' });
+				listeners.push(
+					await NativeNavigation.addListener('navbarItemTap', ({ id }) => {
+						if (id === 'travel-list') mobileOpen = true;
+					})
+				);
+				listeners.push(
+					await NativeNavigation.addListener('navbarBack', () => {
+						if (page.params.id && isDetail && !page.state.chatDetail)
+							void goto(resolve('/chat/[id]', { id: page.params.id }));
+					})
+				);
+				if (disposed) {
+					for (const listener of listeners) void listener.remove();
+				} else nativeReady = true;
+			} catch (cause) {
+				console.warn('原生导航栏初始化失败', cause);
+				for (const listener of listeners) void listener.remove();
+				void NativeNavigation.configure({ enabled: false }).catch(() => {});
+			}
+		}
+		void setup();
+		return () => {
+			disposed = true;
+			observer.disconnect();
+			for (const listener of listeners) void listener.remove();
+			void NativeNavigation.configure({ enabled: false }).catch(() => {});
+		};
+	});
+
+	$effect(() => {
+		if (!nativeReady) return;
+		void NativeNavigation.setNavbar({
+			hidden: !nativeActive || overlayOpen || mobileOpen || Boolean(editing || deleting),
+			title: isDetail ? detailTitle : title,
+			transparent: true,
+			backButton: { visible: isDetail, title: '返回对话', display: 'icon' },
+			leftItems: isDetail
+				? []
+				: [
+						{
+							id: 'travel-list',
+							accessibilityLabel: '打开旅行列表',
+							icon: { ios: { sfSymbol: 'line.3.horizontal' } }
+						}
+					],
+			rightItems:
+				!isDetail && page.route.id === '/chat/[id]'
+					? [
+							{
+								id: 'travel-cart',
+								accessibilityLabel: '打开行程清单',
+								icon: { ios: { sfSymbol: 'checklist' } }
+							}
+						]
+					: [],
+			colors: { tint: '#465d43', foreground: '#303d30' }
+		}).catch((cause) => {
+			console.warn('原生导航栏更新失败', cause);
+			nativeReady = false;
+			void NativeNavigation.configure({ enabled: false }).catch(() => {});
+		});
+	});
 	let editing = $state<string | null>(null);
 	let draftTitle = $state('');
 	let saving = $state(false);
@@ -188,7 +300,12 @@
 {#if data.standalone}
 	{@render children()}
 {:else}
-	<div class="flex h-dvh w-full overflow-hidden pt-[env(safe-area-inset-top)]">
+	<div
+		class={[
+			'flex h-dvh w-full overflow-hidden pt-[env(safe-area-inset-top)]',
+			nativeActive && 'native-navigation'
+		]}
+	>
 		<aside
 			class="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:block"
 		>
@@ -197,6 +314,7 @@
 		<div class="relative flex min-w-0 flex-1 flex-col overflow-hidden">
 			<header
 				hidden={isDetail}
+				data-web-navigation
 				class="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-3 px-4 pt-4 md:hidden"
 			>
 				<Button

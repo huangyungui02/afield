@@ -54,6 +54,7 @@
 </script>
 
 <section
+	data-navigation-content
 	aria-labelledby="preference-title"
 	class="min-h-0 flex-1 overflow-y-auto px-6 pt-24 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8 md:pt-20"
 >

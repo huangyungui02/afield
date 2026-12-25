@@ -49,6 +49,7 @@
 	class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-8"
 >
 	<div
+		data-navigation-content
 		{@attach follow}
 		class="mx-auto flex max-w-2xl flex-col gap-6 pt-20 pb-[calc(var(--composer-height,5.5rem)+1.5rem)] sm:pt-24 md:pt-8"
 	>

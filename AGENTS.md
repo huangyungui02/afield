@@ -12,6 +12,7 @@
 - 保持代码简洁，优先官方示例、API 和集成，避免重复实现框架已有能力。使用前核对已安装版本；[PydanticAI 官方参考](https://pydantic.dev/docs/ai/llms.txt)。
 - 不为测试方便牺牲正式代码的简洁性，不添加仅供测试使用的可选参数、注入入口、分支或抽象。测试替身与依赖替换放在测试侧，优先使用 pytest fixture、monkeypatch、框架原生测试机制和官方测试模型；正式代码的扩展点必须有实际业务需求。
 - 前端位于 frontend，使用 Svelte 5 + TypeScript + SvelteKit，样式使用 Tailwind CSS 和 shadcn-svelte，使用静态 SPA 构建与客户端路由；聊天使用官方 AI SDK，不自行实现流协议。后端位于 `app/`，使用 FastAPI 与官方 `VercelAIAdapter`，只提供 API。运行容器版时由 Caddy 托管静态 SPA，前端也可打包为个人 iOS App。本地用 `just up` 启动整套容器，用 `just logs` 查看日志，用 `just down` 停止容器。热重载开发用 `just dev`，在 Docker 中启动 PostgreSQL 并应用迁移，再在宿主机启动 Vite 和 Uvicorn。用 `just migrate` 单独更新本地数据库。生产环境用 `just prod-up`、`just prod-logs` 和 `just prod-down` 管理。业务 API 使用 PyJWT 签发的 JWT 令牌对和数据库登录会话，按用户隔离，模型及旅游服务密钥只留在后端。
+- iOS App 采用 Native Shell + 单 WebView 架构。导航栏、Tab Bar、Sheet 和聊天输入框等交互优先使用系统原生组件与材质，通过 Capacitor 插件接入。SvelteKit 负责路由、页面内容及业务状态，Web 端使用对应的 Svelte 组件。
 - 历史由后端 PostgreSQL 管理，使用官方 Harness `PostgresConversationStore`。业务数据使用 SQLAlchemy AsyncSession，和会话存储共用 `TravelStore` 持有的 asyncpg 连接池；浏览器提交的历史不能替代服务端记录。
 - MCP 使用官方 `MCP` capability；高德 MCP 仅挂载到地图 Agent，通过工具白名单开放地点搜索、周边搜索、ID 详情和路线规划。飞猪查询使用 Harness `Skills` 及其内置的 `read_skill_file` 读取随应用发布的上游 Skill 和参考文档，由专用工具 `call_flyai` 统一执行 CLI。
 - 飞猪查询成功后，按上游返回结构直接保存和读取结果，无需额外清洗或校验。需要附加本地标识时保留原有字段，展示所需的格式化在渲染时处理。
