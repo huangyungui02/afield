@@ -1,21 +1,11 @@
 <script lang="ts">
-	import { Capacitor, registerPlugin } from '@capacitor/core';
 	import { ArrowUpRight, MapPin, X } from '@lucide/svelte';
 	import { apiUrl } from '#lib/api.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { amapPlaceUrl, loadMapSdk, type ItineraryMapInstance } from '#lib/maps.js';
 
-	interface NativeMapPlugin {
-		openPlace(options: {
-			name: string;
-			address?: string;
-			latitude: number;
-			longitude: number;
-		}): Promise<void>;
-	}
-
-	const NativeMap = registerPlugin<NativeMapPlugin>('NativeMap');
+	import { NativeMap, nativeMapAvailable } from '#lib/native-map.js';
 
 	type Place = {
 		name: string;
@@ -41,7 +31,7 @@
 
 	function openMap() {
 		if (!location) return;
-		if (Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('NativeMap')) {
+		if (nativeMapAvailable()) {
 			void NativeMap.openPlace({
 				name: place.name,
 				...(place.address ? { address: place.address } : {}),

@@ -136,3 +136,92 @@ for (const mobile of [false, true]) {
 		await expect(open).toHaveCount(0);
 	});
 }
+
+test('iOS 行程地图传递完整行程并支持原生关闭和 Web 回退', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.addInitScript(() => {
+		Object.assign(window, {
+			CapacitorCustomPlatform: { name: 'ios' },
+			Capacitor: {
+				PluginHeaders: [
+					{
+						name: 'SecureStorage',
+						methods: ['internalGetItem', 'internalSetItem'].map((name) => ({
+							name,
+							rtype: 'promise'
+						}))
+					},
+					{ name: 'NativeMap', methods: [{ name: 'openItinerary', rtype: 'promise' }] }
+				],
+				nativePromise: async (plugin: string, method: string, options: { data: string }) => {
+					if (plugin === 'SecureStorage') {
+						if (method === 'internalSetItem') localStorage.setItem('afield.auth', options.data);
+						else return { data: localStorage.getItem('afield.auth') };
+					}
+					if (plugin === 'NativeMap') {
+						document.documentElement.dataset.nativeItinerary = JSON.stringify(options);
+						return await new Promise((resolve, reject) => {
+							window.addEventListener(
+								'test:map-close',
+								(event) => {
+									delete document.documentElement.dataset.nativeItinerary;
+									if ((event as CustomEvent).detail === 'failed')
+										reject(new Error('Native map unavailable'));
+									else resolve({ useWeb: (event as CustomEvent).detail === 'web' });
+								},
+								{ once: true }
+							);
+						});
+					}
+					return {};
+				}
+			}
+		});
+	});
+	let sdkRequests = 0;
+	await page.route(amapScript, async (route) => {
+		sdkRequests += 1;
+		await route.fulfill({ contentType: 'application/javascript', body: offlineMap });
+	});
+	const conversation = await (await page.request.post('/api/conversations')).json();
+	await page.goto(`/chat/${conversation.id}`);
+	await page.getByRole('textbox', { name: '旅行需求' }).fill('行程地图测试');
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	const open = page.getByRole('button', { name: '查看地图' });
+	const shell = page.locator('html');
+	await open.click();
+	await expect(shell).toHaveAttribute('data-native-itinerary', /西湖/);
+	const payload = JSON.parse((await shell.getAttribute('data-native-itinerary'))!);
+	expect(payload.items).toHaveLength(5);
+	expect(payload.items[0]).toMatchObject({
+		title: '西湖散步',
+		time: '09:30–12:00',
+		place: { name: '西湖' }
+	});
+	expect(payload.items[1].place).toBeUndefined();
+	expect(payload.items[4].place.id).toBe(payload.items[0].place.id);
+	await expect(open).toBeDisabled();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	expect(sdkRequests).toBe(0);
+	await page.evaluate(() => window.dispatchEvent(new CustomEvent('test:map-close')));
+	await expect(open).toBeEnabled();
+	await open.click();
+	await expect(shell).toHaveAttribute('data-native-itinerary', /西湖/);
+	await page.evaluate(() =>
+		window.dispatchEvent(new CustomEvent('test:map-close', { detail: 'failed' }))
+	);
+	await expect(page.getByRole('dialog').getByLabel('高德行程地图').getByRole('button')).toHaveCount(
+		2
+	);
+	expect(sdkRequests).toBe(1);
+	await page.getByRole('button', { name: '关闭地图' }).click();
+	await open.click();
+	await expect(shell).toHaveAttribute('data-native-itinerary', /西湖/);
+	await page.evaluate(() =>
+		window.dispatchEvent(new CustomEvent('test:map-close', { detail: 'web' }))
+	);
+	await expect(page.getByRole('dialog').getByLabel('高德行程地图').getByRole('button')).toHaveCount(
+		2
+	);
+	expect(sdkRequests).toBe(1);
+});

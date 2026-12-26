@@ -6,7 +6,8 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NativeMapPlugin"
     let jsName = "NativeMap"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "openPlace", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openPlace", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openItinerary", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func openPlace(_ call: CAPPluginCall) {
@@ -37,9 +38,35 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func openItinerary(_ call: CAPPluginCall) {
+        guard let title = call.getString("title"),
+              let date = call.getString("date"),
+              let rawItems = call.getArray("items"),
+              let data = try? JSONSerialization.data(withJSONObject: rawItems),
+              let items = try? JSONDecoder().decode([ItineraryMapItem].self, from: data) else {
+            call.reject("Invalid itinerary")
+            return
+        }
+
+        DispatchQueue.main.async {
+            guard let presenter = self.bridge?.viewController,
+                  presenter.presentedViewController == nil,
+                  presenter.viewIfLoaded?.window != nil else {
+                call.reject("Missing available view controller")
+                return
+            }
+            let controller = ItineraryMapViewController(title: title, date: date, items: items) { useWeb in
+                call.resolve(["useWeb": useWeb])
+            }
+            let navigation = UINavigationController(rootViewController: controller)
+            navigation.modalPresentationStyle = .fullScreen
+            presenter.present(navigation, animated: true)
+        }
+    }
+
     // AMap returns GCJ-02 coordinates; Apple MapKit expects WGS-84 and applies its own
     // offset on mainland China map tiles, so invert GCJ-02 before passing coordinates to MapKit.
-    private static func gcj02ToWgs84(latitude: Double, longitude: Double) -> CLLocationCoordinate2D {
+    static func gcj02ToWgs84(latitude: Double, longitude: Double) -> CLLocationCoordinate2D {
         guard isInChina(latitude: latitude, longitude: longitude) else {
             return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
         }

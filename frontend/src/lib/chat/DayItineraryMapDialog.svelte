@@ -12,12 +12,15 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { itineraryMarkers, loadMapSdk, type ItineraryMapInstance } from '#lib/maps.js';
+	import { nativeMapAvailable, openNativeItinerary } from '#lib/native-map.js';
 	import Markdown from './Markdown.svelte';
 
 	let { conversationId, itinerary }: { conversationId: string; itinerary: SavedDayItinerary } =
 		$props();
 	const dialogId = $props.id();
 	let open = $state(false);
+	let openingNative = $state(false);
+	let nativeTrigger = $state<HTMLButtonElement | null>(null);
 	let data = $state.raw<ItineraryMapData>();
 	const placesByIndex = $derived(new Map(data?.stops.map((stop) => [stop.item_index, stop.place])));
 	let requestError = $state<ApiError | Error>();
@@ -56,6 +59,29 @@
 			request?.abort();
 			data = undefined;
 			selection = undefined;
+		}
+	}
+
+	async function openNativeMap() {
+		if (openingNative) return;
+		openingNative = true;
+		try {
+			await loadStops();
+			if (request?.signal.aborted) return;
+			if (data) {
+				const result = await openNativeItinerary(itinerary, data);
+				if (request?.signal.aborted) return;
+				if (!result?.useWeb) {
+					data = undefined;
+					return;
+				}
+			}
+			open = true;
+		} catch (error) {
+			console.warn('原生行程地图打开失败', error);
+			if (!request?.signal.aborted) open = true;
+		} finally {
+			openingNative = false;
 		}
 	}
 
@@ -113,16 +139,35 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={changeOpen}>
-	<Dialog.Trigger>
-		{#snippet child({ props })}
-			<Button {...props} variant="outline" size="sm">
-				<MapPin data-icon="inline-start" />查看地图
-			</Button>
-		{/snippet}
-	</Dialog.Trigger>
+	{#if nativeMapAvailable()}
+		<Button
+			bind:ref={nativeTrigger}
+			variant="outline"
+			size="sm"
+			aria-haspopup="dialog"
+			disabled={openingNative}
+			onclick={openNativeMap}
+		>
+			<MapPin data-icon="inline-start" />查看地图
+		</Button>
+	{:else}
+		<Dialog.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="outline" size="sm">
+					<MapPin data-icon="inline-start" />查看地图
+				</Button>
+			{/snippet}
+		</Dialog.Trigger>
+	{/if}
 	<Dialog.Content
 		class="max-sm:h-dvh max-sm:max-w-full max-sm:grid-rows-[minmax(0,1fr)] max-sm:rounded-none max-sm:px-0 max-sm:pt-[calc(1rem+env(safe-area-inset-top))] max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:ring-0 sm:max-h-[90dvh] sm:max-w-4xl"
 		showCloseButton={false}
+		onCloseAutoFocus={(event) => {
+			if (nativeTrigger) {
+				event.preventDefault();
+				nativeTrigger.focus();
+			}
+		}}
 	>
 		<div class="flex min-h-0 flex-col gap-3 sm:gap-4">
 			<Dialog.Header class="flex-row items-start justify-between gap-3 text-left max-sm:px-4">
