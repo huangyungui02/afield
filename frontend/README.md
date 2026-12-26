@@ -4,7 +4,7 @@
 
 ## 本地开发
 
-在宿主机安装 Bash、Python 3.14+、uv、Node.js 22.18+ 和 pnpm 10，并按[本地启动说明](../README.md#本地启动)配置 Docker、just 与 `.env`。若通过 Corepack 管理 pnpm，先运行 `corepack enable`。从仓库根目录运行以下命令。
+在宿主机安装 Bash、Python 3.14+、uv、Node.js 24+ 和 pnpm 10，并按[本地启动说明](../README.md#本地启动)配置 Docker、just 与 `.env`。若通过 Corepack 管理 pnpm，先运行 `corepack enable`。从仓库根目录运行以下命令。
 
 ```bash
 just install

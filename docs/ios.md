@@ -29,7 +29,7 @@ CORS_ORIGINS=["capacitor://localhost"]
 
 ## 配置和构建客户端
 
-需要 macOS、Xcode 和已安装的 iOS SDK，以及 Node.js 22.18+ 和 pnpm 10。工程使用 Capacitor 8 和 Swift Package Manager，首次编译需要下载 Swift 依赖。
+需要 macOS、Xcode 27+ 和已安装的 iOS SDK，以及 Node.js 24+ 和 pnpm 10。工程使用 Capacitor 9 和 Swift Package Manager，支持 iOS 16+，首次编译会从本地 npm 依赖编译 Capacitor 源码。
 
 ```bash
 pnpm --dir frontend install --frozen-lockfile
