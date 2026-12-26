@@ -18,7 +18,7 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let address = call.getString("address")
-        let coordinate = CLLocationCoordinate2D.fromGCJ02(latitude: latitude, longitude: longitude)
+        let coordinate = CLLocationCoordinate2D.fromAMap(latitude: latitude, longitude: longitude)
 
         DispatchQueue.main.async {
             guard let presenter = self.bridge?.viewController else {

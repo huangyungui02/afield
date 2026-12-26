@@ -10,7 +10,7 @@ struct ItineraryMapItem: Decodable {
         let longitude: Double
 
         var coordinate: CLLocationCoordinate2D {
-            CLLocationCoordinate2D.fromGCJ02(latitude: latitude, longitude: longitude)
+            CLLocationCoordinate2D.fromAMap(latitude: latitude, longitude: longitude)
         }
     }
 
