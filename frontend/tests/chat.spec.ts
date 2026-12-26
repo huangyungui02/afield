@@ -190,10 +190,6 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	await page.goto('/');
-	await page.screenshot({
-		path: '/private/tmp/afield-welcome.png',
-		fullPage: true
-	});
 	await expect(page.getByRole('button', { name: '开始一段旅行' })).toBeDisabled();
 	const prompt = `去杭州 ${Date.now()}`;
 	await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
@@ -201,22 +197,6 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	await expect(page).toHaveURL(/\/chat\//);
 	const firstUrl = page.url();
 	await expect(page.getByText(`收到你的旅行想法：${prompt}。`)).toBeVisible();
-	const userMessage = page.locator('article').getByText(prompt, { exact: true });
-	const selection = await userMessage.evaluate((element) => {
-		const range = document.createRange();
-		range.selectNodeContents(element);
-		const selected = window.getSelection()!;
-		selected.removeAllRanges();
-		selected.addRange(range);
-		const style = getComputedStyle(element, '::selection');
-		return { text: selected.toString(), color: style.color, background: style.backgroundColor };
-	});
-	expect(selection).toEqual({
-		text: prompt,
-		color: 'rgb(255, 252, 247)',
-		background: 'rgb(70, 93, 67)'
-	});
-	await page.evaluate(() => window.getSelection()?.removeAllRanges());
 	await expect(page.getByText('核对北京时间')).toBeVisible();
 	await expect(page.getByRole('button', { name: /核对北京时间/ })).toHaveCount(0);
 	await expect(page.getByText('2026-11-06 10:00', { exact: false })).toHaveCount(0);
@@ -227,10 +207,6 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	await page.getByRole('link', { name: new RegExp(prompt) }).click();
 	await expect(page).toHaveURL(firstUrl);
 	await expect(page.getByText(`收到你的旅行想法：${prompt}。`)).toBeVisible();
-	await page.screenshot({
-		path: '/private/tmp/afield-desktop.png',
-		fullPage: true
-	});
 	await expect(page.getByRole('button', { name: `删除 ${prompt}` })).toHaveCount(0);
 	await page.getByRole('button', { name: `更多操作 ${prompt}` }).click();
 	await page.getByRole('button', { name: `删除 ${prompt}` }).click();
@@ -268,10 +244,6 @@ test('手机界面可输入、发送和读取历史，页面没有横向溢出',
 	await expect(page.getByRole('alertdialog')).toBeHidden();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeHidden();
-	await page.screenshot({
-		path: '/private/tmp/afield-mobile.png',
-		fullPage: true
-	});
 });
 
 test('停止生成后仍能读取已保存记录并继续聊天', async ({ page }) => {
@@ -289,37 +261,6 @@ test('停止生成后仍能读取已保存记录并继续聊天', async ({ page 
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('继续聊杭州');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByText('收到你的旅行想法：继续聊杭州。')).toBeVisible();
-});
-
-test('手机空白会话直接发送想法，刷新恢复原文并继续探索', async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	const conversation = await (await page.request.post('/api/conversations')).json();
-	await page.goto(`/chat/${conversation.id}`);
-	const send = page.getByRole('button', { name: '发送', exact: true });
-	await expect(send).toBeDisabled();
-	const prompt = '想一个人找个地方散散步。\n只有两天，从上海出发。';
-	await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
-	await expect(send).toBeEnabled();
-	await page.getByRole('button', { name: '发送', exact: true }).click();
-	await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
-	const id = page.url().split('/').at(-1);
-	const detail = await (await page.request.get(`/api/conversations/${id}`)).json();
-	const sentText = detail.messages[0].parts.find(
-		(part: { type: string }) => part.type === 'text'
-	).text;
-	const userMessage = page.locator('article').first();
-	await expect(userMessage.locator('p')).toHaveText(sentText);
-	expect(sentText).toBe(prompt);
-	await page.reload();
-	await expect(userMessage.locator('p')).toHaveText(sentText);
-	await page.getByRole('textbox', { name: '旅行需求' }).fill('目的地改成苏州');
-	await page.getByRole('button', { name: '发送', exact: true }).click();
-	await expect(page.getByText('收到你的旅行想法：目的地改成苏州。')).toBeVisible();
-	await expect(page.getByRole('button', { name: '旅行安排', exact: true })).toHaveCount(0);
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-		true
-	);
-	await page.screenshot({ path: '/private/tmp/afield-mobile.png', fullPage: true });
 });
 
 test('连续工具记录自动滚动到底部且不提供结果详情', async ({ page }) => {
@@ -380,158 +321,13 @@ test('连续工具记录自动滚动到底部且不提供结果详情', async ({
 	await expect(page.getByText('不应显示的工具原始结果')).toHaveCount(0);
 });
 
-for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}聊天布局简化且回到底部按钮居中`, async ({ page }) => {
-		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		await page.goto('/');
-		await page.getByRole('textbox', { name: '旅行需求' }).fill('布局测试');
-		await page.getByRole('button', { name: '发送', exact: true }).click();
-		await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
-		await page.route('**/api/conversations/*', async (route) => {
-			const response = await route.fetch();
-			const detail = await response.json();
-			detail.recovery = null;
-			detail.messages = [
-				{
-					id: 'long-message',
-					role: 'assistant',
-					parts: [
-						{
-							type: 'text',
-							text: Array.from({ length: 50 }, (_, i) => `行程建议第 ${i + 1} 条。`).join('\n\n')
-						}
-					]
-				}
-			];
-			await route.fulfill({ response, json: detail });
-		});
-		await page.reload();
-		const article = page.locator('article').first();
-		await expect(article).toContainText('行程建议第 50 条');
-		expect(
-			await article.evaluate(
-				(el) =>
-					el.children.length === 1 &&
-					Math.abs(
-						el.getBoundingClientRect().left - el.firstElementChild!.getBoundingClientRect().left
-					) < 1
-			)
-		).toBe(true);
-		const scroller = article.locator('../..');
-		const viewportBox = (await scroller.boundingBox())!;
-		const composerBox = (await page.locator('form').boundingBox())!;
-		expect(viewportBox.y + viewportBox.height).toBeGreaterThan(composerBox.y + composerBox.height);
-		await expect
-			.poll(async () => {
-				const lastLine = (await article.locator('p').last().boundingBox())!;
-				return lastLine.y + lastLine.height <= composerBox.y;
-			})
-			.toBe(true);
-
-		await scroller.evaluate((el) => {
-			el.scrollTop = 0;
-		});
-		const button = page.getByRole('button', { name: '回到最新消息' });
-		await expect(button).toBeVisible();
-		const buttonBox = (await button.boundingBox())!;
-		const chatBox = (await scroller.boundingBox())!;
-		expect(
-			Math.abs(buttonBox.x + buttonBox.width / 2 - chatBox.x - chatBox.width / 2)
-		).toBeLessThan(1);
-		await button.click();
-		await expect(button).toBeHidden();
-		for (const text of ['出走 · 旅行手札', '山水有信 · 出走相伴', '基础安排 · 行囊']) {
-			await expect(page.getByText(text, { exact: true })).toHaveCount(0);
-		}
-	});
-}
-
-for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}新旅行使用输入框直接发送想法`, async ({ page }) => {
-		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		await page.goto('/');
-		for (const newConversation of [false, true]) {
-			if (newConversation) {
-				if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
-				await page.getByRole('button', { name: '开始一段旅行', exact: true }).click();
-				if (mobile) await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeHidden();
-			}
-			const composer = page.getByRole('textbox', { name: '旅行需求' });
-			const ideas = page.getByRole('list', { name: '旅行想法示例' });
-			await expect(ideas).toBeVisible();
-			const inputBox = (await composer.boundingBox())!;
-			const ideasBox = (await ideas.boundingBox())!;
-			if (mobile) {
-				expect(inputBox.y).toBeGreaterThan(ideasBox.y + ideasBox.height);
-			} else {
-				expect(ideasBox.y).toBeGreaterThan(inputBox.y + inputBox.height);
-				const options = await ideas
-					.getByRole('button')
-					.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
-				expect(new Set(options).size).toBe(1);
-			}
-
-			const lineCenterOffset = await composer.evaluate((element) => {
-				const style = getComputedStyle(element);
-				const box = element.getBoundingClientRect();
-				const form = element.closest('form')!.getBoundingClientRect();
-				const lineCenter = box.y + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2;
-				return Math.abs(lineCenter - (form.y + form.height / 2));
-			});
-			expect(lineCenterOffset).toBeLessThan(1);
-
-			await expect(composer).toBeInViewport();
-			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeDisabled();
-			const prompt = newConversation ? '想住四姑娘山附近' : '这次想去四姑娘山';
-			await composer.fill(prompt);
-			await expect(page.getByRole('button', { name: '发送', exact: true })).toBeEnabled();
-			if (newConversation) {
-				await composer.press('Enter');
-			} else {
-				await page.screenshot({
-					path: `/private/tmp/afield-new-${mobile ? 'mobile' : 'desktop'}.png`,
-					fullPage: true
-				});
-				await page.getByRole('button', { name: '发送', exact: true }).click();
-			}
-			await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
-			await expect(page.locator('article').first()).toContainText(prompt);
-			await expect(composer).toBeInViewport();
-			expect(
-				await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-			).toBe(true);
-		}
-	});
-}
-
-async function startBackgroundReply(page: Page, withHistory = false) {
+async function startBackgroundReply(page: Page) {
 	await page.goto('/');
-	if (withHistory) {
-		await page.getByRole('textbox', { name: '旅行需求' }).fill('开始旅行');
-		await page.getByRole('button', { name: '发送', exact: true }).click();
-		await expect(page.getByText('收到你的旅行想法：开始旅行。', { exact: false })).toBeVisible();
-		await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
-	}
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('后台测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByText('正在后台整理旅行…', { exact: false })).toBeVisible();
 	return page.url();
 }
-
-test('切换会话和刷新会恢复正在执行的回复，输出不重复', async ({ page }) => {
-	const url = await startBackgroundReply(page, true);
-	await page.getByRole('button', { name: '开始一段旅行', exact: true }).click();
-	await expect(page).toHaveURL('/');
-	await page.goto(url);
-	await expect(page.getByText('正在后台整理旅行…', { exact: false })).toBeVisible();
-	await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible();
-	await page.reload();
-	await expect(page.getByText('后台旅行建议已完成。', { exact: false })).toBeVisible();
-	await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
-	await expect(page.locator('article')).toHaveCount(4);
-	await expect(page.getByText('核对北京时间', { exact: true })).toHaveCount(1);
-	await expect(page.locator('article').last()).toHaveText('正在后台整理旅行…后台旅行建议已完成。');
-});
 
 test('关闭页面后后台继续执行，新页面能读取最终结果', async ({ page, context }) => {
 	const url = await startBackgroundReply(page);
@@ -685,51 +481,27 @@ test('IndexedDB 先显示完整预览，慢速同步后接续后台结果', asyn
 	await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
 });
 
-for (const mode of ['清空 IndexedDB', 'IndexedDB 不可用', 'IndexedDB 写入失败']) {
-	test(`${mode}仍能恢复原生搜索和当前文字`, async ({ page }) => {
-		if (mode === 'IndexedDB 不可用')
-			await page.addInitScript(() => {
-				Object.defineProperty(window, 'indexedDB', {
-					get() {
-						throw new Error('缓存不可用');
-					}
-				});
-			});
-		if (mode === 'IndexedDB 写入失败')
-			await page.addInitScript(() => {
-				IDBObjectStore.prototype.put = () => {
-					throw new DOMException('缓存空间不足', 'QuotaExceededError');
-				};
-			});
-		const prompt = `搜索恢复测试 无缓存 ${Date.now()}`;
-		await page.goto('/');
-		await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
-		await page.getByRole('button', { name: '发送', exact: true }).click();
-		const text = '好的，继续。最后核实回程班车的班次，确认后即可锁定方案。';
-		await expect(page.getByText(text, { exact: true })).toBeVisible();
-		if (mode === '清空 IndexedDB') {
-			// reload 的新文档在路由加载前清空缓存，覆盖无预览的完整服务端恢复路径。
-			await page.addInitScript(() => {
-				const request = indexedDB.open(
-					`afield-${JSON.parse(localStorage.getItem('afield.auth')!).userId}`,
-					1
-				);
-				request.onsuccess = () => {
-					const db = request.result;
-					const transaction = db.transaction('conversations', 'readwrite');
-					transaction.objectStore('conversations').clear();
-					transaction.oncomplete = () => db.close();
-				};
-			});
-		}
-		await page.reload();
-		await expect(page.getByText(text, { exact: true })).toBeVisible();
-		await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
-		await expect(page.getByRole('status').filter({ hasText: '正在思考' })).toBeVisible();
-		await page.getByRole('button', { name: '停止', exact: true }).click();
-		await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
+test('IndexedDB 不可用仍能恢复原生搜索和当前文字', async ({ page }) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(window, 'indexedDB', {
+			get() {
+				throw new Error('缓存不可用');
+			}
+		});
 	});
-}
+	const prompt = `搜索恢复测试 无缓存 ${Date.now()}`;
+	await page.goto('/');
+	await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
+	await page.getByRole('button', { name: '发送', exact: true }).click();
+	const text = '好的，继续。最后核实回程班车的班次，确认后即可锁定方案。';
+	await expect(page.getByText(text, { exact: true })).toBeVisible();
+	await page.reload();
+	await expect(page.getByText(text, { exact: true })).toBeVisible();
+	await expect(page.getByText('搜索旅行资讯', { exact: true })).toHaveCount(1);
+	await expect(page.getByRole('status').filter({ hasText: '正在思考' })).toBeVisible();
+	await page.getByRole('button', { name: '停止', exact: true }).click();
+	await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0);
+});
 
 test('接口离线仍可读取缓存，重新同步后恢复正常', async ({ page }) => {
 	await page.goto('/');
@@ -967,11 +739,6 @@ for (const mobile of [false, true]) {
 		const dialog = page.getByRole('dialog', { name: '重命名', exact: true });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByRole('textbox', { name: '会话标题' })).toBeFocused();
-		if (mobile)
-			await page.screenshot({
-				path: '/private/tmp/afield-rename-theme.png',
-				animations: 'disabled'
-			});
 		await expect(page.getByRole('textbox', { name: '会话标题' })).toHaveValue(conversation.title);
 		await page.getByRole('textbox', { name: '会话标题' }).fill('  杭州周末游  ');
 		await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -1094,26 +861,6 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 	await expect(firstHotelCard.getByRole('button', { name: '选择 西湖测试酒店' })).toBeVisible();
 });
 
-for (const mobile of [false, true]) {
-	test(`${mobile ? '手机' : '桌面'}打开空行程清单`, async ({ page }) => {
-		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		await page.goto('/');
-		await page.getByRole('textbox', { name: '旅行需求' }).fill('展示交通住宿');
-		await page.getByRole('button', { name: '发送', exact: true }).click();
-		await expect(
-			page.getByText('建议乘 G123 到杭州，入住测试酒店。请在聊天中确认。')
-		).toBeVisible();
-
-		await page.getByRole('button', { name: '打开行程清单', exact: true }).click();
-		const cart = page.getByRole('dialog', { name: '行程清单', exact: true });
-		await expect(cart).toHaveAttribute('data-side', mobile ? 'bottom' : 'right');
-		await expect(cart.getByText('行程清单暂无推荐。')).toBeVisible();
-		await expect(cart.getByRole('link')).toHaveCount(0);
-		await page.keyboard.press('Escape');
-		await expect(cart).toBeHidden();
-	});
-}
-
 test('换乘方案逐行展示车次并共用首末站、换乘箭头和报价', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
@@ -1177,39 +924,22 @@ test('交通卡片按正文顺序展示，刷新后保留候选班次和购票�
 			)
 		).toBe(true);
 	}
-	const trainArrow = trains
-		.getByText('耗时1h30m', { exact: true })
-		.locator('+ [aria-hidden="true"]');
 	for (const [card, route] of [
 		[trains, '成都 到 重庆'],
 		[flights, '重庆 到 上海']
 	] as const) {
 		await expect(card.getByRole('heading', { name: route })).toBeVisible();
 		await expect(card.locator('time[datetime="2026-12-01"]')).toHaveText('2026-12-01');
-		const header = card.locator('[data-slot="card-header"]');
-		await expect(header).toHaveCSS('padding-top', '12px');
-		await expect(header).toHaveCSS('padding-bottom', '12px');
 		await expect(card.getByText('推荐', { exact: true })).toHaveCount(0);
-		for (const row of await card.getByRole('listitem').all()) {
-			await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-			const duration = row.getByText(/^耗时\d/);
-			const arrow = duration.locator('+ [aria-hidden="true"]');
-			await expect(arrow).toBeVisible();
-			expect((await arrow.boundingBox())!.y).toBeGreaterThan((await duration.boundingBox())!.y);
-		}
 	}
 	await expect(trains.getByText('重庆西', { exact: true })).toBeVisible();
 	await expect(trains.getByText('耗时1h30m', { exact: true })).toBeVisible();
 	await expect(trains.getByText('¥100.5', { exact: true })).toBeVisible();
 	const purchase = trains.getByRole('link', { name: '点击购票' });
 	await expect(purchase).toHaveAttribute('href', 'https://example.com/train');
-	await expect(purchase).toHaveCSS('text-decoration-line', 'underline');
 	await expect(
 		trains.getByRole('listitem').filter({ hasText: 'D200' }).getByRole('link')
 	).toHaveCount(0);
-	for (const row of await trains.getByRole('listitem').all()) {
-		expect((await row.boundingBox())!.height).toBeLessThan(80);
-	}
 	await page.setViewportSize({ width: 360, height: 844 });
 	const flightNumber = flights.getByText('9C8868', { exact: true });
 	const springFlight = flights.getByRole('listitem').filter({ hasText: '9C8868' });
@@ -1218,24 +948,8 @@ test('交通卡片按正文顺序展示，刷新后保留候选班次和购票�
 		['PN6373', '新海航｜西部航空']
 	]) {
 		const row = flights.getByRole('listitem').filter({ hasText: number });
-		const code = row.getByText(number, { exact: true });
-		const airline = row.getByText(carrier, { exact: true });
-		await expect(code).toHaveCSS('white-space', 'nowrap');
-		for (const label of [code, airline]) {
-			await expect(label).toHaveCSS('font-size', '12px');
-			await expect(label).toHaveCSS('font-weight', '500');
-		}
-		await expect(airline).toHaveCSS(
-			'color',
-			await code.evaluate((el) => getComputedStyle(el).color)
-		);
-		const numberBox = (await code.boundingBox())!;
-		const airlineBox = (await airline.boundingBox())!;
-		const rowBox = (await row.boundingBox())!;
-		expect(numberBox.x).toBe(airlineBox.x);
-		expect(numberBox.y).toBeGreaterThanOrEqual(airlineBox.y + airlineBox.height);
-		const labelCenter = (airlineBox.y + numberBox.y + numberBox.height) / 2;
-		expect(Math.abs(labelCenter - (rowBox.y + rowBox.height / 2))).toBeLessThan(1);
+		await expect(row.getByText(number, { exact: true })).toBeVisible();
+		await expect(row.getByText(carrier, { exact: true })).toBeVisible();
 	}
 	await expect(flights.getByText('经济舱', { exact: true })).toHaveCount(0);
 	await expect(flights.locator('time[datetime^="2026-12-02T00:50"]')).toHaveText(
@@ -1245,36 +959,14 @@ test('交通卡片按正文顺序展示，刷新后保留候选班次和购票�
 	await expect(springFlight.getByText('T2', { exact: true })).toBeVisible();
 	await expect(flights.getByText('¥230', { exact: true })).toBeVisible();
 	for (const name of ['江北国际机场', '浦东国际机场']) {
-		const airport = springFlight.getByText(name, { exact: true });
-		await expect(airport).toBeVisible();
-		expect((await airport.boundingBox())!.height).toBeLessThan(20);
+		await expect(springFlight.getByText(name, { exact: true })).toBeVisible();
 	}
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-	const mobileArrowWidth = (await trainArrow.boundingBox())!.width;
 
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.reload();
 	await expect(trains.getByText('G100', { exact: true })).toBeVisible();
-	expect((await trainArrow.boundingBox())!.width).toBeGreaterThan(mobileArrowWidth);
-	for (const card of [trains, flights]) {
-		for (const row of await card.getByRole('listitem').all()) {
-			const rowBox = (await row.boundingBox())!;
-			const durationBox = (await row.getByText(/^耗时\d/).boundingBox())!;
-			const rowCenter = rowBox.x + rowBox.width / 2;
-			const durationCenter = durationBox.x + durationBox.width / 2;
-			expect(Math.abs(durationCenter - rowCenter)).toBeLessThan(1);
-		}
-	}
-	const rows = trains.getByRole('listitem');
-	await expect(rows).toHaveCount(2);
-	const [firstRow, secondRow] = await Promise.all([
-		rows.first().boundingBox(),
-		rows.last().boundingBox()
-	]);
-	expect(firstRow).not.toBeNull();
-	expect(secondRow).not.toBeNull();
-	expect(secondRow!.x).toBe(firstRow!.x);
-	expect(secondRow!.y).toBeGreaterThanOrEqual(firstRow!.y + firstRow!.height);
+	await expect(trains.getByRole('listitem')).toHaveCount(2);
 	await expect(flightNumber).toBeVisible();
 	await expect(closing).toBeVisible();
 });

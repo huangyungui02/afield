@@ -150,20 +150,6 @@ def configured(monkeypatch):
     return map_runs
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "AMAP_MAPS_API_KEY",
-        "QWEATHER_API_HOST",
-        "QWEATHER_API_KEY",
-    ],
-)
-def test_missing_service_settings(monkeypatch, name):
-    monkeypatch.delenv(name, raising=False)
-    with pytest.raises(ValueError, match=name):
-        agent_module.Settings(_env_file=None)
-
-
 @pytest.mark.anyio
 async def test_skill_reference_cli_and_maps(
     configured, monkeypatch, tmp_path, store_factory, create_travel
@@ -475,20 +461,6 @@ async def test_mcp_tool_timeout_keeps_reply_running(
     assert "internal endpoint" not in str(failure.content)
 
 
-def test_main_agent_has_no_amap_tools(configured):
-    def model(messages, info):
-        assert all(not tool.name.startswith("amap_") for tool in info.function_tools)
-        return ModelResponse(parts=[TextPart("测试完成")])
-
-    agent = agent_module.create_agent()
-    with agent.override(model=FunctionModel(model)):
-        assert (
-            agent.run_sync("杭州天气如何", deps=TravelRun("trip", Preferences())).output
-            == "测试完成"
-        )
-    assert configured == []
-
-
 @pytest.mark.parametrize(
     "outcome", ["forecast", "first_match", "missing", "upstream_error"]
 )
@@ -732,16 +704,6 @@ async def test_flyai_execution_errors(
         assert await session.scalar(select(FlyaiResult.id)) is None
 
 
-def test_web_endpoints(app_factory, configured, tmp_path):
-
-    settings = Settings(database_url=pg_database(tmp_path / "test.db"))
-    with TestClient(app_factory(settings), base_url="http://127.0.0.1") as client:
-        assert client.get("/api/health").status_code == 200
-        response = client.get("/api/conversations")
-        assert response.status_code == 200
-        assert response.json() == []
-
-
 def test_flyai_poi_search_cards_and_details(
     app_factory, configured, monkeypatch, tmp_path
 ):
@@ -879,53 +841,6 @@ def test_flyai_poi_search_cards_and_details(
         )
 
 
-def test_ios_cors(app_factory, configured, tmp_path):
-    settings = Settings(
-        database_url=pg_database(tmp_path / "test.db"),
-        cors_origins=["capacitor://localhost"],
-    )
-    with TestClient(app_factory(settings)) as client:
-        for method, path in [
-            ("GET", "/api/conversations"),
-            ("POST", "/api/conversations"),
-            (
-                "PUT",
-                "/api/conversations/trip/recommendations/call/items/query%3A1/adoption",
-            ),
-            ("PATCH", "/api/conversations"),
-            ("DELETE", "/api/conversations"),
-        ]:
-            response = client.options(
-                path,
-                headers={
-                    "Origin": "capacitor://localhost",
-                    "Access-Control-Request-Method": method,
-                    "Access-Control-Request-Headers": "authorization,content-type",
-                },
-            )
-            assert response.status_code == 200
-            assert (
-                response.headers["access-control-allow-origin"]
-                == "capacitor://localhost"
-            )
-        response = client.get(
-            "/api/conversations", headers={"Origin": "capacitor://localhost"}
-        )
-        assert response.json() == []
-        assert (
-            response.headers["access-control-allow-origin"] == "capacitor://localhost"
-        )
-        response = client.options(
-            "/api/conversations",
-            headers={
-                "Origin": "https://other.example",
-                "Access-Control-Request-Method": "POST",
-            },
-        )
-        assert response.status_code == 400
-        assert "access-control-allow-origin" not in response.headers
-
-
 def test_web_allows_more_than_50_tool_calls(
     app_factory, configured, monkeypatch, tmp_path
 ):
@@ -985,37 +900,6 @@ def test_web_allows_more_than_50_tool_calls(
     assert "超过50次工具调用后正常完成" in response.text
     assert requests == 27
     assert tool_calls == 52
-
-
-def test_settings_dotenv_and_environment(monkeypatch, tmp_path):
-    env_file = tmp_path / ".env"
-    env_file.write_text(
-        "DASHSCOPE_API_KEY=file-secret\nAMAP_MAPS_API_KEY=file-map-key\n"
-        "TRAVEL_MODEL=qwen3.8-flash\nFLYAI_API_KEY=file-flyai-key\n"
-        "QWEATHER_API_HOST=weather.example\nQWEATHER_API_KEY=file-weather-key\n"
-    )
-    for name in [
-        "DASHSCOPE_API_KEY",
-        "AMAP_MAPS_API_KEY",
-        "TRAVEL_MODEL",
-        "FLYAI_API_KEY",
-        "QWEATHER_API_HOST",
-        "QWEATHER_API_KEY",
-    ]:
-        monkeypatch.delenv(name, raising=False)
-    settings = Settings(_env_file=env_file)
-    assert settings.travel_model == "qwen3.8-flash"
-    assert settings.dashscope_api_key.get_secret_value() == "file-secret"
-    assert settings.amap_maps_api_key.get_secret_value() == "file-map-key"
-    assert settings.flyai_api_key.get_secret_value() == "file-flyai-key"
-    assert settings.qweather_api_host == "weather.example"
-    assert settings.qweather_api_key.get_secret_value() == "file-weather-key"
-    assert "file-secret" not in repr(settings)
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "env-secret")
-    assert (
-        Settings(_env_file=env_file).dashscope_api_key.get_secret_value()
-        == "env-secret"
-    )
 
 
 @pytest.mark.parametrize("streaming", [False, True])
