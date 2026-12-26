@@ -112,6 +112,28 @@ for (const platform of ['web', 'ios', 'android']) {
 				.toBe(true);
 			const touch = await context.newCDPSession(page);
 			await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+			const detailPage = page.locator('cap-router-outlet > div').last();
+			const detailOffset = () =>
+				detailPage.evaluate(
+					(element) =>
+						element.getBoundingClientRect().left -
+						element.parentElement!.getBoundingClientRect().left
+				);
+			// A short, stationary swipe settles back to the detail without consuming history.
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchStart',
+				touchPoints: [{ x: 10, y: 130 }]
+			});
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ x: 85, y: 130 }]
+			});
+			await expect.poll(detailOffset).toBeGreaterThan(40);
+			await page.waitForTimeout(150);
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await expect.poll(() => detailOffset().then(Math.abs)).toBeLessThan(1);
+			await expect(detailHeading).toBeVisible();
+			await expect(page).toHaveURL(/\/pois\/search-pois:1$/);
 			await touch.send('Input.dispatchTouchEvent', {
 				type: 'touchStart',
 				touchPoints: [{ x: 10, y: 130 }]

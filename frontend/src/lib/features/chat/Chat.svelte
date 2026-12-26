@@ -3,16 +3,16 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { isToolUIPart } from 'ai';
-	import { Conversation } from '#lib/chat/conversation.svelte.js';
-	import type { LoadedConversation } from '#lib/chat/cache.js';
+	import { Conversation } from './conversation.svelte.js';
+	import type { LoadedConversation } from '#lib/features/conversations/cache.js';
 	import { api } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import Message from './Message.svelte';
 	import ChatViewport from './ChatViewport.svelte';
-	import Composer from './Composer.svelte';
-	import Cart from './Cart.svelte';
-	import { RecommendationSelections } from './selections.svelte.js';
+	import Composer from '#lib/features/chat/composer/Composer.svelte';
+	import Cart from '#lib/features/itinerary/Cart.svelte';
+	import { RecommendationSelections } from '#lib/features/recommendations/selections.svelte.js';
 	import { questionCard } from './questions.js';
 	let { loaded, detailOpen }: { loaded: LoadedConversation; detailOpen: boolean } = $props();
 	const selections = new RecommendationSelections(

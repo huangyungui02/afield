@@ -1,4 +1,4 @@
-import { listConversations } from '#lib/chat/cache.js';
+import { listConversations } from '#lib/features/conversations/cache.js';
 import { ApiError, currentLogin } from '#lib/api.js';
 import { error, redirect } from '@sveltejs/kit';
 import type { LayoutLoad } from './$types';

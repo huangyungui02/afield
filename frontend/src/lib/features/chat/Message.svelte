@@ -2,14 +2,20 @@
 	import { isToolUIPart, type UIMessage } from 'ai';
 	import type { DayItinerary, Detail, SavedDayItinerary } from '#lib/api.js';
 	import ToolActivity from './ToolActivity.svelte';
-	import Markdown from './Markdown.svelte';
-	import DayItineraryCard from './DayItineraryCard.svelte';
-	import PoiCard, { type PoiCard as PoiCardData } from './PoiCard.svelte';
-	import ProductCard, { type ProductCard as ProductCardData } from './ProductCard.svelte';
+	import Markdown from '#lib/components/Markdown.svelte';
+	import DayItineraryCard from '#lib/features/itinerary/DayItineraryCard.svelte';
+	import PoiCard, {
+		type PoiCard as PoiCardData
+	} from '#lib/features/recommendations/PoiCard.svelte';
+	import ProductCard, {
+		type ProductCard as ProductCardData
+	} from '#lib/features/recommendations/ProductCard.svelte';
 	import QuestionCard from './QuestionCard.svelte';
-	import TransportCards, { type TransportCards as TransportOptions } from './TransportCards.svelte';
-	import HotelCards, { type HotelCard } from './HotelCards.svelte';
-	import type { RecommendationSelections } from './selections.svelte.js';
+	import TransportCards, {
+		type TransportCards as TransportOptions
+	} from '#lib/features/recommendations/TransportCards.svelte';
+	import HotelCards, { type HotelCard } from '#lib/features/recommendations/HotelCards.svelte';
+	import type { RecommendationSelections } from '#lib/features/recommendations/selections.svelte.js';
 	import type { questionCard } from './questions.js';
 	let {
 		message,

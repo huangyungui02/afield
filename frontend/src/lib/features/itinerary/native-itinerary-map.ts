@@ -1,28 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { ItineraryMapData, SavedDayItinerary } from '#lib/api.js';
-
-interface NativeMapPlugin {
-	openPlace(options: {
-		name: string;
-		address?: string;
-		latitude: number;
-		longitude: number;
-	}): Promise<void>;
-	openItinerary(options: {
-		title: string;
-		date: string;
-		items: {
-			title: string;
-			time: string;
-			description: string;
-			place?: { id: string; name: string; latitude: number; longitude: number };
-		}[];
-	}): Promise<{ useWeb: boolean }>;
-}
-
-export const NativeMap = registerPlugin<NativeMapPlugin>('NativeMap');
-export const nativeMapAvailable = () =>
-	Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('NativeMap');
+import { NativeMap } from '#lib/native/map.js';
 
 export function openNativeItinerary(itinerary: SavedDayItinerary, data: ItineraryMapData) {
 	const places = new Map(data.stops.map(({ item_index, place }) => [item_index, place]));

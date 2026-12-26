@@ -1,8 +1,12 @@
 import type { UIMessage } from 'ai';
 import { Chat } from '@ai-sdk/svelte';
 import { api, ApiError, type Detail } from '#lib/api.js';
-import { cacheConversation, forgetConversation, type LoadedConversation } from './cache';
-import { ConversationTransport } from './transport';
+import {
+	cacheConversation,
+	forgetConversation,
+	type LoadedConversation
+} from '#lib/features/conversations/cache.js';
+import { ConversationTransport } from './transport.js';
 
 // A mounted conversation owns its subscription; the server owns the running reply.
 export class Conversation {

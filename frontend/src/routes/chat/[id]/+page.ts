@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { loadConversation } from '#lib/chat/cache.js';
+import { loadConversation } from '#lib/features/conversations/cache.js';
 import { ApiError } from '#lib/api.js';
 import type { PageLoad } from './$types';
 

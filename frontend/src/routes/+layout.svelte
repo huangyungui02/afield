@@ -4,8 +4,8 @@
 	import { page } from '$app/state';
 	import { Menu } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import TravelSidebar from '#lib/components/travel-sidebar/TravelSidebar.svelte';
-	import { createNativeShell } from '#lib/native-shell.svelte.js';
+	import TravelSidebar from '#lib/features/conversations/TravelSidebar.svelte';
+	import { createNativeShell } from '#lib/native/shell.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();

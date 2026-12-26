@@ -1,7 +1,8 @@
+import { iosPluginAvailable } from '#lib/native/platform.js';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { type PluginListenerHandle } from '@capacitor/core';
 import { NativeNavigation } from '@capgo/capacitor-native-navigation';
 import { createContext, onMount } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
@@ -31,9 +32,8 @@ export function createNativeShell(options: {
 	);
 
 	onMount(() => {
-		if (Capacitor.getPlatform() !== 'ios') return;
-		const navigationAvailable = Capacitor.isPluginAvailable('NativeNavigation');
-		if (!navigationAvailable && !Capacitor.isPluginAvailable('NativeComposer')) return;
+		const navigationAvailable = iosPluginAvailable('NativeNavigation');
+		if (!navigationAvailable && !iosPluginAvailable('NativeComposer')) return;
 
 		// Bits UI portals mount beneath body, above the application content.
 		const overlaySelector =

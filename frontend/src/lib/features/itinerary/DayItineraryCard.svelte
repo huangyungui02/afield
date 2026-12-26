@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { SavedDayItinerary } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import DayItineraryMapDialog from './DayItineraryMapDialog.svelte';
-	import Markdown from './Markdown.svelte';
+	import ItineraryMap from './ItineraryMap.svelte';
+	import Markdown from '#lib/components/Markdown.svelte';
 
 	let {
 		itinerary,
@@ -41,7 +41,7 @@
 		{#if replaced}
 			<Badge variant="outline">已有新版行程</Badge>
 		{:else if normalized.items.some((item) => item.amap_place_id != null)}
-			<DayItineraryMapDialog {conversationId} itinerary={normalized} />
+			<ItineraryMap {conversationId} itinerary={normalized} />
 		{/if}
 	</header>
 	<ol class="flex flex-col gap-5 border-l border-border pl-4">

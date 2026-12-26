@@ -10,7 +10,7 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { api, type Conversation } from '#lib/api.js';
-	import { forgetConversation } from '#lib/chat/cache.js';
+	import { forgetConversation } from './cache.js';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 	let action = $state<{ kind: 'rename' | 'delete'; conversation: Conversation } | null>(null);

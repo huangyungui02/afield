@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { NativeSheet } from './native-sheet.js';
+	import { NativeSheet } from '#lib/native/sheet.js';
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 	const id = $props.id();

@@ -3,7 +3,7 @@
 	import { goto, invalidate } from '$app/navigation';
 	import { api, type Conversation } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import Composer from '#lib/chat/Composer.svelte';
+	import Composer from '#lib/features/chat/composer/Composer.svelte';
 
 	const inspirations = [
 		'想找个安静的地方放空两天。',

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowLeft, ArrowUpRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
-	import PlaceLocation from '#lib/components/PlaceLocation.svelte';
+	import PlaceLocation from '#lib/features/maps/PlaceLocation.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageData } from './$types';
 

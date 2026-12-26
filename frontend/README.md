@@ -32,4 +32,4 @@ pnpm --dir frontend exec playwright install chromium
 TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres pnpm --dir frontend test:e2e
 ```
 
-页面位于 `src/routes/`，聊天功能位于 `src/lib/chat/`，共享组件位于 `src/lib/components/`。个人 iOS 客户端的构建步骤见 [iOS 使用说明](../docs/ios.md)。
+页面位于 `src/routes/`，业务组件及状态按功能组织在 `src/lib/features/`，共享组件位于 `src/lib/components/`。Capacitor 桥接位于 `src/lib/native/`，Swift 原生组件位于 `ios/App/App/Native/`。个人 iOS 客户端的构建步骤见 [iOS 使用说明](../docs/ios.md)。

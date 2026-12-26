@@ -2,7 +2,7 @@ import type { MapStop, ItineraryMapStop } from '#lib/api.js';
 
 type LngLat = [number, number];
 
-export interface ItineraryMapInstance {
+export interface AMapInstance {
 	add(markers: Marker[]): void;
 	setFitView(markers: Marker[], immediately: boolean, padding: number[], maxZoom: number): void;
 	setCenter(position: LngLat): void;
@@ -21,11 +21,11 @@ interface ItineraryMarker {
 	firstIndex: number;
 }
 
-interface AMap {
+export interface AMap {
 	Map: new (
 		container: HTMLElement,
 		options: { viewMode: '2D'; center?: LngLat; zoom?: number }
-	) => ItineraryMapInstance;
+	) => AMapInstance;
 	Marker: new (options: {
 		position: LngLat;
 		content: HTMLElement;

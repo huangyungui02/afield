@@ -1,18 +1,22 @@
 <script lang="ts">
+	import { iosPluginAvailable } from '#lib/native/platform.js';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { onMount } from 'svelte';
-	import { Capacitor } from '@capacitor/core';
 	import { NativeNavigation } from '@capgo/capacitor-native-navigation';
 	import { ListChecks } from '@lucide/svelte';
 	import { ToggleGroup } from 'bits-ui';
 	import { api, type SelectionMap } from '#lib/api.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
-	import NativeSheetControls from '#lib/components/ui/sheet/native-sheet-controls.svelte';
-	import HotelCards, { type HotelCard } from './HotelCards.svelte';
-	import ProductCard, { type ProductCard as ProductCardData } from './ProductCard.svelte';
-	import type { RecommendationSelections } from './selections.svelte.js';
-	import TransportCards, { type TransportCards as TransportCard } from './TransportCards.svelte';
+	import NativeSheetControls from './NativeSheetControls.svelte';
+	import HotelCards, { type HotelCard } from '#lib/features/recommendations/HotelCards.svelte';
+	import ProductCard, {
+		type ProductCard as ProductCardData
+	} from '#lib/features/recommendations/ProductCard.svelte';
+	import type { RecommendationSelections } from '#lib/features/recommendations/selections.svelte.js';
+	import TransportCards, {
+		type TransportCards as TransportCard
+	} from '#lib/features/recommendations/TransportCards.svelte';
 
 	type Group =
 		| {
@@ -42,14 +46,9 @@
 	} = $props();
 	const desktop = new MediaQuery('(min-width: 768px)');
 	let open = $state(false);
-	let nativeSheet = $derived(
-		!desktop.current &&
-			Capacitor.getPlatform() === 'ios' &&
-			Capacitor.isPluginAvailable('NativeSheet')
-	);
+	let nativeSheet = $derived(!desktop.current && iosPluginAvailable('NativeSheet'));
 	onMount(() => {
-		if (Capacitor.getPlatform() !== 'ios' || !Capacitor.isPluginAvailable('NativeNavigation'))
-			return;
+		if (!iosPluginAvailable('NativeNavigation')) return;
 		const listener = NativeNavigation.addListener('navbarItemTap', ({ id }) => {
 			if (id === 'travel-cart') open = true;
 		});

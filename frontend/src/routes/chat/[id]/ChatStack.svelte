@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { iosPluginAvailable } from '#lib/native/platform.js';
 	import { Capacitor } from '@capacitor/core';
 	import { onMount, untrack } from 'svelte';
 	import { NativeNavigation } from '@capgo/capacitor-native-navigation';
@@ -7,8 +8,8 @@
 	// Register the custom element before Svelte creates the outlet in WebKit.
 	import '@capgo/capacitor-transitions';
 	import type { CapRouterOutlet } from '@capgo/capacitor-transitions';
-	import Chat from '#lib/chat/Chat.svelte';
-	import type { LoadedConversation } from '#lib/chat/cache.js';
+	import Chat from '#lib/features/chat/Chat.svelte';
+	import type { LoadedConversation } from '#lib/features/conversations/cache.js';
 	import PoiDetail from './pois/[itemId]/+page.svelte';
 	import HotelDetail from './hotels/[itemId]/+page.svelte';
 
@@ -17,7 +18,6 @@
 		Capacitor.isNativePlatform() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const swipeGesture = motion && Capacitor.getPlatform() === 'ios' ? 'auto' : 'false';
 	let outlet: CapRouterOutlet | undefined;
-	let chatPage: HTMLElement;
 	let displayedDetail = $state.raw<App.PageState['chatDetail']>();
 	let opening = false;
 	let animateBack = false;
@@ -29,8 +29,7 @@
 	}
 
 	onMount(() => {
-		if (Capacitor.getPlatform() !== 'ios' || !Capacitor.isPluginAvailable('NativeNavigation'))
-			return;
+		if (!iosPluginAvailable('NativeNavigation')) return;
 		const listener = NativeNavigation.addListener('navbarBack', backFromDetail);
 		void listener.catch((cause) => console.warn('原生返回按钮初始化失败', cause));
 		return () => {
@@ -49,11 +48,9 @@
 		} else if (untrack(() => displayedDetail)) {
 			// Keep the outgoing detail mounted until the outlet has popped it.
 			// A committed edge swipe has already played the return animation.
-			const animations = chatPage.getAnimations();
 			const duration = motion && (animateBack || swipeGesture === 'false') ? undefined : 0;
 			animateBack = false;
 			void outlet?.pop({ duration }).then(() => {
-				for (const animation of animations) animation.cancel();
 				if (!page.state.chatDetail) displayedDetail = undefined;
 			});
 		}
@@ -113,13 +110,10 @@
 >
 	<div
 		class="chat-page isolate flex h-full min-h-0 flex-col bg-background"
-		inert={Boolean(displayedDetail)}
-		aria-hidden={Boolean(displayedDetail)}
-		{@attach (node) => {
-			chatPage = node;
-		}}
+		inert={Boolean(page.state.chatDetail)}
+		aria-hidden={Boolean(page.state.chatDetail)}
 	>
-		<Chat {loaded} detailOpen={Boolean(page.state.chatDetail)} />
+		<Chat {loaded} detailOpen={Boolean(displayedDetail)} />
 	</div>
 	{#if displayedDetail}
 		{#key displayedDetail}

@@ -21,6 +21,11 @@
 		95BFD7352FE994020072D4E8 /* NativeComposerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BFD7342FE994020072D4E8 /* NativeComposerPlugin.swift */; };
 		95BFD7372FE994030072D4E8 /* NativeSheetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BFD7362FE994030072D4E8 /* NativeSheetPlugin.swift */; };
 		95BFD7392FE994040072D4E8 /* ItineraryMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BFD7382FE994040072D4E8 /* ItineraryMapViewController.swift */; };
+		AFE200000000000000000001 /* NativeShellViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000001 /* NativeShellViewController.swift */; };
+		AFE200000000000000000002 /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000002 /* ComposerView.swift */; };
+		AFE200000000000000000003 /* ItineraryStopList.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000003 /* ItineraryStopList.swift */; };
+		AFE200000000000000000004 /* PlaceMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000004 /* PlaceMapViewController.swift */; };
+		AFE200000000000000000005 /* MapCoordinates.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000005 /* MapCoordinates.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +45,11 @@
 		95BFD7362FE994030072D4E8 /* NativeSheetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSheetPlugin.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		95BFD7382FE994040072D4E8 /* ItineraryMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItineraryMapViewController.swift; sourceTree = "<group>"; };
+		AFE100000000000000000001 /* NativeShellViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShellViewController.swift; sourceTree = "<group>"; };
+		AFE100000000000000000002 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
+		AFE100000000000000000003 /* ItineraryStopList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItineraryStopList.swift; sourceTree = "<group>"; };
+		AFE100000000000000000004 /* PlaceMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceMapViewController.swift; sourceTree = "<group>"; };
+		AFE100000000000000000005 /* MapCoordinates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCoordinates.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,11 +85,7 @@
 			isa = PBXGroup;
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
-				95BFD7302FE994000072D4E8 /* FlyAIBookingPlugin.swift */,
-				95BFD7322FE994010072D4E8 /* NativeMapPlugin.swift */,
-				95BFD7382FE994040072D4E8 /* ItineraryMapViewController.swift */,
-				95BFD7342FE994020072D4E8 /* NativeComposerPlugin.swift */,
-				95BFD7362FE994030072D4E8 /* NativeSheetPlugin.swift */,
+				AFE300000000000000000000 /* Native */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -90,6 +96,63 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		AFE300000000000000000001 /* Booking */ = {
+			isa = PBXGroup;
+			children = (
+				95BFD7302FE994000072D4E8 /* FlyAIBookingPlugin.swift */,
+			);
+			path = Booking;
+			sourceTree = "<group>";
+		};
+		AFE300000000000000000002 /* Map */ = {
+			isa = PBXGroup;
+			children = (
+				95BFD7322FE994010072D4E8 /* NativeMapPlugin.swift */,
+				AFE100000000000000000005 /* MapCoordinates.swift */,
+				AFE100000000000000000004 /* PlaceMapViewController.swift */,
+				95BFD7382FE994040072D4E8 /* ItineraryMapViewController.swift */,
+				AFE100000000000000000003 /* ItineraryStopList.swift */,
+			);
+			path = Map;
+			sourceTree = "<group>";
+		};
+		AFE300000000000000000003 /* Composer */ = {
+			isa = PBXGroup;
+			children = (
+				95BFD7342FE994020072D4E8 /* NativeComposerPlugin.swift */,
+				AFE100000000000000000002 /* ComposerView.swift */,
+			);
+			path = Composer;
+			sourceTree = "<group>";
+		};
+		AFE300000000000000000004 /* Sheet */ = {
+			isa = PBXGroup;
+			children = (
+				95BFD7362FE994030072D4E8 /* NativeSheetPlugin.swift */,
+			);
+			path = Sheet;
+			sourceTree = "<group>";
+		};
+		AFE300000000000000000005 /* Shell */ = {
+			isa = PBXGroup;
+			children = (
+				AFE100000000000000000001 /* NativeShellViewController.swift */,
+			);
+			path = Shell;
+			sourceTree = "<group>";
+		};
+		AFE300000000000000000000 /* Native */ = {
+			isa = PBXGroup;
+			children = (
+				AFE300000000000000000001 /* Booking */,
+				AFE300000000000000000002 /* Map */,
+				AFE300000000000000000003 /* Composer */,
+				AFE300000000000000000004 /* Sheet */,
+				AFE300000000000000000005 /* Shell */,
+			);
+			path = Native;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -175,7 +238,12 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				AFE200000000000000000001 /* NativeShellViewController.swift in Sources */,
+				AFE200000000000000000002 /* ComposerView.swift in Sources */,
+				AFE200000000000000000003 /* ItineraryStopList.swift in Sources */,
 				95BFD7312FE994000072D4E8 /* FlyAIBookingPlugin.swift in Sources */,
+				AFE200000000000000000004 /* PlaceMapViewController.swift in Sources */,
+				AFE200000000000000000005 /* MapCoordinates.swift in Sources */,
 				95BFD7332FE994010072D4E8 /* NativeMapPlugin.swift in Sources */,
 				95BFD7392FE994040072D4E8 /* ItineraryMapViewController.swift in Sources */,
 				95BFD7352FE994020072D4E8 /* NativeComposerPlugin.swift in Sources */,

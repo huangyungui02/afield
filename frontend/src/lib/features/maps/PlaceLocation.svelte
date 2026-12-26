@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { ArrowUpRight, MapPin, X } from '@lucide/svelte';
-	import { apiUrl } from '#lib/api.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { amapPlaceUrl, loadMapSdk, type ItineraryMapInstance } from '#lib/maps.js';
-
-	import { NativeMap, nativeMapAvailable } from '#lib/native-map.js';
+	import { amapPlaceUrl, type AMap } from './maps.js';
+	import WebMap from './WebMap.svelte';
+	import { NativeMap, nativeMapAvailable } from '#lib/native/map.js';
 
 	type Place = {
 		name: string;
@@ -15,8 +14,6 @@
 	};
 	let { place }: { place: Place } = $props();
 	let mapOpen = $state(false);
-	let mapStatus = $state<'loading' | 'ready' | 'failed'>('loading');
-	let mapAttempt = $state(0);
 	let location = $derived.by(() => {
 		const { longitude, latitude, name } = place;
 		if (longitude == null || latitude == null) return null;
@@ -43,51 +40,21 @@
 		mapOpen = true;
 	}
 
-	function mountMap(container: HTMLElement) {
+	function configurePlaceMap(sdk: AMap) {
 		const snapshot = location;
-		if (!snapshot) return;
-		const serviceHost = new URL('/_AMapService', new URL(apiUrl(''), window.location.href)).href;
-		let disposed = false;
-		let instance: ItineraryMapInstance | undefined;
-		mapStatus = 'loading';
-		const timer = setTimeout(() => (mapStatus = 'failed'), 15_000);
-
-		void loadMapSdk(serviceHost)
-			.then((sdk) => {
-				if (disposed) return;
-				const position: [number, number] = [snapshot.longitude, snapshot.latitude];
-				const activeMap = new sdk.Map(container, {
-					viewMode: '2D',
-					center: position,
-					zoom: 15
-				});
-				instance = activeMap;
-				const content = document.createElement('span');
-				content.className =
-					'block size-4 rounded-full border-2 border-card bg-primary shadow ring-4 ring-primary/25';
-				const marker = new sdk.Marker({
-					position,
+		if (!snapshot) return { markers: [] };
+		const content = document.createElement('span');
+		content.className =
+			'block size-4 rounded-full border-2 border-card bg-primary shadow ring-4 ring-primary/25';
+		return {
+			markers: [
+				new sdk.Marker({
+					position: [snapshot.longitude, snapshot.latitude],
 					content,
 					title: snapshot.name,
 					anchor: 'center'
-				});
-				activeMap.on('complete', () => {
-					if (disposed) return;
-					clearTimeout(timer);
-					mapStatus = 'ready';
-				});
-				activeMap.add([marker]);
-			})
-			.catch(() => {
-				if (disposed) return;
-				clearTimeout(timer);
-				mapStatus = 'failed';
-			});
-
-		return () => {
-			disposed = true;
-			clearTimeout(timer);
-			instance?.destroy();
+				})
+			]
 		};
 	}
 </script>
@@ -139,29 +106,15 @@
 						</div>
 					</Dialog.Header>
 					{#if mapOpen}
-						<div class="relative min-h-0 overflow-hidden bg-muted">
-							{#key mapAttempt}
-								<div
-									class="size-full"
-									aria-label={`${place.name}的高德地图`}
-									{@attach mountMap}
-								></div>
-							{/key}
-							{#if mapStatus !== 'ready'}
-								<div class="absolute inset-0 grid place-items-center bg-muted p-4">
-									{#if mapStatus === 'failed'}
-										<div class="flex flex-col items-center gap-3" role="status">
-											<p>地图加载失败</p>
-											<Button variant="outline" size="sm" onclick={() => (mapAttempt += 1)}>
-												重试地图
-											</Button>
-										</div>
-									{:else}
-										<p role="status">正在加载地图…</p>
-									{/if}
-								</div>
-							{/if}
-						</div>
+						<WebMap
+							label={`${place.name}的高德地图`}
+							options={{
+								viewMode: '2D',
+								center: [location.longitude, location.latitude],
+								zoom: 15
+							}}
+							configure={configurePlaceMap}
+						/>
 					{/if}
 				</Dialog.Content>
 			</Dialog.Root>
