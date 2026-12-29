@@ -1,6 +1,12 @@
 import { DefaultChatTransport, type ChatTransport, type UIMessage } from 'ai';
 import { authenticatedFetch, apiUrl, type Detail } from '#lib/api.js';
 
+export function needsStreamRecovery(detail: Detail): boolean {
+	return Boolean(
+		detail.recovery && ['queued', 'running', 'failed'].includes(detail.summary.outcome)
+	);
+}
+
 // 重连时从本轮基线重放同一条流，消息合并仍由官方 AI SDK 完成。
 export class ConversationTransport extends DefaultChatTransport<UIMessage> {
 	private recovery: Detail['recovery'] = null;
@@ -29,7 +35,7 @@ export class ConversationTransport extends DefaultChatTransport<UIMessage> {
 	) {
 		const detail = await this.snapshot(options.abortSignal);
 		options.abortSignal?.throwIfAborted();
-		this.recovery = detail.recovery;
+		this.recovery = needsStreamRecovery(detail) ? detail.recovery : null;
 		this.initialize(detail);
 		return this.recovery ? super.reconnectToStream(options) : null;
 	}

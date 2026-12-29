@@ -47,7 +47,7 @@ flowchart TD
 
 1. 前端发起路由前进，调用 `NativeShell.push({ path, title, rightItem, token })`。
 2. 原生对当前栈顶 `fromVC.webContainerView` 截取静态快照（含 `NativeComposer` 等原生覆盖层，不含 Large Title），创建目标 `toVC`（`hidesBottomBarWhenPushed = true`），将 `webView` 搬入 `toVC.webContainerView` 并盖上暖色背景遮罩（`#f8f5ef`），再执行 `nav.pushViewController(toVC, animated: true)`。
-3. 前端完成渲染并在 `afterNavigate` 后经过两帧 `requestAnimationFrame` 调用 `NativeShell.routeRendered({ token })`，原生撤除遮罩（兜底超时 250ms 防止死锁）。
+3. 前端完成渲染并在 `afterNavigate` 后经过两帧 `requestAnimationFrame` 调用 `NativeShell.routeRendered({ token })`，原生撤除遮罩（兜底超时 2s 防止死锁）。
 
 ### Pop 与跟手边缘侧滑
 

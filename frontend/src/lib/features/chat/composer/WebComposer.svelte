@@ -56,9 +56,8 @@
 			type="button"
 			size="icon"
 			class="size-9 shrink-0 self-end rounded-full"
-			variant="ghost"
 			onclick={onstop}
-			aria-label="停止"><Square /></Button
+			aria-label="停止"><Square class="size-3.5 fill-current" /></Button
 		>
 	{:else}
 		<Button

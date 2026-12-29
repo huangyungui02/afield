@@ -6,7 +6,7 @@ import {
 	forgetConversation,
 	type LoadedConversation
 } from '#lib/features/conversations/cache.js';
-import { ConversationTransport } from './transport.js';
+import { ConversationTransport, needsStreamRecovery } from './transport.js';
 
 // A mounted conversation owns its subscription; the server owns the running reply.
 export class Conversation {
@@ -20,7 +20,7 @@ export class Conversation {
 	constructor(loaded: LoadedConversation, changed: () => void) {
 		this.detail = $state.raw(loaded.detail);
 		this.preview = $state.raw(loaded.detail.messages);
-		this.recovering = loaded.cached || Boolean(loaded.detail.recovery);
+		this.recovering = loaded.cached || needsStreamRecovery(loaded.detail);
 		this.chat = new Chat({
 			id: this.detail.summary.id,
 			messages: loaded.detail.messages,
@@ -33,9 +33,12 @@ export class Conversation {
 					return this.refresh(signal);
 				},
 				(saved) => {
-					this.target = saved.recovery;
-					this.chat.messages = saved.recovery?.messages ?? saved.messages;
-					if (!saved.recovery) {
+					const recovering = needsStreamRecovery(saved);
+					this.target = recovering ? saved.recovery : null;
+					this.chat.messages = recovering
+						? (saved.recovery?.messages ?? saved.messages)
+						: saved.messages;
+					if (!recovering) {
 						this.recovering = false;
 						this.save();
 					}
@@ -103,6 +106,14 @@ export class Conversation {
 				this.detail,
 				$state.snapshot(this.chat.messages as unknown) as UIMessage[]
 			);
+	}
+
+	async send(text: string) {
+		if (this.recovering) {
+			await this.chat.stop();
+			this.recovering = false;
+		}
+		await this.chat.sendMessage({ text });
 	}
 
 	async synchronize() {

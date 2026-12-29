@@ -131,7 +131,7 @@ final class NativeComposerPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self, let id = self.composerID else { return }
             self.notifyListeners("stop", data: ["id": id])
         }
-        host.addSubview(view)
+        host.insertSubview(view, aboveSubview: webView)
         leading = view.leadingAnchor.constraint(equalTo: webView.leadingAnchor)
         top = view.topAnchor.constraint(equalTo: webView.topAnchor)
         top?.priority = .defaultHigh

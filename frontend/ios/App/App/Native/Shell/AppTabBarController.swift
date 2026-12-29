@@ -327,6 +327,6 @@ final class AppTabBarController: UITabBarController, UITabBarControllerDelegate,
             self.currentHost?.revealWebView()
         }
         renderTimeoutWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
     }
 }

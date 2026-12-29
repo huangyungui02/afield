@@ -128,12 +128,12 @@ final class ComposerView: UIView, UITextViewDelegate {
         let stopping = busy && canStop
         action.isEnabled = stopping || (!sending && !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         action.accessibilityLabel = stopping ? "停止" : "发送"
-        actionFill.backgroundColor = stopping ? .clear : primary.withAlphaComponent(action.isEnabled ? 1 : 0.45)
+        actionFill.backgroundColor = primary.withAlphaComponent(action.isEnabled ? 1 : 0.45)
         let loading = sending && !stopping
         let icon = UIImage(
             systemName: stopping ? "stop.fill" : "arrow.up",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        )?.withTintColor(stopping ? foreground : .white, renderingMode: .alwaysOriginal)
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: stopping ? 12 : 15, weight: .semibold)
+        )?.withTintColor(.white, renderingMode: .alwaysOriginal)
         action.setImage(loading ? nil : icon, for: .normal)
         action.setImage(loading ? nil : icon, for: .disabled)
         if loading { spinner.startAnimating() } else { spinner.stopAnimating() }

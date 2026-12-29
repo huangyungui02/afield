@@ -32,8 +32,7 @@
 	let actionError = $state('');
 	let viewport: ChatViewport;
 	let running = $derived(
-		(conversation.recovering && conversation.chat.status !== 'error') ||
-			['submitted', 'streaming'].includes(conversation.chat.status) ||
+		['submitted', 'streaming'].includes(conversation.chat.status) ||
 			['queued', 'running'].includes(conversation.detail.summary.outcome)
 	);
 	let thinking = $derived(
@@ -77,8 +76,7 @@
 	);
 	onMount(() => {
 		const prompt = page.state.prompt;
-		if (prompt && !loaded.detail.messages.length)
-			void conversation.chat.sendMessage({ text: prompt });
+		if (prompt && !loaded.detail.messages.length) void conversation.send(prompt);
 		return conversation.mount();
 	});
 	async function stop() {
@@ -92,7 +90,7 @@
 	async function send(text: string) {
 		actionError = '';
 		viewport.latest();
-		await conversation.chat.sendMessage({ text });
+		await conversation.send(text);
 	}
 </script>
 
