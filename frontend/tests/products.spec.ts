@@ -8,7 +8,7 @@ test('同类型商品共用一张卡片，不同类型分开展示', async ({ pa
 			body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="green"/></svg>'
 		})
 	);
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('商品卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 

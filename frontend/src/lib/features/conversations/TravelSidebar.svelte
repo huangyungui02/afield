@@ -13,25 +13,22 @@
 	} from '@lucide/svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { logout, type Conversation } from '#lib/api.js';
 	import ConversationDialogs from './ConversationDialogs.svelte';
 
 	let {
 		conversations,
-		open = $bindable(false),
-		dialogOpen = $bindable(false),
 		error = $bindable('')
 	}: {
 		conversations: Conversation[];
-		open?: boolean;
-		dialogOpen?: boolean;
 		error?: string;
 	} = $props();
 	let dialogs: ConversationDialogs;
 </script>
 
-{#snippet sidebar()}
+<aside
+	class="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:block"
+>
 	<div class="flex h-full flex-col gap-4 p-4 md:px-5 md:pt-7">
 		<a
 			href={resolve('/')}
@@ -46,10 +43,7 @@
 		</a>
 		<Button
 			class="mt-3 min-h-10 justify-start rounded-xl px-3 disabled:bg-accent disabled:text-accent-foreground disabled:opacity-100"
-			onclick={() => {
-				open = false;
-				void goto(resolve('/'));
-			}}
+			onclick={() => void goto(resolve('/'))}
 			disabled={page.url.pathname === '/'}><Plus data-icon="inline-start" />开始一段旅行</Button
 		>
 		<p class="mt-3 px-2 text-xs font-medium text-muted-foreground">我的旅行</p>
@@ -58,7 +52,6 @@
 				<div class="group relative">
 					<a
 						href={resolve('/chat/[id]', { id: conversation.id })}
-						onclick={() => (open = false)}
 						aria-current={page.params.id === conversation.id ? 'page' : undefined}
 						class={[
 							'block rounded-lg py-2.5 pr-10 pl-3 text-xs transition-colors',
@@ -114,12 +107,11 @@
 				class={buttonVariants({ variant: 'ghost', class: 'justify-start rounded-xl' })}
 				href={resolve('/settings/preferences')}
 				aria-current={page.route.id === '/settings/preferences' ? 'page' : undefined}
-				onclick={() => (open = false)}><SlidersHorizontal data-icon="inline-start" />旅行偏好</a
+				><SlidersHorizontal data-icon="inline-start" />旅行偏好</a
 			>
 			<a
 				class={buttonVariants({ variant: 'ghost', class: 'justify-start rounded-xl' })}
-				href={resolve('/invite')}
-				onclick={() => (open = false)}><UserPlus data-icon="inline-start" />邀请好友</a
+				href={resolve('/invite')}><UserPlus data-icon="inline-start" />邀请好友</a
 			>
 			<Button
 				variant="ghost"
@@ -135,24 +127,5 @@
 			>
 		</div>
 	</div>
-{/snippet}
-
-<aside
-	class="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:block"
->
-	{@render sidebar()}
 </aside>
-<Sheet.Root bind:open
-	><Sheet.Content
-		side="left"
-		showCloseButton={false}
-		class="w-64 p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
-		style="--popover: var(--sidebar); --popover-foreground: var(--sidebar-foreground); --border: var(--sidebar-border)"
-		><Sheet.Header class="sr-only"
-			><Sheet.Title>我的旅行</Sheet.Title><Sheet.Description
-				>新建、切换或删除旅行会话</Sheet.Description
-			></Sheet.Header
-		>{@render sidebar()}</Sheet.Content
-	></Sheet.Root
->
-<ConversationDialogs bind:this={dialogs} bind:open={dialogOpen} />
+<ConversationDialogs bind:this={dialogs} />

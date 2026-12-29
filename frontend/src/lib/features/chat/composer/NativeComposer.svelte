@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { type PluginListenerHandle } from '@capacitor/core';
 	import { onMount } from 'svelte';
-	import { getNativeOverlayOpen } from '#lib/native/shell.svelte.js';
+	import { getNativeComposerSuppressed, getNativeOverlayOpen } from '#lib/native/shell.svelte.js';
 	import { NativeComposer } from '#lib/native/composer.js';
 	let {
 		text = $bindable(''),
 		nativeReady = $bindable(false),
+		nativeFallback = $bindable(false),
 		nativeHeight = $bindable(0),
 		keyboardOffset = $bindable(0),
 		form,
@@ -17,6 +18,7 @@
 	}: {
 		text: string;
 		nativeReady: boolean;
+		nativeFallback?: boolean;
 		nativeHeight: number;
 		keyboardOffset: number;
 		form: HTMLFormElement | undefined;
@@ -28,9 +30,10 @@
 	} = $props();
 	const id = $props.id();
 	const overlayOpen = getNativeOverlayOpen();
+	const composerSuppressed = getNativeComposerSuppressed();
 
 	let connected = $state(false);
-	let nativeVisible = $derived(connected && visible && !overlayOpen());
+	let nativeVisible = $derived(connected && visible && !overlayOpen() && !composerSuppressed());
 	let revision = $state(0);
 	let lastUpdate = '';
 	let disposed = false;
@@ -41,6 +44,7 @@
 		console.warn('原生输入框不可用', cause);
 		connected = false;
 		nativeReady = false;
+		nativeFallback = true;
 		keyboardOffset = 0;
 		void NativeComposer.hide({ id }).catch(() => {});
 	}

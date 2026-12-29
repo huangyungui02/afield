@@ -3,25 +3,54 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { type PluginListenerHandle } from '@capacitor/core';
-import { NativeNavigation } from '@capgo/capacitor-native-navigation';
+import { NativeNavigation, type NativeNavigationTab } from '@capgo/capacitor-native-navigation';
 import { createContext, onMount } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 
+export type ShellTabId = 'explore' | 'me';
+
+const NATIVE_TABS: NativeNavigationTab[] = [
+	{
+		id: 'explore',
+		title: '探索',
+		icon: { ios: { sfSymbol: 'safari' } },
+		selectedIcon: { ios: { sfSymbol: 'safari.fill' } }
+	},
+	{
+		id: 'me',
+		title: '我的',
+		icon: { ios: { sfSymbol: 'person' } },
+		selectedIcon: { ios: { sfSymbol: 'person.fill' } }
+	}
+];
+
 const [getNativeOverlayOpen, setNativeOverlayOpen] = createContext<() => boolean>();
-export { getNativeOverlayOpen };
+const [getNativeComposerSuppressed, setNativeComposerSuppressed] = createContext<() => boolean>();
+export { getNativeOverlayOpen, getNativeComposerSuppressed };
 
 export function createNativeShell(options: {
 	enabled: () => boolean;
 	title: () => string;
-	overlayOpen: () => boolean;
-	onOpenTravelList: () => void;
+	overlayOpen?: () => boolean;
+	composerSuppressed?: () => boolean;
+	onBeforeBack?: () => Promise<void> | void;
 }) {
 	const isDetail = $derived(Boolean(page.state.chatDetail || page.params.itemId));
+	const activeTab = $derived<ShellTabId>(
+		page.route.id === '/me' ||
+			page.route.id === '/settings/preferences' ||
+			page.route.id === '/invite'
+			? 'me'
+			: 'explore'
+	);
+	const isTabRoot = $derived(!isDetail && (page.route.id === '/' || page.route.id === '/me'));
+	const backLabel = $derived(isDetail ? '返回对话' : activeTab === 'me' ? '返回我的' : '返回探索');
 	const desktop = new MediaQuery('(min-width: 768px)');
 	let nativeReady = $state(false);
 	let overlayOpen = $state(false);
-	const anyOverlayOpen = () => overlayOpen || options.overlayOpen();
+	const anyOverlayOpen = () => overlayOpen || Boolean(options.overlayOpen?.());
 	setNativeOverlayOpen(anyOverlayOpen);
+	setNativeComposerSuppressed(() => Boolean(options.composerSuppressed?.()));
 	const nativeActive = $derived(nativeReady && !desktop.current && options.enabled());
 	const detailTitle = $derived(
 		page.state.chatDetail
@@ -30,6 +59,44 @@ export function createNativeShell(options: {
 				: page.state.chatDetail.hotel.name
 			: (page.data.poi?.name ?? page.data.hotel?.name ?? '')
 	);
+	const resolvedTitle = $derived.by(() => {
+		if (isDetail) return detailTitle;
+		switch (page.route.id) {
+			case '/':
+				return '探索';
+			case '/me':
+				return '我的';
+			case '/new':
+				return '开始一段旅行';
+			case '/settings/preferences':
+				return '旅行偏好';
+			case '/invite':
+				return '邀请好友';
+			default:
+				return options.title();
+		}
+	});
+
+	async function navigateBack() {
+		if (isDetail) {
+			if (page.params.id && !page.state.chatDetail) {
+				await goto(resolve('/chat/[id]', { id: page.params.id }));
+			}
+			return;
+		}
+		if (!isTabRoot) {
+			await options.onBeforeBack?.();
+			await goto(activeTab === 'me' ? resolve('/me') : resolve('/'));
+		}
+	}
+
+	function selectTab(id: ShellTabId) {
+		if (id === 'me') {
+			if (page.route.id !== '/me') void goto(resolve('/me'));
+			return;
+		}
+		if (page.route.id !== '/') void goto(resolve('/'));
+	}
 
 	onMount(() => {
 		const navigationAvailable = iosPluginAvailable('NativeNavigation');
@@ -64,13 +131,17 @@ export function createNativeShell(options: {
 				await NativeNavigation.configure({ enabled: true, contentInsetMode: 'css' });
 				listeners.push(
 					await NativeNavigation.addListener('navbarItemTap', ({ id }) => {
-						if (id === 'travel-list') options.onOpenTravelList();
+						if (id === 'new-journey') void goto(resolve('/new'));
+					})
+				);
+				listeners.push(
+					await NativeNavigation.addListener('tabSelect', ({ id }) => {
+						if (id === 'explore' || id === 'me') selectTab(id);
 					})
 				);
 				listeners.push(
 					await NativeNavigation.addListener('navbarBack', () => {
-						if (page.params.id && isDetail && !page.state.chatDetail)
-							void goto(resolve('/chat/[id]', { id: page.params.id }));
+						navigateBack();
 					})
 				);
 				if (disposed) {
@@ -93,30 +164,34 @@ export function createNativeShell(options: {
 
 	$effect(() => {
 		if (!nativeReady) return;
+		const showBack = isDetail || !isTabRoot;
 		void NativeNavigation.setNavbar({
 			hidden: !nativeActive || anyOverlayOpen(),
-			title: isDetail ? detailTitle : options.title(),
+			title: resolvedTitle,
+			large: isTabRoot,
 			transparent: true,
-			backButton: { visible: isDetail, title: '返回对话', display: 'icon' },
-			leftItems: isDetail
-				? []
-				: [
-						{
-							id: 'travel-list',
-							accessibilityLabel: '打开旅行列表',
-							icon: { ios: { sfSymbol: 'line.3.horizontal' } }
-						}
-					],
+			backButton: showBack
+				? { visible: true, title: backLabel, display: 'icon' }
+				: { visible: false },
+			leftItems: [],
 			rightItems:
-				!isDetail && page.route.id === '/chat/[id]'
+				!isDetail && page.route.id === '/'
 					? [
 							{
-								id: 'travel-cart',
-								accessibilityLabel: '打开行程清单',
-								icon: { ios: { sfSymbol: 'checklist' } }
+								id: 'new-journey',
+								accessibilityLabel: '开始一段旅行',
+								icon: { ios: { sfSymbol: 'square.and.pencil' } }
 							}
 						]
-					: [],
+					: !isDetail && page.route.id === '/chat/[id]'
+						? [
+								{
+									id: 'travel-cart',
+									accessibilityLabel: '打开行程清单',
+									icon: { ios: { sfSymbol: 'checklist' } }
+								}
+							]
+						: [],
 			colors: { tint: '#465d43', foreground: '#303d30' }
 		}).catch((cause) => {
 			console.warn('原生导航栏更新失败', cause);
@@ -124,12 +199,40 @@ export function createNativeShell(options: {
 			void NativeNavigation.configure({ enabled: false }).catch(() => {});
 		});
 	});
+
+	$effect(() => {
+		if (!nativeReady) return;
+		void NativeNavigation.setTabbar({
+			hidden: !nativeActive || !isTabRoot || anyOverlayOpen(),
+			animated: true,
+			tabs: NATIVE_TABS,
+			selectedId: activeTab,
+			colors: { tint: '#465d43', foreground: '#303d30' }
+		}).catch((cause) => {
+			console.warn('原生标签栏更新失败', cause);
+		});
+	});
+
 	return {
 		get active() {
 			return nativeActive;
 		},
 		get isDetail() {
 			return isDetail;
-		}
+		},
+		get activeTab() {
+			return activeTab;
+		},
+		get isTabRoot() {
+			return isTabRoot;
+		},
+		get title() {
+			return resolvedTitle;
+		},
+		get backLabel() {
+			return backLabel;
+		},
+		navigateBack,
+		selectTab
 	};
 }

@@ -42,7 +42,7 @@ test('iOS 行程清单在单个页面内拖动、展开和关闭', async ({ page
 			}
 		});
 	});
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('商品卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByRole('heading', { name: '景区直通车' })).toBeVisible();

@@ -43,7 +43,7 @@ for (const platform of ['web', 'ios', 'android']) {
 		page.on('request', (request) => {
 			if (request.method() === 'GET') conversationRequests.push(new URL(request.url()).pathname);
 		});
-		await page.goto('/');
+		await page.goto('/new');
 		const composer = page.getByRole('textbox', { name: '旅行需求' });
 		await expect(composer).toBeVisible();
 		await composer.fill('景点卡片测试');
@@ -51,7 +51,10 @@ for (const platform of ['web', 'ios', 'android']) {
 		const detailLink = page.getByRole('link', { name: '查看桃坪羌寨详情' });
 		await expect(detailLink).toBeVisible();
 		expect(
-			await page.locator('cap-router-outlet').evaluate((outlet) => outlet.matches(':defined'))
+			await page
+				.locator('cap-router-outlet')
+				.last()
+				.evaluate((outlet) => outlet.matches(':defined'))
 		).toBe(true);
 		await expect(page.getByRole('link', { name: '查看小鱼洞详情' })).toBeAttached();
 		const chatUrl = page.url();
@@ -107,12 +110,17 @@ for (const platform of ['web', 'ios', 'android']) {
 		const beforeReturn = { conversationRequests: countConversationRequests(), coverRequests };
 
 		if (platform === 'ios') {
+			const chatOutlet = page.locator('cap-router-outlet').last();
 			await expect
-				.poll(() => page.evaluate(() => document.querySelector('cap-router-outlet')?.canGoBack))
+				.poll(() =>
+					chatOutlet.evaluate(
+						(outlet) => (outlet as HTMLElement & { canGoBack: boolean }).canGoBack
+					)
+				)
 				.toBe(true);
 			const touch = await context.newCDPSession(page);
 			await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-			const detailPage = page.locator('cap-router-outlet > div').last();
+			const detailPage = chatOutlet.locator(':scope > div').last();
 			const detailOffset = () =>
 				detailPage.evaluate(
 					(element) =>
@@ -187,7 +195,7 @@ for (const platform of ['web', 'ios', 'android']) {
 	});
 }
 
-test('iOS 原生导航栏与旅行列表、行程清单和详情页同步', async ({ page }) => {
+test('iOS 原生导航栏与标签栏在探索、我的、聊天和详情页之间同步', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.addInitScript(() => {
 		const callbacks = new Map<string, EventListener>();
@@ -208,6 +216,7 @@ test('iOS 原生导航栏与旅行列表、行程清单和详情页同步', asyn
 						methods: [
 							{ name: 'configure', rtype: 'promise' },
 							{ name: 'setNavbar', rtype: 'promise' },
+							{ name: 'setTabbar', rtype: 'promise' },
 							{ name: 'addListener', rtype: 'callback' },
 							{ name: 'removeListener', rtype: 'callback' }
 						]
@@ -216,7 +225,13 @@ test('iOS 原生导航栏与旅行列表、行程清单和详情页同步', asyn
 				nativePromise: async (
 					plugin: string,
 					method: string,
-					options: { data: string; hidden: boolean; title: string }
+					options: {
+						data: string;
+						hidden: boolean;
+						title: string;
+						large?: boolean;
+						selectedId?: string;
+					}
 				) => {
 					if (plugin === 'SecureStorage') {
 						if (method === 'internalSetItem') localStorage.setItem('afield.auth', options.data);
@@ -225,6 +240,11 @@ test('iOS 原生导航栏与旅行列表、行程清单和详情页同步', asyn
 					if (method === 'setNavbar') {
 						document.documentElement.dataset.navbarHidden = String(options.hidden);
 						document.documentElement.dataset.navbarTitle = options.title;
+						document.documentElement.dataset.navbarLarge = String(Boolean(options.large));
+					}
+					if (method === 'setTabbar') {
+						document.documentElement.dataset.tabbarHidden = String(options.hidden);
+						document.documentElement.dataset.tabbarSelected = options.selectedId ?? '';
 					}
 					return {};
 				},
@@ -255,20 +275,50 @@ test('iOS 原生导航栏与旅行列表、行程清单和详情页同步', asyn
 			(id) => window.dispatchEvent(new CustomEvent('navbarItemTap', { detail: { id } })),
 			id
 		);
+	const tabSelect = (id: string) =>
+		page.evaluate(
+			(id) => window.dispatchEvent(new CustomEvent('tabSelect', { detail: { id } })),
+			id
+		);
 	await page.goto('/');
 	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'false');
-	await expect(page.getByRole('button', { name: '打开旅行列表' })).toBeHidden();
-	await itemTap('travel-list');
-	await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeVisible();
-	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'true');
-	await page.keyboard.press('Escape');
+	await expect(navbar).toHaveAttribute('data-navbar-title', '探索');
+	await expect(navbar).toHaveAttribute('data-navbar-large', 'true');
+	await expect(navbar).toHaveAttribute('data-tabbar-hidden', 'false');
+	await expect(navbar).toHaveAttribute('data-tabbar-selected', 'explore');
+	await expect(page.getByRole('navigation', { name: '主导航' })).toBeHidden();
+
+	await tabSelect('me');
+	await expect(page).toHaveURL('/me');
 	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'false');
+	await expect(navbar).toHaveAttribute('data-navbar-title', '我的');
+	await expect(navbar).toHaveAttribute('data-navbar-large', 'true');
+	await expect(navbar).toHaveAttribute('data-tabbar-hidden', 'false');
+	await expect(navbar).toHaveAttribute('data-tabbar-selected', 'me');
+	await page.getByRole('link', { name: /旅行偏好/ }).click();
+	await expect(page).toHaveURL('/settings/preferences');
+	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'false');
+	await expect(navbar).toHaveAttribute('data-navbar-title', '旅行偏好');
+	await expect(navbar).toHaveAttribute('data-navbar-large', 'false');
+	await expect(navbar).toHaveAttribute('data-tabbar-hidden', 'true');
+	await page.evaluate(() => window.dispatchEvent(new CustomEvent('navbarBack')));
+	await expect(page).toHaveURL('/me');
+	await expect(navbar).toHaveAttribute('data-navbar-hidden', 'false');
+	await expect(navbar).toHaveAttribute('data-navbar-large', 'true');
+	await expect(navbar).toHaveAttribute('data-tabbar-hidden', 'false');
+
+	await tabSelect('explore');
+	await expect(page).toHaveURL('/');
+	await itemTap('new-journey');
+	await expect(page).toHaveURL('/new');
+	await expect(navbar).toHaveAttribute('data-tabbar-hidden', 'true');
 
 	const composer = page.getByRole('textbox', { name: '旅行需求' });
 	await composer.fill('景点卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	const detailLink = page.getByRole('link', { name: '查看桃坪羌寨详情' });
 	await expect(detailLink).toBeVisible();
+	await expect(navbar).toHaveAttribute('data-tabbar-hidden', 'true');
 	await composer.fill('还想去河边散步');
 	const chatUrl = page.url();
 	await expect(page.getByRole('button', { name: '打开行程清单' })).toBeHidden();
@@ -283,4 +333,90 @@ test('iOS 原生导航栏与旅行列表、行程清单和详情页同步', asyn
 	await page.evaluate(() => window.dispatchEvent(new CustomEvent('navbarBack')));
 	await expect(page).toHaveURL(chatUrl);
 	await expect(composer).toHaveValue('还想去河边散步');
+	await page.evaluate(() => window.dispatchEvent(new CustomEvent('navbarBack')));
+	await expect(page).toHaveURL('/');
+	await expect(navbar).toHaveAttribute('data-tabbar-hidden', 'false');
+});
+
+test('iOS 子页面支持边缘右滑返回探索和我的根标签页', async ({ page, context }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.addInitScript(() => {
+		Object.assign(window, {
+			CapacitorCustomPlatform: { name: 'ios' },
+			Capacitor: {
+				PluginHeaders: [
+					{
+						name: 'SecureStorage',
+						methods: [
+							{ name: 'internalGetItem', rtype: 'promise' },
+							{ name: 'internalSetItem', rtype: 'promise' }
+						]
+					}
+				],
+				nativePromise: async (_plugin: string, method: string, { data }: { data: string }) => {
+					if (method === 'internalSetItem') localStorage.setItem('afield.auth', data);
+					else return { data: localStorage.getItem('afield.auth') };
+				}
+			}
+		});
+	});
+	const conversation = await (await page.request.post('/api/conversations')).json();
+	const touch = await context.newCDPSession(page);
+	await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+	const swipeBack = async () => {
+		await touch.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: 10, y: 200 }]
+		});
+		for (const x of [40, 120, 220, 320]) {
+			await touch.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ x, y: 200 }]
+			});
+		}
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	};
+
+	await page.goto('/');
+	const rootOutlet = page.locator('cap-router-outlet').first();
+	const waitSettled = () =>
+		expect
+			.poll(() =>
+				rootOutlet.evaluate(
+					(outlet) =>
+						outlet.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+				)
+			)
+			.toBe(0);
+	await page
+		.getByRole('navigation', { name: '我的旅行' })
+		.locator(`a[href="/chat/${conversation.id}"]`)
+		.click();
+	await expect(page).toHaveURL(`/chat/${conversation.id}`);
+	await expect
+		.poll(() =>
+			rootOutlet.evaluate((outlet) => (outlet as HTMLElement & { canGoBack: boolean }).canGoBack)
+		)
+		.toBe(true);
+	await waitSettled();
+	await swipeBack();
+	await expect(page).toHaveURL('/');
+	await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
+
+	await page
+		.getByRole('navigation', { name: '主导航' })
+		.getByRole('link', { name: '我的' })
+		.click();
+	await expect(page).toHaveURL('/me');
+	await page.getByRole('link', { name: /旅行偏好/ }).click();
+	await expect(page).toHaveURL('/settings/preferences');
+	await expect
+		.poll(() =>
+			rootOutlet.evaluate((outlet) => (outlet as HTMLElement & { canGoBack: boolean }).canGoBack)
+		)
+		.toBe(true);
+	await waitSettled();
+	await swipeBack();
+	await expect(page).toHaveURL('/me');
+	await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
 });

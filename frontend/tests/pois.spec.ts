@@ -38,7 +38,7 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 			`
 		})
 	);
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('景点卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 
@@ -113,7 +113,7 @@ test('景点推荐可打开已保存的飞猪详情并返回对话', async ({ pa
 	const back = page.getByRole('link', { name: '返回对话' });
 	await expect(back).toHaveText('');
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole('button', { name: '打开旅行列表' })).toBeHidden();
+	await expect(page.getByRole('button', { name: '返回探索' })).toBeHidden();
 	await back.click();
 	await expect(recommendations.getByRole('link', { name: '查看桃坪羌寨详情' })).toBeVisible();
 	await recommendations.getByRole('link', { name: '查看小鱼洞详情' }).click();

@@ -133,6 +133,10 @@
 	);
 }
 
+.native-navigation [data-tabbar-content] {
+	padding-bottom: max(5.5rem, calc(var(--cap-native-navigation-bottom, 0px) + 1.5rem));
+}
+
 @layer components {
 	.liquid-glass {
 		border: 1px solid var(--border);

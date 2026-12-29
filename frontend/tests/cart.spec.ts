@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test('流式推荐进入行程清单，商品仅展示预订入口不提供选中', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('商品卡片测试');
 	const openCart = page.getByRole('button', { name: '打开行程清单' });
 	const cart = page.getByRole('dialog', { name: '行程清单' });
@@ -49,8 +49,8 @@ test('流式推荐进入行程清单，商品仅展示预订入口不提供选�
 	await page.keyboard.press('Escape');
 	await expect(cart).not.toBeVisible();
 
-	await page.getByRole('button', { name: '打开旅行列表' }).click();
-	await page.getByRole('button', { name: '开始一段旅行' }).click();
+	await page.getByRole('button', { name: '返回探索' }).click();
+	await page.getByRole('link', { name: '开始一段旅行' }).click();
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('想去海边散步');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
@@ -63,7 +63,7 @@ for (const [prompt, category, firstName, secondName, independentName] of [
 	['住宿卡片测试', '住宿', '西湖测试酒店', '西湖测试民宿', '临安测试民宿']
 ]) {
 	test(`${category}卡片底部操作栏支持加入行程、锁定同组与取消`, async ({ page }) => {
-		await page.goto('/');
+		await page.goto('/new');
 		await page.getByRole('textbox', { name: '旅行需求' }).fill(prompt);
 		await page.getByRole('button', { name: '发送', exact: true }).click();
 		await expect(

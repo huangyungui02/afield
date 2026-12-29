@@ -25,6 +25,7 @@
 	const desktop = new MediaQuery('(min-width: 768px)');
 	const supported = iosPluginAvailable('NativeComposer');
 	let nativeReady = $state(false);
+	let nativeFallback = $state(false);
 	let nativeHeight = $state(0);
 	let keyboardOffset = $state(0);
 	let form = $state<HTMLFormElement>();
@@ -68,7 +69,7 @@
 		bind:text
 		{busy}
 		{placeholder}
-		nativeReady={nativeReady && !desktop.current}
+		nativeReady={(nativeReady || (supported && !nativeFallback)) && !desktop.current}
 		{nativeHeight}
 		onsend={sendText}
 		{onstop}
@@ -78,6 +79,7 @@
 			bind:this={native}
 			bind:text
 			bind:nativeReady
+			bind:nativeFallback
 			bind:nativeHeight
 			bind:keyboardOffset
 			{form}

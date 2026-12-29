@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 for (const mobile of [false, true]) {
 	test(`${mobile ? '手机' : '桌面'}逐天行程保存、修改和基础安排变更`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-		await page.goto('/');
+		await page.goto(mobile ? '/new' : '/');
 		const send = async (text: string) => {
 			await page.getByRole('textbox', { name: '旅行需求' }).fill(text);
 			await page.getByRole('button', { name: '发送', exact: true }).click();

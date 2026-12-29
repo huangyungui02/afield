@@ -52,13 +52,12 @@ test('原生重命名和删除确认共享会话状态，并在输入错误时�
 	});
 	const conversation = await (await page.request.post('/api/conversations')).json();
 	const detailUrl = `/api/conversations/${conversation.id}`;
-	await page.goto(`/chat/${conversation.id}`);
-	await page.getByRole('button', { name: '打开旅行列表' }).click();
+	await page.goto('/');
 	const nav = page.getByRole('navigation', { name: '我的旅行' });
 	const shell = page.locator('html');
 	const menu = () =>
 		nav
-			.locator('a[aria-current="page"]')
+			.locator(`a[href="/chat/${conversation.id}"]`)
 			.locator('..')
 			.getByRole('button', { name: /更多操作/ })
 			.click();
@@ -74,14 +73,15 @@ test('原生重命名和删除确认共享会话状态，并在输入错误时�
 			detail
 		);
 
+	const item = nav.locator(`a[href="/chat/${conversation.id}"]`);
 	await prompt();
 	await expect(shell).toHaveAttribute('data-dialog-input', conversation.title);
 	await respond({ value: '', cancelled: true });
 	await expect(shell).not.toHaveAttribute('data-dialog-method', /.+/);
-	await expect(nav.locator('a[aria-current="page"]')).toContainText(conversation.title);
+	await expect(item).toContainText(conversation.title);
 	await prompt();
 	await respond({ value: '  杭州周末游  ', cancelled: false });
-	await expect(nav.locator('a[aria-current="page"]')).toContainText('杭州周末游');
+	await expect(item).toContainText('杭州周末游');
 	const detail = await (await page.request.get(detailUrl)).json();
 	expect(detail.summary.title).toBe('杭州周末游');
 
@@ -106,6 +106,6 @@ test('原生重命名和删除确认共享会话状态，并在输入错误时�
 	expect((await page.request.get(detailUrl)).ok()).toBeTruthy();
 	await confirm();
 	await respond({ value: true });
-	await expect(page).toHaveURL('/');
+	await expect(item).toHaveCount(0);
 	expect((await page.request.get(detailUrl)).status()).toBe(404);
 });

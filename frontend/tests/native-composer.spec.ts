@@ -82,7 +82,7 @@ test('iOS 原生输入框同步草稿、发送、停止及弹层和详情页', a
 			},
 			{ event, detail }
 		);
-	await page.goto('/');
+	await page.goto('/new');
 	await expect(shell).toHaveAttribute('data-composer-id', /.+/);
 	await expect(page.getByRole('textbox', { name: '旅行需求' })).toBeHidden();
 	await page.getByRole('button', { name: '想找个安静的地方放空两天。' }).click();

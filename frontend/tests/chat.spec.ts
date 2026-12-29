@@ -28,19 +28,15 @@ for (const mobile of [false, true]) {
 			if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/conversations')
 				creates++;
 		});
-		await page.goto('/');
+		await page.goto(mobile ? '/new' : '/');
 		const existing = await (await page.request.get('/api/conversations')).json();
 		const newTravel = page.getByRole('button', {
 			name: '开始一段旅行',
 			exact: true
 		});
-		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
-		await expect(newTravel).toBeDisabled();
-		if (mobile) await page.keyboard.press('Escape');
+		if (!mobile) await expect(newTravel).toBeDisabled();
 		await page.getByRole('textbox', { name: '旅行需求' }).fill('想去四姑娘山');
-		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
-		await expect(newTravel).toBeDisabled();
-		if (mobile) await page.keyboard.press('Escape');
+		if (!mobile) await expect(newTravel).toBeDisabled();
 		expect(creates).toBe(0);
 		expect(await (await page.request.get('/api/conversations')).json()).toHaveLength(
 			existing.length
@@ -48,14 +44,18 @@ for (const mobile of [false, true]) {
 		await page.getByRole('button', { name: '发送', exact: true }).click();
 		await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
 		expect(creates).toBe(1);
-		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
-		await newTravel.click();
-		await expect(page).toHaveURL('/');
-		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
-		await expect(newTravel).toBeDisabled();
+		if (mobile) {
+			await page.getByRole('button', { name: '返回探索' }).click();
+			await expect(page).toHaveURL('/');
+			await page.getByRole('link', { name: '开始一段旅行' }).click();
+			await expect(page).toHaveURL('/new');
+		} else {
+			await newTravel.click();
+			await expect(page).toHaveURL('/');
+			await expect(newTravel).toBeDisabled();
+		}
 		await page.reload();
-		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
-		await expect(newTravel).toBeDisabled();
+		if (!mobile) await expect(newTravel).toBeDisabled();
 		expect(creates).toBe(1);
 		expect(await (await page.request.get('/api/conversations')).json()).toHaveLength(
 			existing.length + 1
@@ -85,7 +85,7 @@ test('模型思考时显示动画并隐藏思考内容，正式输出时立即�
 
 test('手机可以刷新后回答部分问题，提交后隐藏提问区', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('问题卡测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	const card = page.getByRole('form', { name: '旅行问题' });
@@ -127,7 +127,7 @@ test('手机可以刷新后回答部分问题，提交后隐藏提问区', async
 
 test('自定义选项保存后自动选中，并与其他答案一起提交', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('问题卡测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	const card = page.getByRole('form', { name: '旅行问题' });
@@ -218,9 +218,21 @@ test('新建、发送、工具展示、刷新恢复、切换与删除', async ({
 	expect(errors).toEqual([]);
 });
 
-test('手机界面可输入、发送和读取历史，页面没有横向溢出', async ({ page }) => {
+test('手机界面可输入、发送和读取历史，支持探索与我的双标签切换，页面没有横向溢出', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
+	const tabs = page.getByRole('navigation', { name: '主导航' });
+	await expect(tabs).toBeVisible();
+	await tabs.getByRole('link', { name: '我的' }).click();
+	await expect(page).toHaveURL('/me');
+	await expect(page.getByRole('link', { name: /旅行偏好/ })).toBeVisible();
+	await tabs.getByRole('link', { name: '探索' }).click();
+	await expect(page).toHaveURL('/');
+	await page.getByRole('link', { name: '开始一段旅行' }).click();
+	await expect(page).toHaveURL('/new');
+	await expect(tabs).toHaveCount(0);
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('开始旅行');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	await expect(page.getByText(/收到你的旅行想法/)).toBeVisible();
@@ -236,14 +248,14 @@ test('手机界面可输入、发送和读取历史，页面没有横向溢出',
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
 	);
-	await page.getByRole('button', { name: '打开旅行列表' }).click();
+	await page.getByRole('button', { name: '返回探索' }).click();
+	await expect(page).toHaveURL('/');
+	await expect(tabs).toBeVisible();
 	await page.getByRole('button', { name: `更多操作 ${detail.summary.title}` }).click();
 	await page.getByRole('button', { name: `删除 ${detail.summary.title}` }).click();
 	await expect(page.getByRole('alertdialog')).toBeVisible();
 	await page.getByRole('button', { name: '保留', exact: true }).click();
 	await expect(page.getByRole('alertdialog')).toBeHidden();
-	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog', { name: '我的旅行' })).toBeHidden();
 });
 
 test('停止生成后仍能读取已保存记录并继续聊天', async ({ page }) => {
@@ -727,11 +739,10 @@ for (const mobile of [false, true]) {
 	test(`${mobile ? '手机' : '桌面'}会话菜单重命名自动聚焦并持久保存`, async ({ page }) => {
 		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
 		const conversation = await (await page.request.post('/api/conversations')).json();
-		await page.goto(`/chat/${conversation.id}`);
-		if (mobile) await page.getByRole('button', { name: '打开旅行列表' }).click();
+		await page.goto(mobile ? '/' : `/chat/${conversation.id}`);
 		await page
 			.getByRole('navigation', { name: '我的旅行' })
-			.locator('a[aria-current="page"]')
+			.locator(mobile ? `a[href="/chat/${conversation.id}"]` : 'a[aria-current="page"]')
 			.locator('..')
 			.getByRole('button', { name: `更多操作 ${conversation.title}`, exact: true })
 			.click();
@@ -744,7 +755,10 @@ for (const mobile of [false, true]) {
 		await page.getByRole('button', { name: '保存', exact: true }).click();
 		await expect(dialog).toBeHidden();
 		if (mobile) {
-			await page.keyboard.press('Escape');
+			await page
+				.getByRole('navigation', { name: '我的旅行' })
+				.locator(`a[href="/chat/${conversation.id}"]`)
+				.click();
 			await expect(page.locator('header h1')).toHaveText('杭州周末游');
 		}
 		await page.reload();
@@ -796,7 +810,7 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 			`
 		})
 	);
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('住宿卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 	for (const reload of [false, true]) {
@@ -863,7 +877,7 @@ test('住宿卡片按日期分组，刷新后可打开详情地图', async ({ pa
 
 test('换乘方案逐行展示车次并共用首末站、换乘箭头和报价', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('交通换乘卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 
@@ -902,7 +916,7 @@ test('换乘方案逐行展示车次并共用首末站、换乘箭头和报价',
 
 test('交通卡片按正文顺序展示，刷新后保留候选班次和购票链接', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByRole('textbox', { name: '旅行需求' }).fill('交通卡片测试');
 	await page.getByRole('button', { name: '发送', exact: true }).click();
 
