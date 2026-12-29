@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { type PluginListenerHandle } from '@capacitor/core';
 	import { onMount } from 'svelte';
-	import { getNativeComposerSuppressed, getNativeOverlayOpen } from '#lib/native/shell.svelte.js';
+	import { getNativeOverlayOpen } from '#lib/native/shell.svelte.js';
 	import { NativeComposer } from '#lib/native/composer.js';
 	let {
 		text = $bindable(''),
@@ -30,10 +30,9 @@
 	} = $props();
 	const id = $props.id();
 	const overlayOpen = getNativeOverlayOpen();
-	const composerSuppressed = getNativeComposerSuppressed();
 
 	let connected = $state(false);
-	let nativeVisible = $derived(connected && visible && !overlayOpen() && !composerSuppressed());
+	let nativeVisible = $derived(connected && visible && !overlayOpen());
 	let revision = $state(0);
 	let lastUpdate = '';
 	let disposed = false;

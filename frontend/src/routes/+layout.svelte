@@ -2,27 +2,20 @@
 	import './layout.css';
 	import { asset, resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { ChevronLeft, Compass, Plus, User } from '@lucide/svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import TravelSidebar from '#lib/features/conversations/TravelSidebar.svelte';
-	import MobileTabStack from '#lib/features/navigation/MobileTabStack.svelte';
 	import { createNativeShell } from '#lib/native/shell.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-	const desktop = new MediaQuery('(min-width: 768px)');
-	let mobileStack = $state<MobileTabStack | undefined>();
-	let stackTransitioning = $state(false);
 	let conversationTitle = $derived(
 		data.conversations.find((conversation) => conversation.id === page.params.id)?.title ?? '出走'
 	);
 	let error = $state('');
 	const shell = createNativeShell({
 		enabled: () => !data.standalone,
-		title: () => conversationTitle,
-		composerSuppressed: () => stackTransitioning,
-		onBeforeBack: () => mobileStack?.popChild()
+		title: () => conversationTitle
 	});
 </script>
 
@@ -92,19 +85,7 @@
 					{error}<Button variant="ghost" onclick={() => (error = '')}>关闭错误提示</Button>
 				</p>{/if}
 			<main class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-				{#if desktop.current}
-					{@render children()}
-				{:else}
-					<MobileTabStack
-						bind:this={mobileStack}
-						bind:transitioning={stackTransitioning}
-						conversations={data.conversations}
-						activeTab={shell.activeTab}
-						isTabRoot={shell.isTabRoot}
-						isDetail={shell.isDetail}
-						{children}
-					/>
-				{/if}
+				{@render children()}
 			</main>
 			{#if shell.isTabRoot}
 				<nav

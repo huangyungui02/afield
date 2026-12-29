@@ -2,7 +2,7 @@
 	import { iosPluginAvailable } from '#lib/native/platform.js';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { onMount } from 'svelte';
-	import { NativeNavigation } from '@capgo/capacitor-native-navigation';
+	import { NativeShell } from '#lib/native/shell.svelte.js';
 	import { ListChecks } from '@lucide/svelte';
 	import { ToggleGroup } from 'bits-ui';
 	import { api, type SelectionMap } from '#lib/api.js';
@@ -48,8 +48,8 @@
 	let open = $state(false);
 	let nativeSheet = $derived(!desktop.current && iosPluginAvailable('NativeSheet'));
 	onMount(() => {
-		if (!iosPluginAvailable('NativeNavigation')) return;
-		const listener = NativeNavigation.addListener('navbarItemTap', ({ id }) => {
+		if (!iosPluginAvailable('NativeShell')) return;
+		const listener = NativeShell.addListener('navItemTap', ({ id }) => {
 			if (id === 'travel-cart') open = true;
 		});
 		void listener.catch((cause) => console.warn('原生行程清单按钮初始化失败', cause));

@@ -1,67 +1,22 @@
 <script lang="ts">
-	import { iosPluginAvailable } from '#lib/native/platform.js';
-	import { Capacitor } from '@capacitor/core';
-	import { onMount, untrack } from 'svelte';
-	import { NativeNavigation } from '@capgo/capacitor-native-navigation';
 	import { beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
-	// Register the custom element before Svelte creates the outlet in WebKit.
-	import '@capgo/capacitor-transitions';
-	import type { CapRouterOutlet } from '@capgo/capacitor-transitions';
 	import Chat from '#lib/features/chat/Chat.svelte';
 	import type { LoadedConversation } from '#lib/features/conversations/cache.js';
+	import { getNativeShellDetailBridge } from '#lib/native/shell.svelte.js';
 	import PoiDetail from './pois/[itemId]/+page.svelte';
 	import HotelDetail from './hotels/[itemId]/+page.svelte';
 
 	let { loaded }: { loaded: LoadedConversation } = $props();
-	const motion =
-		Capacitor.isNativePlatform() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const swipeGesture = motion && Capacitor.getPlatform() === 'ios' ? 'auto' : 'false';
-	let outlet: CapRouterOutlet | undefined;
-	let displayedDetail = $state.raw<App.PageState['chatDetail']>();
+	const detailBridge = getNativeShellDetailBridge();
 	let opening = false;
-	let animateBack = false;
-
-	function backFromDetail() {
-		if (animateBack || !page.state.chatDetail) return;
-		animateBack = true;
-		window.history.back();
-	}
-
-	onMount(() => {
-		if (!iosPluginAvailable('NativeNavigation')) return;
-		const listener = NativeNavigation.addListener('navbarBack', backFromDetail);
-		void listener.catch((cause) => console.warn('原生返回按钮初始化失败', cause));
-		return () => {
-			void listener.then(
-				(handle) => handle.remove(),
-				() => {}
-			);
-		};
-	});
-
-	$effect(() => {
-		const destination = page.state.chatDetail;
-		if (destination) {
-			outlet?.setNavigation('forward', motion ? 'forward' : 'none');
-			displayedDetail = destination;
-		} else if (untrack(() => displayedDetail)) {
-			// Keep the outgoing detail mounted until the outlet has popped it.
-			// A committed edge swipe has already played the return animation.
-			const duration = motion && (animateBack || swipeGesture === 'false') ? undefined : 0;
-			animateBack = false;
-			void outlet?.pop({ duration }).then(() => {
-				if (!page.state.chatDetail) displayedDetail = undefined;
-			});
-		}
-	});
 
 	beforeNavigate(({ type, to, cancel }) => {
 		if (type !== 'link' || to?.params?.id !== loaded.detail.summary.id) return;
 
 		if (to.route.id === '/chat/[id]' && page.state.chatDetail) {
 			cancel();
-			backFromDetail();
+			window.history.back();
 			return;
 		}
 
@@ -73,67 +28,57 @@
 	});
 
 	async function openDetail(url: URL) {
-		if (opening || displayedDetail) return;
+		if (opening || page.state.chatDetail) return;
 		opening = true;
 		try {
 			const from = page.url.href;
 			const result = await preloadData(url.href);
-			if (!outlet || page.url.href !== from) return;
+			if (page.url.href !== from) return;
 
 			let options: Parameters<typeof goto>[1];
+			let token: string | null = null;
 			if (result.type === 'loaded' && result.status === 200) {
 				const { conversationId, poi, hotel } = result.data;
 				const chatDetail: NonNullable<App.PageState['chatDetail']> = poi
 					? { conversationId, poi }
 					: { conversationId, hotel };
+				const title = poi ? poi.name : hotel.name;
+				token = detailBridge.pushDetail(url.pathname, title);
 				options = { shallow: true, state: { chatDetail } };
 			}
 			// The URL is already matched by SvelteKit.
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			await goto(url, options);
+			detailBridge.markRendered(token);
 		} finally {
 			opening = false;
 		}
 	}
 </script>
 
-<cap-router-outlet
-	{@attach (node: CapRouterOutlet) => {
-		outlet = node;
-		return () => {
-			outlet = undefined;
-		};
-	}}
-	class="relative block h-full w-full overflow-hidden"
-	platform="auto"
-	swipe-gesture={swipeGesture}
->
+<div class="relative block h-full w-full overflow-hidden">
 	<div
 		class="chat-page isolate flex h-full min-h-0 flex-col bg-background"
 		inert={Boolean(page.state.chatDetail)}
 		aria-hidden={Boolean(page.state.chatDetail)}
 	>
-		<Chat {loaded} detailOpen={Boolean(displayedDetail)} />
+		<Chat {loaded} detailOpen={Boolean(page.state.chatDetail)} />
 	</div>
-	{#if displayedDetail}
-		{#key displayedDetail}
+	{#if page.state.chatDetail}
+		{@const detail = page.state.chatDetail}
+		{#key detail}
 			<div class="absolute inset-0 isolate flex h-full min-h-0 flex-col bg-background">
-				{#if 'poi' in displayedDetail}<PoiDetail data={displayedDetail} />
-				{:else}<HotelDetail data={displayedDetail} />{/if}
+				{#if 'poi' in detail}<PoiDetail data={detail} />
+				{:else}<HotelDetail data={detail} />{/if}
 			</div>
 		{/key}
 	{/if}
-</cap-router-outlet>
+</div>
 
 <style>
 	.chat-page {
 		/* Keep the scroll container laid out beneath the opaque detail page. */
-		position: absolute !important;
+		position: absolute;
 		inset: 0;
-		display: flex !important;
-	}
-
-	cap-router-outlet[swipe-gesture='auto'] :global([data-detail-scroll]) {
-		touch-action: pan-y pinch-zoom;
 	}
 </style>

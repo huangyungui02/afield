@@ -27,6 +27,9 @@
 		AFE200000000000000000005 /* MapCoordinates.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000005 /* MapCoordinates.swift */; };
 		AFE200000000000000000006 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000006 /* App.swift */; };
 		AFE200000000000000000007 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000007 /* CapacitorView.swift */; };
+		AFE200000000000000000008 /* WebHostViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000008 /* WebHostViewController.swift */; };
+		AFE200000000000000000009 /* AppTabBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE100000000000000000009 /* AppTabBarController.swift */; };
+		AFE20000000000000000000A /* NativeShellPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFE10000000000000000000A /* NativeShellPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,6 +54,9 @@
 		AFE100000000000000000005 /* MapCoordinates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCoordinates.swift; sourceTree = "<group>"; };
 		AFE100000000000000000006 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		AFE100000000000000000007 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
+		AFE100000000000000000008 /* WebHostViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebHostViewController.swift; sourceTree = "<group>"; };
+		AFE100000000000000000009 /* AppTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTabBarController.swift; sourceTree = "<group>"; };
+		AFE10000000000000000000A /* NativeShellPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShellPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -140,6 +146,9 @@
 			isa = PBXGroup;
 			children = (
 				AFE100000000000000000001 /* NativeShellViewController.swift */,
+				AFE100000000000000000008 /* WebHostViewController.swift */,
+				AFE100000000000000000009 /* AppTabBarController.swift */,
+				AFE10000000000000000000A /* NativeShellPlugin.swift */,
 			);
 			path = Shell;
 			sourceTree = "<group>";
@@ -241,6 +250,9 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				AFE200000000000000000001 /* NativeShellViewController.swift in Sources */,
+				AFE200000000000000000008 /* WebHostViewController.swift in Sources */,
+				AFE200000000000000000009 /* AppTabBarController.swift in Sources */,
+				AFE20000000000000000000A /* NativeShellPlugin.swift in Sources */,
 				AFE200000000000000000002 /* ComposerView.swift in Sources */,
 				AFE200000000000000000003 /* ItineraryStopList.swift in Sources */,
 				95BFD7312FE994000072D4E8 /* FlyAIBookingPlugin.swift in Sources */,

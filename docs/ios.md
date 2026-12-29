@@ -2,7 +2,7 @@
 
 客户端将 SvelteKit 静态页面打包进 Capacitor，连接同一个 FastAPI 后端；聊天、回复恢复与行程仍由后端保存。App 仅在个人设备安装，不做分发；使用账号密码登录，业务数据按用户隔离。同一前端也由生产 Caddy 托管，可直接使用浏览器登录。
 
-默认 Bundle Identifier 为 `com.afield.personal`。
+默认 Bundle Identifier 为 `com.afield.personal`。iOS 原生导航壳（双 TabBar、原生 Navigation Stack 与单 `WKWebView` 复用）的设计与实现细节见 [iOS Native Shell 架构与实现](ios-native-shell.md)。
 
 ## 本地 iPhone 模拟器
 

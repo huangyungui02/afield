@@ -21,7 +21,8 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin {
         let coordinate = CLLocationCoordinate2D.fromAMap(latitude: latitude, longitude: longitude)
 
         DispatchQueue.main.async {
-            guard let presenter = self.bridge?.viewController else {
+            let root = self.bridge?.viewController
+            guard let presenter = (root as? NativeShellViewController)?.topMostViewController ?? root else {
                 call.reject("Missing view controller")
                 return
             }
@@ -49,7 +50,8 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         DispatchQueue.main.async {
-            guard let presenter = self.bridge?.viewController,
+            let root = self.bridge?.viewController
+            guard let presenter = (root as? NativeShellViewController)?.topMostViewController ?? root,
                   presenter.presentedViewController == nil,
                   presenter.viewIfLoaded?.window != nil else {
                 call.reject("Missing available view controller")

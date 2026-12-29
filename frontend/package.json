@@ -63,8 +63,6 @@
 		"@capacitor/core": "^9.2.1",
 		"@capacitor/dialog": "^9.0.3",
 		"@capacitor/ios": "^9.2.1",
-		"@capgo/capacitor-native-navigation": "^9.2.4",
-		"@capgo/capacitor-transitions": "^9.0.2",
 		"ai": "^6.0.326",
 		"dompurify": "^3.4.17",
 		"marked": "^18.1.3"

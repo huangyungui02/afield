@@ -127,14 +127,11 @@
 
 .native-navigation [data-navigation-content] {
 	/* The native inset includes the status bar already reserved by the layout. */
-	padding-top: max(
-		3.75rem,
-		calc(var(--cap-native-navigation-top, 0px) - env(safe-area-inset-top) + 1rem)
-	);
+	padding-top: max(3.75rem, calc(var(--native-shell-top, 0px) - env(safe-area-inset-top) + 0.5rem));
 }
 
 .native-navigation [data-tabbar-content] {
-	padding-bottom: max(5.5rem, calc(var(--cap-native-navigation-bottom, 0px) + 1.5rem));
+	padding-bottom: max(5.5rem, calc(var(--native-shell-bottom, 0px) + 1rem));
 }
 
 @layer components {
